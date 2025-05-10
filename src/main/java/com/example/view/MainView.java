@@ -5,189 +5,157 @@ import com.example.controller.ConversionEntry;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
 
-public class MainView extends Application {
-
+public class MainView extends Application{
     private TextField youtubeUrlField;
     private Button convertButton;
     private Label statusLabel;
     private ConverterController converterController;
     private String downloadDirectory = "downloads";
     private ListView<ConversionEntry> historyListView;
+    private ComboBox<String> formatComboBox;
 
     @Override
     public void start(Stage primaryStage) {
         primaryStage.setTitle("NatMP3");
 
-        BorderPane root = new BorderPane();
+        BorderPane root=new BorderPane();
+        MenuBar menuBar=new MenuBar();
+        Menu openEdit=new Menu("Edit");
+        MenuItem pref=new MenuItem("Preferences");
+        pref.setOnAction(event -> openEdit(primaryStage));
+        openEdit.getItems().add(pref);
+        menuBar.getMenus().add(openEdit);
 
-        MenuBar menuBar = new MenuBar();
-        Menu settingsMenu = new Menu("Settings");
-        MenuItem configureDownloads = new MenuItem("Configure Downloads...");
-        configureDownloads.setOnAction(event -> openSettings(primaryStage));
-        settingsMenu.getItems().add(configureDownloads);
-        menuBar.getMenus().add(settingsMenu);
-
-        youtubeUrlField = new TextField();
+        youtubeUrlField=new TextField();
         youtubeUrlField.setPromptText("Enter YouTube or SoundCloud URL");
-        convertButton = new Button("Convert to MP3");
-        statusLabel = new Label();
-        historyListView = new ListView<>();
-        converterController = new ConverterController(historyListView);
-        convertButton.setOnAction(event -> handleConvert());
+        youtubeUrlField.setStyle("-fx-background-radius: 0; -fx-border-radius: 0;");
 
-        VBox inputBox = new VBox(10, youtubeUrlField, convertButton, statusLabel);
+        formatComboBox=new ComboBox<>();
+        formatComboBox.getItems().addAll("mp3", "wav", "flac", "aac");
+        formatComboBox.setValue("mp3");
+        formatComboBox.setStyle("-fx-background-radius: 0; -fx-border-radius: 0;");
 
+        convertButton=new Button("Convert");
+        convertButton.setStyle("-fx-background-radius: 0; -fx-border-radius: 0;");
+
+        HBox inputBox=new HBox(0, youtubeUrlField, formatComboBox, convertButton);
+        HBox.setHgrow(youtubeUrlField, Priority.ALWAYS);
+        inputBox.setSpacing(0);
+        statusLabel=new Label();
+        historyListView=new ListView<>();
+        converterController=new ConverterController(historyListView);
+        convertButton.setOnAction(event->handleConvert());
+        historyListView.setCellFactory(param->{
+            ConversionCell cell=new ConversionCell();
+            ContextMenu contextMenu=new ContextMenu();
+            MenuItem removeHistory=new MenuItem("Remove from history");
+            removeHistory.setOnAction(event ->{
+                ConversionEntry selected=cell.getItem();
+                if(selected!=null){
+                    converterController.getConversionHistory().remove(selected);
+                    converterController.saveConversionHistory();}
+            });
+
+            MenuItem removeHistoryAndFile=new MenuItem("Remove from history and delete file");
+            removeHistoryAndFile.setOnAction(event ->{
+                ConversionEntry selected=cell.getItem();
+                if (selected!=null){
+                    String filePath=selected.getFilePath();
+                    String audioTitle=selected.getTitle() != null ? selected.getTitle() : "(untitled)";
+                    Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+                    confirm.setTitle("Delete Confirmation");
+                    confirm.setHeaderText(null);
+
+                    Label before=new Label("Do you really want to delete the audio \"");
+                    Label boldTitle=new Label(audioTitle);
+                    boldTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
+                    Label after=new Label("\"?");
+                    HBox questionBox=new HBox(before, boldTitle, after);
+                    questionBox.setSpacing(0);
+                    confirm.getDialogPane().setContent(questionBox);
+
+                    ButtonType yes = new ButtonType("Yes", ButtonBar.ButtonData.YES);
+                    ButtonType no = new ButtonType("No", ButtonBar.ButtonData.NO);
+                    confirm.getButtonTypes().setAll(yes, no);
+                    confirm.showAndWait().ifPresent(response->{
+                        if(response==yes){
+                            if(filePath!=null){
+                                java.io.File file=new java.io.File(filePath);
+                                if(file.exists()) file.delete();}
+                            converterController.getConversionHistory().remove(selected);
+                            converterController.saveConversionHistory();}
+                    });
+                }
+            });
+            contextMenu.getItems().addAll(removeHistory, removeHistoryAndFile);
+            cell.setContextMenu(contextMenu);
+            return cell;
+        });
+
+        VBox topBox = new VBox(10, inputBox, statusLabel);
         historyListView.setItems(converterController.getConversionHistory());
-        historyListView.setCellFactory(param -> new ConversionCell());
-
-        VBox contentBox = new VBox(10, inputBox, historyListView);
+        VBox contentBox = new VBox(10, topBox, historyListView);
 
         root.setTop(menuBar);
         root.setCenter(contentBox);
 
+        Button clearHistoryButton = new Button("Limpar Histórico");
+        clearHistoryButton.setOnAction(event->{
+            converterController.getConversionHistory().clear();
+            converterController.saveConversionHistory();
+        });
+        HBox footer = new HBox();
+        footer.setStyle("-fx-padding: 10; -fx-alignment: center-right;");
+        footer.getChildren().add(clearHistoryButton);
+        root.setBottom(footer);
+
         Scene scene = new Scene(root, 600, 400);
         primaryStage.setScene(scene);
-
-        // Salva o histórico ao fechar o programa
         primaryStage.setOnCloseRequest(event -> converterController.saveConversionHistory());
-
         primaryStage.show();
     }
 
-    private void handleConvert() {
-        String youtubeUrl = youtubeUrlField.getText();
-        if (youtubeUrl.isEmpty()) {
+    private void handleConvert(){
+        String youtubeUrl=youtubeUrlField.getText();
+        String audioFormat=formatComboBox.getValue();
+        if(youtubeUrl.isEmpty()){
             statusLabel.setText("Please enter a YouTube URL.");
-            return;
-        }
+            return;}
         statusLabel.setText("Starting conversion...");
-        converterController.convertToMp3(youtubeUrl, downloadDirectory);
+        converterController.convertToAudio(youtubeUrl, downloadDirectory, audioFormat);
         statusLabel.setText("Conversion started.");
     }
 
-    private void openSettings(Stage primaryStage) {
-        Stage settingsStage = new Stage();
-        settingsStage.setTitle("Settings");
-
-        Label currentDirectoryLabel = new Label("Current Download Directory:");
-        TextField directoryField = new TextField(downloadDirectory);
+    private void openEdit(Stage primaryStage){
+        Stage settingsStage=new Stage();
+        settingsStage.setTitle("Preferences");
+        Label currentDirectoryLabel=new Label("Current Download Directory:");
+        TextField directoryField=new TextField(downloadDirectory);
         directoryField.setEditable(false);
-
-        Button browseButton = new Button("Browse...");
-        browseButton.setOnAction(event -> {
-            DirectoryChooser directoryChooser = new DirectoryChooser();
+        Button browseButton=new Button("Browse...");
+        browseButton.setOnAction(event ->{
+            DirectoryChooser directoryChooser=new DirectoryChooser();
             directoryChooser.setTitle("Select Download Directory");
-            File selectedDirectory = directoryChooser.showDialog(primaryStage);
-            if (selectedDirectory != null) {
-                downloadDirectory = selectedDirectory.getAbsolutePath();
-                directoryField.setText(downloadDirectory);
-            }
+            File selectedDirectory=directoryChooser.showDialog(primaryStage);
+            if(selectedDirectory!=null){
+                downloadDirectory=selectedDirectory.getAbsolutePath();
+                directoryField.setText(downloadDirectory);}
         });
-
-        HBox directoryBox = new HBox(10, directoryField, browseButton);
-        VBox settingsBox = new VBox(10, currentDirectoryLabel, directoryBox);
+        HBox directoryBox=new HBox(10, directoryField, browseButton);
+        VBox settingsBox=new VBox(10, currentDirectoryLabel, directoryBox);
         settingsBox.setStyle("-fx-padding: 10;");
-
-        Scene settingsScene = new Scene(settingsBox, 400, 150);
+        Scene settingsScene=new Scene(settingsBox, 400, 150);
         settingsStage.setScene(settingsScene);
         settingsStage.show();
     }
 
-    private static class ConversionCell extends ListCell<ConversionEntry> {
-        private HBox hbox = new HBox(10);
-        private ImageView thumbnailView = new ImageView();
-        private Label titleLabel = new Label();
-        private Label artistLabel = new Label();
-        private Label albumLabel = new Label();
-        private ProgressBar progressBar = new ProgressBar(0);
-        private Label loadingLabel = new Label("Loading...");
-        private Button openFolderButton = new Button("Open Folder");
-
-        public ConversionCell() {
-            super();
-            thumbnailView.setFitHeight(50);
-            thumbnailView.setFitWidth(50);
-            VBox metadataBox = new VBox(5, titleLabel, artistLabel, albumLabel);
-            hbox.getChildren().addAll(thumbnailView, metadataBox, progressBar, openFolderButton);
-            HBox.setHgrow(progressBar, Priority.ALWAYS);
-
-            openFolderButton.setOnAction(event -> {
-                ConversionEntry item = getItem();
-                if (item != null && item.isCompleted()) {
-                    try {
-                        String filePath = item.getFilePath();
-                        if (filePath != null) {
-                            File file = new File(filePath);
-                            if (file.exists()) {
-                                String os = System.getProperty("os.name").toLowerCase();
-                                if (os.contains("win")) {
-                                    new ProcessBuilder("explorer.exe", "/select,", file.getAbsolutePath()).start();
-                                } else if (os.contains("mac")) {
-                                    new ProcessBuilder("open", "-R", file.getAbsolutePath()).start();
-                                } else if (os.contains("nix") || os.contains("nux")) {
-                                    new ProcessBuilder("xdg-open", file.getParentFile().getAbsolutePath()).start();
-                                    System.out.println("Nota: Seleção automática de arquivos não é suportada no Linux.");
-                                } else {
-                                    throw new UnsupportedOperationException("Sistema operacional não suportado: " + os);
-                                }
-                            } else {
-                                System.out.println("Arquivo não encontrado: " + filePath);
-                            }
-                        } else {
-                            System.out.println("Caminho do arquivo é nulo.");
-                        }
-                    } catch (Exception e) {
-                        System.out.println("Erro ao selecionar o arquivo: " + e.getMessage());
-                        e.printStackTrace();
-                    }
-                }
-            });
-        }
-
-        @Override
-        protected void updateItem(ConversionEntry item, boolean empty) {
-            super.updateItem(item, empty);
-            if (empty || item == null) {
-                setGraphic(null);
-            } else {
-                progressBar.setProgress(item.getProgress() / 100.0);
-                if (item.isCompleted()) {
-                    titleLabel.setText("Title: " + (item.getTitle() != null ? item.getTitle() : "Unknown"));
-                    artistLabel.setText("Artist: " + (item.getArtist() != null ? item.getArtist() : "Unknown"));
-                    albumLabel.setText("Album: " + (item.getAlbum() != null ? item.getAlbum() : "Unknown"));
-                    openFolderButton.setDisable(false);
-                    if (item.getThumbnail() != null) {
-                        try {
-                            thumbnailView.setImage(new Image(item.getThumbnail(), true));
-                        } catch (Exception e) {
-                            thumbnailView.setImage(null);
-                        }
-                    } else {
-                        thumbnailView.setImage(null);
-                    }
-                    hbox.getChildren().set(0, thumbnailView);
-                } else {
-                    titleLabel.setText("");
-                    artistLabel.setText("");
-                    albumLabel.setText("");
-                    thumbnailView.setImage(null);
-                    openFolderButton.setDisable(true);
-                    hbox.getChildren().set(0, loadingLabel);
-                }
-                setGraphic(hbox);
-            }
-        }
-    }
-
-    public static void main(String[] args) {
+    public static void main(String[] args){
         launch(args);
     }
 }

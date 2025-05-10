@@ -1,5 +1,5 @@
-com/example/view/MainView$ConversionCell.class
-com/example/controller/ConverterController.class
 com/example/view/MainView.class
 com/example/model/ConversionTask.class
+com/example/view/ConversionCell.class
+com/example/controller/ConverterController.class
 com/example/controller/ConversionEntry.class
