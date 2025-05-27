@@ -67,23 +67,23 @@ public class ConversionTask {
         );
 
         processBuilder.redirectErrorStream(true);
-        Process process = processBuilder.start();
+        Process process=processBuilder.start();
 
         StringBuilder ytDlpOutput = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream()))){
             String line;
-            while ((line = reader.readLine()) != null) {
+            while((line=reader.readLine())!=null){
                 ytDlpOutput.append(line).append("\n");
                 System.out.println("yt-dlp output: " + line);
                 if (outputConsumer != null) outputConsumer.accept(line);
-                if (line.contains("[info]")) {
+                if (line.contains("[info]")){
                     System.out.println("Metadata info: " + line);
                 }
             }
         }
 
         int exitCode = process.waitFor();
-        if (exitCode != 0) {
+        if (exitCode!=0){
             if (outputConsumer != null) outputConsumer.accept("yt-dlp exited with code: " + exitCode);
             System.out.println("yt-dlp error output:\n" + ytDlpOutput.toString());
             return false;
