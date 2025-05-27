@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.concurrent.*;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,64 +25,74 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.net.URL;
 
-public class ConverterController {
-    private ObservableList<ConversionEntry> conversionHistory=FXCollections.observableArrayList();
-    private static final Pattern PROGRESS_PATTERN=Pattern.compile("\\[download\\]\\s+(\\d+\\.\\d+)%");
-    private static final Pattern EXTRACT_AUDIO_PATTERN=Pattern.compile("\\[ExtractAudio\\] Destination: (.+\\.(mp3|wav|flac|aac|m4a))");
+public class ConverterController{
+    private ObservableList<ConversionEntry> conversionHistory = FXCollections.observableArrayList();
+    private static final Pattern PROGRESS_PATTERN = Pattern.compile("\\[download\\]\\s+(\\d+\\.\\d+)%");
+    private static final Pattern EXTRACT_AUDIO_PATTERN = Pattern.compile("\\[ExtractAudio\\] Destination: (.+\\.(mp3|wav|flac|aac|m4a))");
     private static final String HISTORY_FILE="conversion_history.json";
     private final ListView<ConversionEntry> historyListView;
+    private final ExecutorService conversionExecutor=Executors.newFixedThreadPool(3); // max 3 concurrent conversions
 
     public ConverterController(ListView<ConversionEntry> historyListView){
         this.historyListView=historyListView;
         loadConversionHistory();
+        historyListView.setOnKeyPressed(event->{
+            if(event.isControlDown() && event.getCode()==javafx.scene.input.KeyCode.A){
+                historyListView.getSelectionModel().selectAll();
+                event.consume(); }
+        });
     }
-
+    
+    /**
+     * Convert video/playlist to audio
+     * 
+     * @param url - Source URL
+     * @param downloadDir - Output directory
+     * @param audioFormat - Format (mp3|wav|flac|aac)
+     */
     public void convertToAudio(String url, String downloadDirectory, String audioFormat){
-        if (isPlaylistUrl(url)) {
-            try {
-                ProcessBuilder pb = new ProcessBuilder(
+        if(isPlaylistUrl(url)){
+            try{
+                ProcessBuilder pb=new ProcessBuilder(
                     "yt-dlp", "--flat-playlist", "--dump-json", url
                 );
                 pb.redirectErrorStream(true);
-                Process process = pb.start();
-                BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+                Process process=pb.start();
+                BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream()));
                 String line;
-                List<String> videoUrls = new ArrayList<>();
-                while ((line = reader.readLine()) != null) {
-                    if (!line.trim().startsWith("{")) {
-                        System.out.println("Ignorando linha não-JSON: " + line);
+                List<String> videoUrls=new ArrayList<>();
+                while((line=reader.readLine())!=null){
+                    if(!line.trim().startsWith("{")){
+                        System.out.println("Ignore non-JSON: "+line);
                         continue;
                     }
-                    JSONObject json = new JSONObject(line);
-                    String id = json.optString("id");
-                    String extractor = json.optString("extractor_key");
+                    JSONObject json=new JSONObject(line);
+                    String id=json.optString("id");
+                    String extractor=json.optString("extractor_key");
                     String entryUrl;
-                    if ("Youtube".equalsIgnoreCase(extractor)) {
-                        entryUrl = "https://www.youtube.com/watch?v=" + id;
-                    } else if ("Soundcloud".equalsIgnoreCase(extractor)) {
-                        entryUrl = json.optString("url");
-                    } else {
-                        entryUrl = json.optString("url");
-                    }
+                    if("Youtube".equalsIgnoreCase(extractor)){
+                        entryUrl="https://www.youtube.com/watch?v=" + id;
+                    }else if("Soundcloud".equalsIgnoreCase(extractor)){
+                        entryUrl=json.optString("url");
+                    } else{
+                        entryUrl=json.optString("url");}
                     videoUrls.add(entryUrl);
                 }
                 process.waitFor();
 
-                if (videoUrls.isEmpty()) {
+                if(videoUrls.isEmpty()){
                     System.out.println("Nenhum vídeo encontrado na playlist!");
                     Platform.runLater(() -> {
                         // Adicione uma célula de erro se quiser
                     });
                     return;
                 }
-
-                for (String entryUrl : videoUrls) {
+                for(String entryUrl : videoUrls){
                     convertToAudioSingle(entryUrl, downloadDirectory, audioFormat);
                 }
                 return;
-            } catch (Exception e) {
-                System.out.println("Erro ao processar playlist: " + e.getMessage());
-                // Não chame convertToAudioSingle(url, ...) aqui!
+            }catch(Exception e){
+                System.out.println("Failed to process playlist: "+e.getMessage());
                 Platform.runLater(() -> {
                     // Adicione uma célula de erro se quiser
                 });
@@ -91,46 +102,55 @@ public class ConverterController {
         convertToAudioSingle(url, downloadDirectory, audioFormat);
     }
 
+    /**
+     * Convert a single video to audio
+     * 
+     * @param url - Source URL
+     * @param downloadDirectory - Output directory
+     * @param audioFormat - Format (mp3|wav|flac|aac)
+     */
     private void convertToAudioSingle(String url, String downloadDirectory, String audioFormat){
-        ConversionEntry entry = new ConversionEntry(url);
-
-        Platform.runLater(() -> {
+        ConversionEntry entry=new ConversionEntry(url);
+        Platform.runLater(() ->{
             conversionHistory.add(0, entry);
-            System.out.println("Adicionado entry: " + entry.getYoutubeUrl());
-            if (historyListView != null) historyListView.refresh();
+            if(historyListView!=null) historyListView.refresh();
         });
-
         final String[] croppedThumbPath={null};
-
         ConversionTask task=new ConversionTask(url, downloadDirectory, audioFormat, line ->{
-            if(line.contains("[download]")){
-                Matcher progressMatcher=PROGRESS_PATTERN.matcher(line);
-                if(progressMatcher.find()){
-                    double progress=Double.parseDouble(progressMatcher.group(1));
-                    Platform.runLater(()->{
-                        entry.setProgress(progress);
-                        int idx = conversionHistory.indexOf(entry);
-                        if (idx >= 0) {
-                            conversionHistory.set(idx, entry); // força notificação de mudança
-                        }
-                        if(historyListView != null) historyListView.refresh();
-                        saveConversionHistory();
-                    });
+            if (line.contains("[download]")){
+                Matcher progressMatcher = PROGRESS_PATTERN.matcher(line);
+                if (progressMatcher.find()){
+                    double progress = Double.parseDouble(progressMatcher.group(1));
+                    double lastProgress = entry.getProgress();
+                    if (Math.abs(progress - lastProgress) > 1.0) {
+                        Platform.runLater(() -> {
+                            entry.setProgress(progress);
+                            int idx = conversionHistory.indexOf(entry);
+                            if(idx>=0){
+                                conversionHistory.set(idx, entry);
+                            }
+                            if(historyListView != null) historyListView.refresh();
+                            saveConversionHistory();
+                        });
+                    }
                 }
-            } else if(EXTRACT_AUDIO_PATTERN.matcher(line).find()){
-                Matcher extractMatcher=EXTRACT_AUDIO_PATTERN.matcher(line);
-                if(extractMatcher.find()){
-                    String mp3Path=extractMatcher.group(1);
+            } else if (EXTRACT_AUDIO_PATTERN.matcher(line).find()) {
+                Matcher extractMatcher = EXTRACT_AUDIO_PATTERN.matcher(line);
+                if (extractMatcher.find()) {
+                    String mp3Path = extractMatcher.group(1);
                     entry.setFilePath(mp3Path);
                     new Thread(()->{
-                        try{
+                        try {
                             File mp3File=new File(mp3Path);
                             int attempts=0;
-                            while((!mp3File.exists() || mp3File.length() < 20 * 1024) && attempts < 40){
-                                try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+                            while ((!mp3File.exists() || mp3File.length() < 20 * 1024) && attempts < 40) {
+                                try {
+                                    Thread.sleep(500);
+                                } catch (InterruptedException ignored){
+                                }
                                 attempts++;
                             }
-                            if(!mp3File.exists() || mp3File.length() < 20 * 1024){
+                            if (!mp3File.exists() || mp3File.length() < 20 * 1024) {
                                 System.out.println("Arquivo MP3 não está pronto ou está corrompido: " + mp3Path);
                                 Platform.runLater(() -> {
                                     entry.setTitle("Erro: MP3 não pronto");
@@ -140,66 +160,62 @@ public class ConverterController {
                                 return;
                             }
                             String ext = audioFormat;
-                            if(ext.equals("aac")){
-                                ext="m4a";
+                            if (ext.equals("aac")) {
+                                ext = "m4a";
                             }
-                            final String[] audioPath = { mp3Path.substring(0, mp3Path.lastIndexOf('.')+1) + ext };
+                            final String[] audioPath = {mp3Path.substring(0, mp3Path.lastIndexOf('.') + 1) + ext};
                             File audioFile = new File(audioPath[0]);
-                            if((ext.equals("aac") || ext.equals("m4a")) && !audioFile.exists()){
+                            if ((ext.equals("aac") || ext.equals("m4a")) && !audioFile.exists()) {
                                 String base = audioPath[0].substring(0, audioPath[0].lastIndexOf('.'));
-                                String[] tryExts={".m4a", ".aac"};
+                                String[] tryExts = {".m4a", ".aac"};
                                 for (String tryExt : tryExts) {
-                                    File f=new File(base + tryExt);
-                                    if(f.exists()){
-                                        audioPath[0]=f.getAbsolutePath();
-                                        ext=tryExt.substring(1);
-                                        audioFile=f;
+                                    File f = new File(base + tryExt);
+                                    if (f.exists()) {
+                                        audioPath[0] = f.getAbsolutePath();
+                                        ext = tryExt.substring(1);
+                                        audioFile = f;
                                         break;
                                     }
                                 }
                             }
                             int lastDot=audioPath[0].lastIndexOf('.');
-                            String jsonPath = audioPath[0].substring(0, audioPath[0].lastIndexOf('.')) + ".info.json";
+                            String jsonPath=audioPath[0].substring(0, audioPath[0].lastIndexOf('.')) + ".info.json";
                             File jsonFile=new File(jsonPath);
                             if(jsonFile.exists()){
                                 String jsonContent=new String(Files.readAllBytes(jsonFile.toPath()));
                                 JSONObject json=new JSONObject(jsonContent);
-                                final String title = sanitizeMetadata(json.optString("title", "Unknown"));
-                                final String artist = sanitizeMetadata(
-                                    json.has("artist") ? json.optString("artist", null) :
-                                    json.has("uploader") ? json.optString("uploader", null) : "Unknown"
+                                final String title=sanitizeMetadata(json.optString("title", "Unknown"));
+                                final String artist=sanitizeMetadata(
+                                    json.has("artist")?json.optString("artist", null) :
+                                    json.has("uploader")?json.optString("uploader", null) : "Unknown"
                                 );
-                                final String album = sanitizeMetadata(json.optString("album", "Unknown"));
-                                final String thumbnailUrl = json.optString("thumbnail", null);
-                                final String year =
+                                final String album=sanitizeMetadata(json.optString("album", "Unknown"));
+                                final String thumbnailUrl=json.optString("thumbnail", null);
+                                final String year=
                                     json.has("release_year") ? json.optString("release_year", "") :
                                     (json.has("upload_date") ? json.optString("upload_date", "").substring(0, 4) : "");
-                                final String genre = json.optString("genre", "");
-
+                                final String genre=json.optString("genre", "");
                                 System.out.println("Extracted title: "+title);
                                 System.out.println("Extracted artist: "+artist);
                                 System.out.println("Extracted album: "+album);
                                 System.out.println("Extracted thumbnailUrl: "+thumbnailUrl);
                                 System.out.println("Extracted year: "+year);
                                 System.out.println("Extracted genre: "+genre);
-
                                 final String jpgThumbnailUrl;
                                 if(thumbnailUrl!=null && !thumbnailUrl.isEmpty()){
-                                    jpgThumbnailUrl = thumbnailUrl.replace("vi_webp", "vi").replace(".webp", ".jpg");
+                                    jpgThumbnailUrl=thumbnailUrl.replace("vi_webp", "vi").replace(".webp", ".jpg");
                                     try{
                                         croppedThumbPath[0]=cropAndSaveThumbnail(jpgThumbnailUrl, downloadDirectory, title);
-                                    } catch(Exception ex){
-                                        System.out.println("Erro ao recortar thumbnail: "+ex.getMessage());
+                                    } catch (Exception ex){
+                                        System.out.println("Error cropping thumbnail: "+ex.getMessage());
                                     }
-                                } else {
-                                    jpgThumbnailUrl=null;
-                                }
+                                } else{
+                                    jpgThumbnailUrl=null;}
                                 if(croppedThumbPath[0]==null || !new File(croppedThumbPath[0]).exists()){
                                     croppedThumbPath[0]="src/main/resources/default_cover.jpg";
-                                    System.out.println("Usando capa padrão para: " + title);
-                                }
-                                String noCoverAudio=audioPath[0].replace("." + ext, "_no_cover." + ext);
-                                String withThumbAudio=audioPath[0].replace("." + ext, "_with_thumb." + ext);
+                                    System.out.println("Using default thumb for: "+title); }
+                                String noCoverAudio=audioPath[0].replace("."+ext, "_no_cover."+ext);
+                                String withThumbAudio=audioPath[0].replace("."+ext, "_with_thumb."+ext);
                                 String audioCodec;
                                 switch(ext){
                                     case "mp3":
@@ -229,16 +245,13 @@ public class ConverterController {
                                 );
                                 removeCover.redirectErrorStream(true);
                                 Process removeProc=removeCover.start();
-                                try (BufferedReader removeReader=new BufferedReader(new InputStreamReader(removeProc.getInputStream()))) {
+                                try(BufferedReader removeReader=new BufferedReader(new InputStreamReader(removeProc.getInputStream()))){
                                     String removeLine;
-                                    while ((removeLine=removeReader.readLine())!=null){
-                                        System.out.println("ffmpeg remove cover: "+removeLine);
-                                    }
-                                }
+                                    while((removeLine=removeReader.readLine())!=null){
+                                        System.out.println("ffmpeg remove thumb: "+removeLine);}}
                                 int removeExitCode=removeProc.waitFor();
                                 if(removeExitCode!=0){
-                                    System.out.println("Erro ao remover capa antiga, exit code: " + removeExitCode);
-                                }
+                                    System.out.println("Error removing old thumb: " + removeExitCode);}
                                 boolean thumbExists=croppedThumbPath[0]!=null && new File(croppedThumbPath[0]).exists();
                                 boolean supportsCover=ext.equals("mp3") || ext.equals("flac") || ext.equals("aac");
                                 List<String> ffmpegCmd=new ArrayList<>();
@@ -246,7 +259,7 @@ public class ConverterController {
                                 ffmpegCmd.add("-y");
                                 ffmpegCmd.add("-i");
                                 ffmpegCmd.add(noCoverAudio);
-                                if (thumbExists && supportsCover){
+                                if(thumbExists && supportsCover){
                                     ffmpegCmd.add("-i");
                                     ffmpegCmd.add(croppedThumbPath[0]);
                                     ffmpegCmd.add("-map");
@@ -254,9 +267,7 @@ public class ConverterController {
                                     ffmpegCmd.add("-map");
                                     ffmpegCmd.add("1:v");
                                     ffmpegCmd.add("-c:v");
-                                    ffmpegCmd.add("mjpeg");
-                                }
-
+                                    ffmpegCmd.add("mjpeg");}
                                 List<String> extraArgs=new ArrayList<>();
                                 switch(ext){
                                     case "mp3":
@@ -269,165 +280,176 @@ public class ConverterController {
                                         break;
                                     case "wav":
                                         break;
-                                    default:
-                                }
+                                    default:}
                                 ffmpegCmd.add("-c:a");
                                 ffmpegCmd.add(audioCodec);
                                 ffmpegCmd.addAll(extraArgs);
                                 ffmpegCmd.add("-metadata");
-                                ffmpegCmd.add("title=" + escapeMetadata(title));
+                                ffmpegCmd.add("title="+escapeMetadata(title));
                                 ffmpegCmd.add("-metadata");
-                                ffmpegCmd.add("artist=" + escapeMetadata(artist));
+                                ffmpegCmd.add("artist="+escapeMetadata(artist));
                                 ffmpegCmd.add("-metadata");
-                                ffmpegCmd.add("album=" + escapeMetadata(album));
-                                if (thumbExists && supportsCover) {
+                                ffmpegCmd.add("album="+escapeMetadata(album));
+                                if(thumbExists && supportsCover){
                                     ffmpegCmd.add("-metadata:s:v");
                                     ffmpegCmd.add("title=Album cover");
                                     ffmpegCmd.add("-metadata:s:v");
                                     ffmpegCmd.add("comment=Cover (front)");
                                     ffmpegCmd.add("-disposition:v:0");
-                                    ffmpegCmd.add("attached_pic");
-                                } ffmpegCmd.add(withThumbAudio);
+                                    ffmpegCmd.add("attached_pic");}
+                                ffmpegCmd.add(withThumbAudio);
                                 System.out.println("FFmpeg command: " + String.join(" ", ffmpegCmd));
                                 ProcessBuilder pb=new ProcessBuilder(ffmpegCmd);
                                 pb.redirectErrorStream(true);
                                 Process proc=pb.start();
                                 StringBuilder ffmpegOutput=new StringBuilder();
-                                try(BufferedReader ffmpegReader=new BufferedReader(new InputStreamReader(proc.getInputStream()))){
+                                try(BufferedReader ffmpegReader=new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
                                     String ffmpegLine;
-                                    while((ffmpegLine=ffmpegReader.readLine())!=null){
+                                    while ((ffmpegLine=ffmpegReader.readLine()) != null) {
                                         ffmpegOutput.append(ffmpegLine).append("\n");
-                                        System.out.println("ffmpeg: " + ffmpegLine);
+                                        System.out.println("ffmpeg: "+ffmpegLine);
                                     }
                                 }
-                                int exitCode=proc.waitFor();
+                                int exitCode = proc.waitFor();
                                 System.out.println("FFmpeg exit code: "+exitCode);
                                 if(exitCode!=0){
-                                    System.out.println("FFmpeg error output:\n"+ffmpegOutput.toString());
-                                }
+                                    System.out.println("FFmpeg error output:\n"+ffmpegOutput.toString());}
                                 File orig=new File(audioPath[0]);
                                 File withThumb=new File(withThumbAudio);
                                 File noCover=new File(noCoverAudio);
                                 if(withThumb.exists() && exitCode==0){
                                     orig.delete();
                                     withThumb.renameTo(orig);
-                                }else{
-                                    System.out.println("Erro ao gerar arquivo de áudio com metadados, mantendo original.");
+                                } else{
+                                    System.out.println("Error generating audio with metadata (original kept)");
                                 }
                                 if(noCover.exists()){
-                                    noCover.delete();
+                                    noCover.delete(); }
+                                String extractor=json.optString("extractor_key", "");
+                                boolean isMatch=false;
+                                if("Youtube".equalsIgnoreCase(extractor)){
+                                    String videoIdFromUrl=extractVideoId(entry.getYoutubeUrl());
+                                    String videoIdFromJson=json.optString("id", null);
+                                    isMatch=videoIdFromUrl!=null && videoIdFromUrl.equals(videoIdFromJson);
+                                } else if("Soundcloud".equalsIgnoreCase(extractor)){
+                                    String urlFromEntry=entry.getYoutubeUrl();
+                                    String urlFromJson=json.optString("webpage_url", "");
+                                    String idFromJson=json.optString("id", "");
+                                    boolean idMatch=false;
+                                    if(urlFromEntry!=null && urlFromEntry.contains("/tracks/")){
+                                        String entryId=urlFromEntry.substring(urlFromEntry.lastIndexOf('/')+1);
+                                        idMatch=entryId.equals(idFromJson);
+                                    }
+                                    isMatch=idMatch || (urlFromEntry!=null && urlFromEntry.equals(urlFromJson));
+                                }else{
+                                    isMatch=true;
                                 }
-                                try{
-                                    Files.deleteIfExists(jsonFile.toPath());
-                                } catch (IOException ex){
-                                    System.out.println("Não foi possível apagar o arquivo .info.json: " + ex.getMessage());
-                                }
-
-                                String extractor = json.optString("extractor_key", "");
-                                boolean isMatch = false;
-
-                                if ("Youtube".equalsIgnoreCase(extractor)) {
-                                    String videoIdFromUrl = extractVideoId(entry.getYoutubeUrl());
-                                    String videoIdFromJson = json.optString("id", null);
-                                    isMatch = videoIdFromUrl != null && videoIdFromUrl.equals(videoIdFromJson);
-                                } else if ("Soundcloud".equalsIgnoreCase(extractor)) {
-                                    String urlFromEntry = entry.getYoutubeUrl();
-                                    String urlFromJson = json.optString("webpage_url", "");
-                                    isMatch = urlFromEntry != null && urlFromEntry.equals(urlFromJson);
-                                } else {
-                                    // fallback: aceita sempre
-                                    isMatch = true;
-                                }
-
-                                if (isMatch) {
-                                    Platform.runLater(() -> {
+                                if(isMatch){
+                                    Platform.runLater(()->{
                                         entry.setTitle(title);
                                         entry.setArtist(artist);
                                         entry.setAlbum(album);
-                                        entry.setThumbnail(jpgThumbnailUrl);
+                                        entry.setThumbnail(croppedThumbPath[0]);
                                         entry.setYear(year);
                                         entry.setGenre(genre);
                                         entry.setFilePath(audioPath[0]);
                                         entry.setProgress(100.0);
                                         entry.setCompleted(true);
-                                        int idx = conversionHistory.indexOf(entry);
-                                        if (idx >= 0) {
-                                            conversionHistory.set(idx, entry);
-                                        }
-                                        if (historyListView != null)
+                                        int idx=conversionHistory.indexOf(entry);
+                                        if(idx>=0){
+                                            conversionHistory.set(idx, entry);}
+                                        if(historyListView != null)
                                             historyListView.refresh();
                                         saveConversionHistory();
+                                        try{  //  del .info.json only after saving history
+                                            Files.deleteIfExists(jsonFile.toPath());
+                                        }catch (IOException ex){
+                                            System.out.println("Failed to delete .info.json: " + ex.getMessage());
+                                        }
                                     });
                                 } else {
-                                    System.out.println("Ignorando update: id/url não bate com o entry.");
+                                    System.out.println("Update skipped: ID/URL mismatch.");
                                 }
-                            }else{
+                            } else {
                                 Platform.runLater(()->{
                                     entry.setTitle("JSON file not found");
                                     entry.setCompleted(true);
                                 });
                             }
-                        } catch(Exception e){
+                        } catch (Exception e) {
                             System.out.println("Erro no processamento: " + e.getMessage());
-                            Platform.runLater(()->{
+                            Platform.runLater(() -> {
                                 entry.setTitle("Erro: " + e.getMessage());
                                 entry.setCompleted(true);
                             });
                         }
                     }).start();
                 }
+            } else if(line.startsWith("Error:")){
+                Platform.runLater(()->{
+                    entry.setTitle(line);
+                    entry.setCompleted(true);
+                    if(historyListView!=null) historyListView.refresh();
+                    saveConversionHistory();
+                });
+            } else if(line.startsWith("Status: Failed")){
+                Platform.runLater(()->{
+                    entry.setTitle("Error: Download/convert failed");
+                    entry.setCompleted(true);
+                    if (historyListView!=null) historyListView.refresh();
+                    saveConversionHistory();
+                });
             }
         }, croppedThumbPath[0]);
-        new Thread(task::startConversion).start();
+        conversionExecutor.submit(task::startConversion);
     }
-
-    // Detecta se é uma playlist (simples, pode melhorar)
-    private boolean isPlaylistUrl(String url) {
+    /**
+     * Check if the URL is a playlist or set
+     * 
+     * @param url - Source URL
+     * @return true if it's a playlist, false otherwise
+     */
+    private boolean isPlaylistUrl(String url){
         return url.contains("list=") || url.contains("/sets/") || url.contains("/playlist");
     }
 
     public void saveConversionHistory(){
         JSONArray jsonArray=new JSONArray();
-        for (ConversionEntry entry : conversionHistory){
-            JSONObject jsonObject = new JSONObject();
+        for(ConversionEntry entry : conversionHistory){
+            JSONObject jsonObject=new JSONObject();
             jsonObject.put("youtubeUrl", entry.getYoutubeUrl() != null ? entry.getYoutubeUrl() : "");
-            jsonObject.put("title", entry.getTitle() != null ? entry.getTitle() : "");
-            jsonObject.put("artist", entry.getArtist() != null ? entry.getArtist() : "");
-            jsonObject.put("album", entry.getAlbum() != null ? entry.getAlbum() : "");
-            jsonObject.put("thumbnail", entry.getThumbnail() != null ? entry.getThumbnail() : "");
+            jsonObject.put("title", entry.getTitle()!=null ? entry.getTitle() : "");
+            jsonObject.put("artist", entry.getArtist()!=null ? entry.getArtist() : "");
+            jsonObject.put("album", entry.getAlbum()!=null ? entry.getAlbum() : "");
+            jsonObject.put("thumbnail", entry.getThumbnail()!=null ? entry.getThumbnail() : "");
             jsonObject.put("progress", entry.getProgress());
             jsonObject.put("isCompleted", entry.isCompleted());
-            jsonObject.put("filePath", entry.getFilePath() != null ? entry.getFilePath() : "");
-            jsonObject.put("year", entry.getYear() != null ? entry.getYear() : "");
-            jsonObject.put("genre", entry.getGenre() != null ? entry.getGenre() : "");
+            jsonObject.put("filePath", entry.getFilePath()!=null ? entry.getFilePath() : "");
+            jsonObject.put("year", entry.getYear()!=null ? entry.getYear() : "");
+            jsonObject.put("genre", entry.getGenre()!=null ? entry.getGenre() : "");
             jsonArray.put(jsonObject);
         }
-        try (FileWriter writer=new FileWriter(HISTORY_FILE)) {
+        try(FileWriter writer=new FileWriter(HISTORY_FILE)){
             writer.write(jsonArray.toString(2));
         } catch (Exception e) {
-            System.out.println("Erro ao salvar o histórico: " + e.getMessage());
+            System.out.println("History save error: " + e.getMessage());
         }
     }
-
     private void loadConversionHistory(){
         File historyFile=new File(HISTORY_FILE);
         if(!historyFile.exists()){
-            System.out.println("Nenhum histórico encontrado, criando novo arquivo.");
             saveConversionHistory();
-            return;
-        }
-        try {
-            String content=new String(Files.readAllBytes(new File(HISTORY_FILE).toPath()));
+            return;}
+        try{
+            String content=new String(Files.readAllBytes(historyFile.toPath()));
             if(content.trim().isEmpty()){
-                System.out.println("Histórico vazio, inicializando com lista vazia.");
                 conversionHistory.setAll(new ArrayList<>());
-                return;
-            }
+                return;}
             JSONArray jsonArray=new JSONArray(content);
-            List<ConversionEntry> loadedHistory = new ArrayList<>();
+            List<ConversionEntry> loadedHistory=new ArrayList<>();
             for(int i=0;i<jsonArray.length();i++){
-                JSONObject jsonObject = jsonArray.getJSONObject(i);
-                ConversionEntry entry = new ConversionEntry(jsonObject.getString("youtubeUrl"));
+                JSONObject jsonObject=jsonArray.getJSONObject(i);
+                ConversionEntry entry=new ConversionEntry(jsonObject.getString("youtubeUrl"));
                 entry.setTitle(jsonObject.optString("title", null));
                 entry.setArtist(jsonObject.optString("artist", null));
                 entry.setAlbum(jsonObject.optString("album", null));
@@ -437,71 +459,118 @@ public class ConverterController {
                 entry.setFilePath(jsonObject.optString("filePath", null));
                 entry.setYear(jsonObject.optString("year", null));
                 entry.setGenre(jsonObject.optString("genre", null));
+                if (!entry.isCompleted() && entry.getFilePath()!=null && !entry.getFilePath().isEmpty()){ // fallback to disk if incomplete
+                    File audioFile = new File(entry.getFilePath());
+                    if (audioFile.exists() && audioFile.length() > 20 * 1024) {
+                        File infoJson=new File(entry.getFilePath().replaceAll("\\.[^.]+$", ".info.json"));
+                        if(infoJson.exists()){
+                            String infoContent=new String(Files.readAllBytes(infoJson.toPath()));
+                            JSONObject info=new JSONObject(infoContent);
+                            entry.setTitle(info.optString("title", entry.getTitle()));
+                            entry.setArtist(info.optString("artist", entry.getArtist()));
+                            entry.setAlbum(info.optString("album", entry.getAlbum()));
+                            entry.setThumbnail(info.optString("thumbnail", entry.getThumbnail()));
+                            entry.setYear(info.optString("release_year", entry.getYear()));
+                            entry.setGenre(info.optString("genre", entry.getGenre()));
+                            entry.setProgress(100.0);
+                            entry.setCompleted(true);
+                        }else{
+                            entry.setTitle("Erro: Metadados ausentes");
+                            entry.setCompleted(true); }
+                    }else{
+                        entry.setTitle("Erro: Arquivo ausente ou corrompido");
+                        entry.setCompleted(true); }
+                }
+                String loadedThumb=jsonObject.optString("thumbnail", null);
+                if(loadedThumb!=null && loadedThumb.contains("_thumb.jpg")){
+                    entry.setThumbnail(loadedThumb);
+                } else{
+                    entry.setThumbnail(null); }
                 loadedHistory.add(entry);
             }
             conversionHistory.setAll(loadedHistory);
         } catch (Exception e) {
-            System.out.println("Erro ao carregar o histórico: " + e.getMessage() + ". Inicializando com lista vazia.");
             conversionHistory.setAll(new ArrayList<>());
             saveConversionHistory();
         }
     }
-
     public ObservableList<ConversionEntry> getConversionHistory(){
         return conversionHistory;
     }
 
+    /**
+     * Crop and save thumbnail from a given URL
+     * 
+     * @param imageUrl - URL of the thumbnail image
+     * @param outputDir - Directory to save the cropped thumbnail
+     * @param title - Title for naming the thumbnail file
+     * @return Path to the saved thumbnail or null if failed
+     */
     public static String cropAndSaveThumbnail(String imageUrl, String outputDir, String title) throws IOException{
-        System.out.println("Tentando baixar thumbnail: " + imageUrl);
-        File tempFile = File.createTempFile("ytthumb", ".jpg");
-        try(java.io.InputStream in = new URL(imageUrl).openStream()){
+        File tempFile=File.createTempFile("ytthumb", ".jpg");
+        try(java.io.InputStream in=new URL(imageUrl).openStream()) {
             Files.copy(in, tempFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } catch(Exception e){
-            System.out.println("Falha ao baixar a thumbnail: " + e.getMessage());
+        }catch (Exception e){
+            System.out.println("Thumbnail error: "+e.getMessage());
+            tempFile.delete();
+            return null; }
+        BufferedImage originalImg=ImageIO.read(tempFile);
+        if(originalImg==null){
+            System.out.println("Thumb load error!");
             tempFile.delete();
             return null;}
-        BufferedImage originalImage=ImageIO.read(tempFile);
-        if(originalImage==null){
-            System.out.println("Falha ao ler a imagem da thumbnail!");
-            tempFile.delete();
-            return null;}
-        int size=Math.min(originalImage.getWidth(), originalImage.getHeight());
-        int x=(originalImage.getWidth()-size)/2;
-        int y=(originalImage.getHeight()-size)/2;
-        BufferedImage cropped = originalImage.getSubimage(x, y, size, size);
-
-        File thumbsDir=new File(outputDir, "thumbs");
+        int size=Math.min(originalImg.getWidth(), originalImg.getHeight());
+        int x=(originalImg.getWidth()-size)/2;
+        int y=(originalImg.getHeight()-size)/2;
+        BufferedImage cropped=originalImg.getSubimage(x, y, size, size);
+        File thumbsDir=new File("thumbs");
         if(!thumbsDir.exists()) thumbsDir.mkdirs();
         String sanitizedTitle=title.replaceAll("[^a-zA-Z0-9]", "_");
         File outputFile=new File(thumbsDir, sanitizedTitle + "_thumb.jpg");
         ImageIO.write(cropped, "jpg", outputFile);
-        System.out.println("Thumbnail recortada salva em: " + outputFile.getAbsolutePath() + " (" + outputFile.length() + " bytes)");
+        System.out.println("Cropped thumb saved: "+outputFile.getAbsolutePath()+" (" + outputFile.length() + " bytes)");
         tempFile.delete();
         return outputFile.getAbsolutePath();
     }
-
+    /**
+     * Sanitize metadata to remove unwanted characters
+     * 
+     * @param input - Metadata string
+     * @return Sanitized string
+     */
     private static String sanitizeMetadata(String input){
         if(input==null || input.trim().isEmpty()){
-            return "Unknown";
-        } return input.trim().replaceAll("[\\n\\r\\t]", "");
+            return "Unknown"; }
+        return input.trim().replaceAll("[\\n\\r\\t]", "");
     }
-
+    /**
+     * Escape metadata for FFmpeg command
+     * 
+     * @param input - Metadata string
+     * @return Escaped string
+     */
     private static String escapeMetadata(String input){
         if(input==null || input.equals("Unknown")){
-            return input;
-        } return input.replace("\"", "\\\"").replace("'", "\\'");
+            return input; }
+        return input.replace("\"", "\\\"").replace("'", "\\'");
     }
-
-    private String extractVideoId(String url) {
-        // Para YouTube: https://www.youtube.com/watch?v=ID
-        int idx = url.indexOf("v=");
-        if (idx != -1) {
-            String id = url.substring(idx + 2);
-            int amp = id.indexOf('&');
-            if (amp != -1) id = id.substring(0, amp);
-            return id;
-        }
-        // Para SoundCloud ou outros, adapte conforme necessário
-        return null;
+    /**
+     * Extract video ID from a YouTube URL or other services
+     * 
+     * @param url - YouTube URL
+     * @return Video ID or null if not found
+     */
+    private String extractVideoId(String url){
+        // to youtube
+        int idx=url.indexOf("v=");
+        if(idx!=-1){
+            String id=url.substring(idx+2);
+            int amp=id.indexOf('&');
+            if(amp!=-1) id=id.substring(0, amp);
+            return id; } 
+        return null; // to other services
+    }
+    public void shutdown() {
+        conversionExecutor.shutdown();
     }
 }
