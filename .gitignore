@@ -1,0 +1,20 @@
+# output directories
+downloads/
+error_logs/
+thumbs/
+target/
+.vscode/
+
+# temp files and logs
+*.log
+*.part
+*.bak
+conversion_history.json
+cookies.txt
+
+# system files
+.DS_Store
+Thumbs.db
+
+# jar local
+jaudiotagger-2.2.3.jar

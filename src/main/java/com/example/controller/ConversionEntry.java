@@ -11,6 +11,9 @@ public class ConversionEntry{
     private String filePath;
     private String year;
     private String genre;
+    private String errorLog;
+    private String errorLogPath;
+    private String duration; // format "mm:ss" or "hh:mm:ss"
 
     public ConversionEntry(String youtubeUrl){
         this.youtubeUrl=youtubeUrl;
@@ -40,6 +43,12 @@ public class ConversionEntry{
     public void setYear(String year){ this.year=year;}
     public String getGenre(){ return genre;}
     public void setGenre(String genre){ this.genre=genre;}
+    public String getErrorLog(){ return errorLog;}
+    public void setErrorLog(String log) { this.errorLog=log;}
+    public String getErrorLogPath(){ return errorLogPath;}
+    public void setErrorLogPath(String path) { this.errorLogPath=path;}
+    public String getDuration(){ return duration;}
+    public void setDuration(String duration){ this.duration=duration;}
 
     public void printFFmpegDetails() {
         System.out.println("FFmpeg title: " + title);

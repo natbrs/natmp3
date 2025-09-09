@@ -1,0 +1,335 @@
+.progress-bar {
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 0;
+    -fx-border-color: rgba(255,255,255,0.35);
+    -fx-background-color:
+        linear-gradient(
+            from 0% 0% to 100% 100%,
+            rgba(255,255,255,0.30) 0%,
+            rgba(255,255,255,0.10) 100%
+        ),
+        rgba(255,255,255,0.10);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 8, 0.2, 0, 2);
+}
+
+.progress-bar > .track {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-border-radius: 0;
+}
+
+.progress-bar > .bar {
+    -fx-background-color:
+        linear-gradient(
+            from 0% 0% to 100% 100%,
+            #2196f3 0%,
+            #6ec6ff 100%
+        ),
+        linear-gradient(
+            from 0% 0% to 0% 100%,
+            rgba(255,255,255,0.45) 0%,
+            rgba(255,255,255,0.10) 60%,
+            transparent 100%
+        );
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-border-radius: 0;
+    -fx-effect: dropshadow(gaussian, rgba(33,150,243,0.18), 8, 0.2, 0, 2);
+}
+
+/* TextField e ComboBox */
+.text-field, .combo-box {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+/* Botão Convert */
+.button.convert {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+/* Botão Paste URL */
+.button.paste-url {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-font-size: 14px;      /* aumenta o tamanho da fonte */
+    -fx-padding: 5 0 5 0;     /* aumenta a altura do botão */
+    -fx-max-width: Infinity;
+    -fx-min-height: 36px;     /* aumenta a altura mínima */
+}
+
+/* Botão vassoura */
+.button.broom {
+    -fx-font-size: 12px;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 4 6 4 6;
+    -fx-min-width: 22px;
+    -fx-min-height: 22px;
+    -fx-max-width: 22px;
+    -fx-max-height: 22px;
+}
+
+/* Botão settings */
+.button.settings {
+    -fx-font-size: 12px;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 4 6 4 6;
+    -fx-min-width: 22px;
+    -fx-min-height: 22px;
+    -fx-max-width: 22px;
+    -fx-max-height: 22px;
+    -fx-translate-x: 4px;
+}
+
+.ikonli-font-icon {
+    -fx-icon-color: dimgray;
+}
+
+.folder-btn {
+    -fx-background-color: transparent;
+    -fx-padding: 2 2 2 2;
+    -fx-cursor: hand;
+    -fx-min-width: 28px;
+    -fx-min-height: 28px;
+    -fx-max-width: 28px;
+    -fx-max-height: 28px;
+}
+
+.folder-btn .ikonli-font-icon.folder-icon {
+    -fx-icon-size: 22px;
+    /* Não defina -fx-icon-color aqui, herdará de .ikonli-font-icon */
+}
+
+.folder-btn:hover .ikonli-font-icon.folder-icon,
+.retry-btn:hover .ikonli-font-icon.retry-icon {
+    -fx-icon-color: rgb(72, 72, 72);
+}
+
+/* ContextMenu do broom */
+.context-menu.broom-menu {
+    -fx-font-size: 13px;
+}
+
+/* ContextMenu do settings */
+.context-menu.settings-menu {
+    -fx-font-size: 13px; /* tamanho padrão para o popup */
+}
+
+/* Estilo para o popup das opções do ComboBox de formato de áudio */
+
+/* Rodapé (footer) alinhado à esquerda e com padding */
+.footer {
+    -fx-padding: 10;
+    -fx-alignment: center-left;
+}
+
+.footer .status-label {
+    -fx-alignment: center-right;
+    -fx-text-alignment: right;
+}
+
+/* Caixa de configurações (Preferences/Settings) */
+.settings-box {
+    -fx-padding: 24 24 24 24; /* top right bottom left */
+}
+
+/* Apenas para o menu lateral do Preferences */
+.preferences-side-menu {
+    -fx-background-color: transparent;
+    -fx-control-inner-background: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}
+
+.preferences-side-menu,
+.preferences-side-menu .virtual-flow,
+.preferences-side-menu .clipped-container,
+.preferences-side-menu .sheet,
+.preferences-side-menu .list-cell,
+.preferences-side-menu .list-cell:odd,
+.preferences-side-menu .list-cell:even {
+    -fx-background-color: transparent !important;
+    -fx-control-inner-background: transparent !important;
+    -fx-background-insets: 0 !important;
+    -fx-padding: 0 !important;
+    -fx-border-width: 0 !important;
+}
+
+/* Remove borda e sombra do ListView lateral */
+.preferences-side-menu {
+    -fx-effect: null !important;
+    -fx-border-color: transparent !important;
+}
+
+/* Mantém o destaque do item selecionado */
+.preferences-side-menu .list-cell:filled:selected,
+.preferences-side-menu .list-cell:filled:focused {
+    -fx-background-color: -fx-selection-bar !important;
+}
+
+/* Garante que o container do Preferences não tenha fundo */
+.hbox {
+    -fx-background-color: transparent;
+}
+
+.status-label {
+    -fx-padding: 4 8 2 8; /* top right bottom left */
+    -fx-alignment: center-left;
+    -fx-font-size: 13px;
+    -fx-background-color: transparent;
+}
+
+.thumb-wrapper {
+    -fx-background-color: transparent;
+    -fx-border-color: #cccccc;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 0; /* sem borda arredondada */
+    -fx-alignment: center;
+}
+
+/* Metadados: texto menor e alinhamento vertical central */
+.meta-label {
+    -fx-font-size: 10px;
+    -fx-padding: 0 0 0 0;
+    -fx-alignment: center-left;
+}
+.meta-label-year, .meta-label-genre{
+    -fx-font-size: 10px;
+}
+.meta-label-year{
+    -fx-translate-y: -2px;
+}
+
+.meta-label-genre{
+    -fx-translate-y: -1px;
+}
+
+
+/* Alinha os ícones e textos dos metadados */
+.meta-box {
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+    -fx-translate-y: -1px;
+}
+
+.metadata-box {
+    -fx-padding: 1 0 0 10px; /* top right bottom left - aumenta o valor para descer mais */
+}
+
+.meta-box, .meta-box-year, .meta-box-genre, .ikonli-font-icon {
+    -fx-icon-size: 11px;
+}
+.meta-box-year, .meta-box-genre {
+    -fx-translate-y: -10px;
+    -fx-spacing: 8;
+}
+.meta-col-right {
+    -fx-padding: 0 0 0 20px; /* top right bottom left */
+}
+
+.filter-bar {
+    -fx-alignment: center-left;
+    -fx-padding: 0 0 0 12px;
+    -fx-spacing: 0;
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-width: 0 0 1 0;
+    -fx-border-color: #bdbdbd;
+    -fx-min-height: 32px;
+}
+
+.filter-bar .toggle-button {
+    -fx-font-size: 12px;
+    -fx-padding: 4 12 2 12;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-radius: 8 8 0 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-color: transparent transparent transparent transparent;
+    -fx-background-insets: 0;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-effect: null;
+    -fx-translate-y: 0;
+}
+
+.filter-bar .toggle-button:selected,
+.filter-bar .toggle-button:focused:selected {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-color: #bdbdbd #bdbdbd transparent #bdbdbd;
+    -fx-border-width: 1 1 0 1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 12 12 0 0; /* aumenta o raio para cobrir os cantos */
+    -fx-border-radius: 12 12 0 0;
+    -fx-translate-y: 4px; /* ou 5px se necessário */
+    -fx-padding: 4 8 2 8; 
+    -fx-z-index: 1;
+    -fx-font-weight: bold;
+}
+
+.filter-bar .toggle-button:not(:selected) {
+    -fx-border-width: 0;
+    -fx-border-color: transparent;
+    -fx-translate-y: 0;
+}
+
+/* Remove a linha/borda superior do ListView para colar as abas na lista */
+.history-list-view {
+    -fx-border-width: 0;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+}
+
+/* Remove a linha/borda superior da primeira célula da lista */
+.history-list-view .list-cell:first-child {
+    -fx-border-width: 0 0 0 0;
+    -fx-border-color: transparent;
+}
+
+.error-icon {
+    -fx-icon-size: 22px !important;
+}
+
+/* Garante que células selecionadas fiquem com cor de fundo e ícones brancos mesmo sem foco */
+
+
+.list-cell:selected .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+}
+
+/* Classe para o link "View logs" */
+.view-logs-link {
+    -fx-text-fill: -fx-text-inner-color;
+    -fx-underline: true;
+    -fx-cursor: hand;
+}
+
+/* Quando a célula está selecionada, deixa o texto branco */
+.list-cell:selected .view-logs-link {
+    -fx-text-fill: white;
+}
+
+.retry-btn {
+    -fx-background-color: transparent;
+    -fx-padding: 2 2 2 2;
+    -fx-cursor: hand;
+    -fx-min-width: 54px;
+    -fx-min-height: 36px;
+    -fx-max-width: 36px;
+    -fx-max-height: 36px;
+}
+
+.retry-btn .ikonli-font-icon.retry-icon {
+    -fx-icon-size: 18px; /* ou maior, se quiser */
+}
