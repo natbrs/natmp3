@@ -6,7 +6,6 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.scene.Scene;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -20,7 +19,7 @@ import java.net.URL;
 public class ConversionCell extends ListCell<ConversionEntry>{
     private HBox hbox = new HBox(4);
     private ImageView thumbnailView=new ImageView();
-    private StackPane thumbnailWrapper = new StackPane(thumbnailView);
+    private StackPane thumbnailWrapper=new StackPane(thumbnailView);
     private Label titleLabel=new Label();
     private Label artistLabel=new Label();
     private Label albumLabel=new Label();
@@ -38,11 +37,11 @@ public class ConversionCell extends ListCell<ConversionEntry>{
         openFolderButton.setTooltip(new Tooltip("Open folder"));
     }
 
-    private FontIcon titleIcon = new FontIcon("fas-microphone");
-    private FontIcon artistIcon = new FontIcon("fas-user");
-    private FontIcon albumIcon = new FontIcon("fas-compact-disc");
-    private FontIcon yearIcon = new FontIcon("fas-calendar-alt");
-    private FontIcon genreIcon = new FontIcon("fas-headphones");
+    private FontIcon titleIcon=new FontIcon("fas-microphone");
+    private FontIcon artistIcon=new FontIcon("fas-user");
+    private FontIcon albumIcon=new FontIcon("fas-compact-disc");
+    private FontIcon yearIcon=new FontIcon("fas-calendar-alt");
+    private FontIcon genreIcon=new FontIcon("fas-headphones");
 
     private Label titleValue = new Label();
     private Label artistValue = new Label();
@@ -60,11 +59,11 @@ public class ConversionCell extends ListCell<ConversionEntry>{
 
     private volatile Process ytDlpProcess;
 
-    private volatile boolean cancelled = false;
+    private volatile boolean cancelled=false;
 
-    public void cancel() {
-        cancelled = true;
-        if (ytDlpProcess != null) {
+    public void cancel(){
+        cancelled=true;
+        if(ytDlpProcess!=null){
             ytDlpProcess.destroyForcibly();
         }
     }
@@ -246,7 +245,7 @@ public class ConversionCell extends ListCell<ConversionEntry>{
                                 controller.getConversionHistory().remove(entry);
                                 // Chama a reconversão diretamente
                                 controller.convertToAudio(entry.getYoutubeUrl(), "downloads", "mp3");
-                                // Após iniciar a reconversão, rola para o topo e seleciona o primeiro item
+                                // Após iniciar a reconversao, rola para o topo e seleciona o primeiro item
                                 ListView<?> listView = getListView();
                                 if (listView != null && !listView.getItems().isEmpty()) {
                                     listView.scrollTo(0);
@@ -288,11 +287,15 @@ public class ConversionCell extends ListCell<ConversionEntry>{
                     Tooltip.install(genreIcon, new Tooltip(item.getGenre() != null ? item.getGenre() : ""));
                     // Atualiza os textos dos metadados
                     titleValue.setText(item.getTitle()!=null?item.getTitle() : "");
-                    if (item.getTitle() != null && !item.getTitle().isEmpty()) {
-                        titleValue.setTooltip(new Tooltip(item.getTitle()));
-                    } else {
-                        titleValue.setTooltip(null);
-                    }
+                    titleValue.setStyle("-fx-font-family: 'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic', 'Meiryo', 'Arial Unicode MS', 'sans-serif';");
+
+// Adiciona tooltip dinâmico para mostrar o texto completo ao passar o mouse
+if (item.getTitle() != null && !item.getTitle().isEmpty()) {
+    Tooltip tooltip = new Tooltip(item.getTitle());
+    titleValue.setTooltip(tooltip);
+} else {
+    titleValue.setTooltip(null);
+}
 
                     artistValue.setText(item.getArtist()!=null?item.getArtist() : "");
                     if (item.getArtist() != null && !item.getArtist().isEmpty()) {
@@ -309,9 +312,24 @@ public class ConversionCell extends ListCell<ConversionEntry>{
                     }
 
                     yearValue.setText(item.getYear()!=null?item.getYear() : "");
-                    genreValue.setText(
-                        item.getGenre()!=null && !item.getGenre().isBlank()?item.getGenre() : "Unknown"
-                    );
+                    if (item.getYear() != null && !item.getYear().isEmpty()) {
+                        yearValue.setTooltip(new Tooltip(item.getYear()));
+                    } else {
+                        yearValue.setTooltip(null);
+                    }
+
+                    genreValue.setMaxWidth(80);
+genreValue.setEllipsisString("...");
+genreValue.setWrapText(false);
+
+String genreText = (item.getGenre() != null && !item.getGenre().isBlank()) ? item.getGenre() : "Unknown";
+genreValue.setText(genreText);
+
+if (genreText != null && !genreText.isBlank()) {
+    genreValue.setTooltip(new Tooltip(genreText));
+} else {
+    genreValue.setTooltip(null);
+}
 
                     if(item.getThumbnail()!=null){
                         try{
