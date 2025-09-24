@@ -214,6 +214,9 @@
     -fx-translate-y: -1px;
 }
 
+.meta-label, .meta-label-year, .meta-label-genre, .meta-box, .meta-box-year, .meta-box-genre {
+    -fx-font-family: "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", "Meiryo", "Arial Unicode MS", "sans-serif";
+}
 
 /* Alinha os ícones e textos dos metadados */
 .meta-box {
@@ -262,17 +265,18 @@
     -fx-translate-y: 0;
 }
 
+/* Botão de filtro selecionado: cobre a linha da filter-bar */
 .filter-bar .toggle-button:selected,
 .filter-bar .toggle-button:focused:selected {
     -fx-background-color: -fx-control-inner-background;
     -fx-border-color: #bdbdbd #bdbdbd transparent #bdbdbd;
     -fx-border-width: 1 1 0 1;
     -fx-background-insets: 0;
-    -fx-background-radius: 12 12 0 0; /* aumenta o raio para cobrir os cantos */
+    -fx-background-radius: 12 12 0 0;
     -fx-border-radius: 12 12 0 0;
-    -fx-translate-y: 4px; /* ou 5px se necessário */
-    -fx-padding: 4 8 2 8; 
-    -fx-z-index: 1;
+    -fx-translate-y: 6px; /* aumente para 6px ou mais para cobrir a linha */
+    -fx-padding: 4 8 2 8;
+    -fx-z-index: 2;
     -fx-font-weight: bold;
 }
 
@@ -291,7 +295,7 @@
     -fx-padding: 0;
 }
 
-/* Remove a linha/borda superior da primeira célula da lista */
+/* Remove a borda superior da primeira célula da lista */
 .history-list-view .list-cell:first-child {
     -fx-border-width: 0 0 0 0;
     -fx-border-color: transparent;

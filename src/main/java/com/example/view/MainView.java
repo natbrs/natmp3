@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import javafx.geometry.Side;
 import javafx.geometry.Insets;
 import org.kordamp.ikonli.javafx.FontIcon;
+import javafx.scene.text.Font;
 
 import java.io.File;
 
@@ -29,23 +30,25 @@ public class MainView extends Application{
 
     @Override
     public void start(Stage primaryStage) {
-        // Cria a pasta error_logs na raiz do projeto, se não existir
+        // load font to support unicode characters
+        Font.loadFont(getClass().getResourceAsStream("/fonts/NotoSansJP-VariableFont_wght.ttf"), 12);
+
+        // create the error_logs folder if it doesn't exist
         File errorLogDir = new File("error_logs");
-        if (!errorLogDir.exists()) {
+        if(!errorLogDir.exists()){
             errorLogDir.mkdirs();
         }
-
         primaryStage.setTitle("NatMP3");
 
         BorderPane root=new BorderPane();
         MenuBar menuBar=new MenuBar();
         Menu fileMenu=new Menu("File");
 
-        MenuItem pasteUrlMenuItem = new MenuItem("Paste URL");
+        MenuItem pasteUrlMenuItem=new MenuItem("Paste URL");
         pasteUrlMenuItem.setOnAction(e -> {
-            Clipboard clipboard = Clipboard.getSystemClipboard();
-            if (clipboard.hasString()) {
-                String url = clipboard.getString();
+            Clipboard clipboard=Clipboard.getSystemClipboard();
+            if(clipboard.hasString()){
+                String url=clipboard.getString();
                 youtubeUrlField.setText(url);
                 convertButton.fire();
             }
@@ -57,16 +60,16 @@ public class MainView extends Application{
             if(folder.exists()){
                 try{
                     String os=System.getProperty("os.name").toLowerCase();
-                    if (os.contains("win")) {
+                    if (os.contains("win")){
                         new ProcessBuilder("explorer.exe", folder.getAbsolutePath()).start();
-                    } else if (os.contains("mac")) {
+                    } else if(os.contains("mac")){
                         new ProcessBuilder("open", folder.getAbsolutePath()).start();
-                    } else if (os.contains("nix") || os.contains("nux")) {
+                    } else if(os.contains("nix") || os.contains("nux")) {
                         new ProcessBuilder("xdg-open", folder.getAbsolutePath()).start();
                     } else {
                         throw new UnsupportedOperationException("Unsupported system: " + os);
                     }
-                } catch (Exception ex) {
+                } catch(Exception ex){
                     System.out.println("Failed to open download folder: " + ex.getMessage());
                 }
             }
@@ -77,38 +80,34 @@ public class MainView extends Application{
 
         fileMenu.getItems().addAll(pasteUrlMenuItem, openDownloadFolder, new SeparatorMenuItem(), exitItem);
 
-        Menu openEdit = new Menu("Edit");
-        MenuItem pref = new MenuItem("Preferences");
+        Menu openEdit=new Menu("Edit");
+        MenuItem pref=new MenuItem("Preferences");
         pref.setOnAction(event -> openEdit(primaryStage));
         openEdit.getItems().add(pref);
 
-        // Novo menu View
-        Menu viewMenu = new Menu("View");
+        Menu viewMenu=new Menu("View");
         CheckMenuItem showFiltersItem = new CheckMenuItem("Show Filter Buttons");
         showFiltersItem.setSelected(true);
         viewMenu.getItems().add(showFiltersItem);
 
-        CheckMenuItem showCountersItem = new CheckMenuItem("Show Counters");
+        CheckMenuItem showCountersItem=new CheckMenuItem("Show Counters");
         showCountersItem.setSelected(true);
         viewMenu.getItems().add(showCountersItem);
 
-        // crie os botões de filtro primeiro
+        // button filters
         ToggleButton allBtn = new ToggleButton("All");
         ToggleButton completeBtn = new ToggleButton("Complete");
         ToggleButton processingBtn = new ToggleButton("Processing");
         ToggleButton failedBtn = new ToggleButton("Failed");
 
         showCountersItem.selectedProperty().addListener((obs, oldVal, newVal) -> {
-    updateFilterCounts(allBtn, completeBtn, processingBtn, failedBtn, converterController, showCountersItem);
-});
+        updateFilterCounts(allBtn, completeBtn, processingBtn, failedBtn, converterController, showCountersItem);
+        });
 
-
-
-
-        Menu helpMenu = new Menu("Help");
-        MenuItem aboutItem = new MenuItem("About");
-        aboutItem.setOnAction(e -> {
-            Alert about = new Alert(Alert.AlertType.INFORMATION);
+        Menu helpMenu=new Menu("Help");
+        MenuItem aboutItem=new MenuItem("About");
+        aboutItem.setOnAction(e ->{
+            Alert about=new Alert(Alert.AlertType.INFORMATION);
             about.setTitle("About");
             about.setHeaderText("NatMP3 - YouTube MP3 Converter");
             about.setContentText("Version 1.0\n\nDeveloped by Nat.\n\nThis application allows you to convert YouTube videos to MP3 and other audio formats.\n\nPowered by yt-dlp and FFmpeg.");
@@ -117,17 +116,17 @@ public class MainView extends Application{
         });
         helpMenu.getItems().add(aboutItem);
 
-        // Adiciona todos os menus na ordem desejada
+        // Add all menus in the desired order
         menuBar.getMenus().addAll(fileMenu, openEdit, viewMenu, helpMenu);      
-        youtubeUrlField = new TextField();
+        youtubeUrlField=new TextField();
         youtubeUrlField.getStyleClass().add("text-field");
 
-        formatComboBox = new ComboBox<>();
+        formatComboBox=new ComboBox<>();
         formatComboBox.getStyleClass().add("combo-box");
         formatComboBox.getItems().addAll("mp3", "wav", "flac", "aac");
         formatComboBox.setValue("mp3"); // valor padrão
 
-        convertButton = new Button("Convert");
+        convertButton=new Button("Convert");
         convertButton.getStyleClass().add("convert");
 
         Button pasteUrlButton = new Button("Paste URL");
@@ -142,7 +141,7 @@ public class MainView extends Application{
             if (clipboard.hasString()) {
                 String url = clipboard.getString();
                 youtubeUrlField.setText(url);
-                convertButton.fire(); // dispara o evento do botão Convert
+                convertButton.fire(); // fires the Convert button event
             }
         });
 
@@ -175,9 +174,9 @@ public class MainView extends Application{
             ContextMenu contextMenu = new ContextMenu();
 
             MenuItem openFile = new MenuItem("Open file");
-            openFile.setOnAction(event -> {
-                ConversionEntry selected = cell.getItem();
-                if (selected != null && selected.getFilePath() != null) {
+            openFile.setOnAction(event->{
+                ConversionEntry selected=cell.getItem();
+                if(selected!=null && selected.getFilePath()!=null){
                     File file = new File(selected.getFilePath());
                     if (file.exists()) {
                         try {
@@ -228,7 +227,7 @@ public class MainView extends Application{
             removeHistory.setOnAction(event->{
                 var selectedItems = historyListView.getSelectionModel().getSelectedItems();
                 if (!selectedItems.isEmpty()) {
-                    // Remove arquivos de log de erro
+                    // remove error log files
                     for (ConversionEntry entry : selectedItems) {
                         String logPath = entry.getErrorLogPath();
                         if (logPath != null && !logPath.isEmpty()) {
@@ -256,14 +255,14 @@ public class MainView extends Application{
                     centerDialog(primaryStage, confirm);
                     confirm.showAndWait().ifPresent(response->{
                         if(response==yes){
-                            for (ConversionEntry selected : selectedItems) {
-                                // Delete audio file
+                            for (ConversionEntry selected : selectedItems){
+                                // delete audio file
                                 String filePath = selected.getFilePath();
                                 if (filePath != null) {
                                     java.io.File file = new java.io.File(filePath);
                                     if (file.exists()) file.delete();
                                 }
-                                // Delete thumb
+                                // delete thumb
                                 String thumbPath = selected.getThumbnail();
                                 if (thumbPath != null && !thumbPath.isEmpty() && !thumbPath.startsWith("http")) {
                                     File thumbFile = new File(thumbPath);
@@ -271,11 +270,11 @@ public class MainView extends Application{
                                         thumbFile.delete();
                                     }
                                 }
-                                // Delete error log
-                                String logPath = selected.getErrorLogPath();
-                                if (logPath != null && !logPath.isEmpty()) {
-                                    File logFile = new File(logPath);
-                                    if (logFile.exists()) logFile.delete();
+                                // delete error log
+                                String logPath=selected.getErrorLogPath();
+                                if(logPath!=null && !logPath.isEmpty()) {
+                                    File logFile=new File(logPath);
+                                    if(logFile.exists()) logFile.delete();
                                 }
                             }
                             converterController.getConversionHistory().removeAll(selectedItems);
@@ -291,6 +290,34 @@ public class MainView extends Application{
 
                     String title = entry.getTitle();
                     boolean isCancelled = "Error: Conversion cancelled by user.".equals(title);
+
+                    // Se for erro (exceto cancelamento), mostra "View logs" e "Remove from history"
+                    if (title != null && (title.startsWith("Erro:") || title.startsWith("Error:")) && !isCancelled) {
+                        MenuItem viewLogsItem = new MenuItem("View logs");
+                        viewLogsItem.setOnAction(e -> {
+                            String log = null;
+                            if (entry.getErrorLog() != null && !entry.getErrorLog().isEmpty()) {
+                                log = entry.getErrorLog();
+                            } else if (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isEmpty()) {
+                                log = new com.example.view.ConversionCell().readLogFile(entry.getErrorLogPath());
+                            }
+                            new com.example.view.ConversionCell().showLogWindow(log);
+                        });
+
+                        MenuItem removeHistorySingle = new MenuItem("Remove from history");
+                        removeHistorySingle.setOnAction(e -> {
+                            converterController.getConversionHistory().remove(entry);
+                            converterController.saveConversionHistory();
+                        });
+
+                        contextMenu.getItems().addAll(viewLogsItem, removeHistorySingle);
+
+                        if (!contextMenu.getItems().isEmpty()) {
+                            contextMenu.show(cell, event.getScreenX(), event.getScreenY());
+                        }
+                        event.consume();
+                        return;
+                    }
 
                     if (!entry.isCompleted()) {
                         // Só mostra "Cancel conversion"
