@@ -143,15 +143,17 @@ public class ConverterController{
                     entry.setTitle(line);
                     entry.setCompleted(true);
                     entry.setErrorLog(taskRef[0].getLog());
+                    int idx = conversionHistory.indexOf(entry);
+                    if(idx>=0){
+                        ConversionEntry newEntry = new ConversionEntry(entry.getYoutubeUrl());
+                        newEntry.setTitle(entry.getTitle());
+                        newEntry.setCompleted(true);
+                        newEntry.setErrorLog(entry.getErrorLog());
+                        newEntry.setErrorLogPath(entry.getErrorLogPath());
+                        conversionHistory.set(idx, newEntry);
+                    }
                     if(historyListView!=null) historyListView.refresh();
                     saveConversionHistory();
-                    if (statusCallback!=null && isBatch){
-                        pendingBatchConversions--;
-                        if(pendingBatchConversions<=0){
-                            statusCallback.accept("Conversions completed!");
-                            isBatch=false;
-                        }
-                    }
                 });
             } else if(line.startsWith("Status: Failed")){
                 Platform.runLater(() -> {
@@ -547,30 +549,22 @@ public class ConverterController{
                     });
                     t.start();
                 } else if(line.startsWith("Error:")){
-                    // Quando recebe linha de erro do yt-dlp
                     Platform.runLater(() -> {
                         entry.setTitle(line);
-                        entry.setCompleted(true);
-
-                        String logText = taskRef[0].getLog();
-                        String logFileName = "error_logs/" + System.currentTimeMillis() + "_" + Math.abs(entry.getYoutubeUrl().hashCode()) + ".log";
-                        try (FileWriter fw = new FileWriter(logFileName)) {
-                            fw.write(logText != null ? logText : "Log vazio.");
-                            entry.setErrorLogPath(logFileName);
-                        } catch (IOException ex) {
-                            System.out.println("Erro ao salvar log de erro: " + ex.getMessage());
-                            entry.setErrorLogPath(null);
-                        }
-
-                        if(historyListView!=null) historyListView.refresh();
-                        saveConversionHistory();
-                        if (statusCallback != null && isBatch) {
-                            pendingBatchConversions--;
-                            if (pendingBatchConversions <= 0) {
-                                statusCallback.accept("Conversions completed!");
-                                isBatch = false;
-                            }
-                        }
+    entry.setCompleted(true);
+    entry.setErrorLog(taskRef[0].getLog());
+    if(historyListView!=null) {
+        historyListView.refresh();
+        historyListView.getItems().setAll(conversionHistory);
+    }
+    saveConversionHistory();
+    if (statusCallback!=null && isBatch){
+        pendingBatchConversions--;
+        if(pendingBatchConversions<=0){
+            statusCallback.accept("Conversions completed!");
+            isBatch=false;
+        }
+    }
                     });
                 } else if(line.startsWith("Status: Failed")){
                     // Quando status é "Failed"
