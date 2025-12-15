@@ -1,0 +1,73 @@
+package com.example.view.utils;
+
+import java.io.File;
+
+/*
+ * Utility class for performing OS-specific file actions such as revealing a file
+ */
+public final class OsActions {
+    /*
+     * Private constructor to prevent instantiation
+     */
+    private OsActions() {}
+
+    /**
+     * Reveals the given file in the system's file manager.
+     * 
+     * @param file The file to be revealed.
+     * @throws Exception If an error occurs while trying to reveal the file.
+     */
+    public static void revealInFileManager(File file) throws Exception {
+        String os = System.getProperty("os.name").toLowerCase();
+        if (os.contains("win")) {
+            new ProcessBuilder("explorer.exe", "/select,", file.getAbsolutePath()).start();
+        } else if (os.contains("mac")) {
+            new ProcessBuilder("open", "-R", file.getAbsolutePath()).start();
+        } else if (os.contains("nix") || os.contains("nux")) {
+            new ProcessBuilder("xdg-open", file.getParentFile().getAbsolutePath()).start();
+        } else {
+            throw new UnsupportedOperationException("Unsupported system: " + os);
+        }
+    }
+
+    /**
+     * Opens the given file with the default application associated with its file type.
+     * 
+     * @param file The file to be opened.
+     * @throws Exception If an error occurs while trying to open the file.
+     */
+    public static void openFile(File file) throws Exception {
+        String os = System.getProperty("os.name").toLowerCase();
+        if (os.contains("win")) {
+            new ProcessBuilder("explorer.exe", file.getAbsolutePath()).start();
+        } else if (os.contains("mac")) {
+            new ProcessBuilder("open", file.getAbsolutePath()).start();
+        } else if (os.contains("nix") || os.contains("nux")) {
+            new ProcessBuilder("xdg-open", file.getAbsolutePath()).start();
+        } else {
+            throw new UnsupportedOperationException("Unsupported system: " + os);
+        }
+    }
+
+    /**
+     * Opens a folder in the system's file manager.
+     *
+     * @param folder The folder to open.
+     * @throws Exception If opening fails.
+     */
+    public static void openFolder(File folder) throws Exception {
+        if (folder == null) throw new IllegalArgumentException("folder == null");
+        if (!folder.exists()) throw new IllegalArgumentException("Folder does not exist: " + folder.getAbsolutePath());
+        if (!folder.isDirectory()) folder = folder.getParentFile();
+        String os = System.getProperty("os.name").toLowerCase();
+        if (os.contains("win")) {
+            new ProcessBuilder("explorer.exe", folder.getAbsolutePath()).start();
+        } else if (os.contains("mac")) {
+            new ProcessBuilder("open", folder.getAbsolutePath()).start();
+        } else if (os.contains("nix") || os.contains("nux")) {
+            new ProcessBuilder("xdg-open", folder.getAbsolutePath()).start();
+        } else {
+            throw new UnsupportedOperationException("Unsupported system: " + os);
+        }
+    }
+}

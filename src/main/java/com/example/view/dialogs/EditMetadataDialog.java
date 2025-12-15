@@ -1,0 +1,222 @@
+package com.example.view.dialogs;
+
+import com.example.config.LanguageConfig;
+import com.example.controller.models.ConversionEntry;
+
+import javafx.geometry.Insets;
+import javafx.geometry.VPos;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
+
+import java.io.File;
+
+/**
+ * Dialog to edit metadata of a conversion entry
+ *
+ * @param owner - Parent stage
+ * @param entry - Conversion entry to edit
+ * @return Result object with edited metadata, or null if cancelled
+ */
+public final class EditMetadataDialog {
+    /*
+     * Private constructor to prevent instantiation
+     */
+    private EditMetadataDialog() {}
+
+    /*
+     * Result object containing edited metadata
+     */
+    public static final class Result {
+        public final String title, artist, album, year, genre, comment;
+        public final String thumbnail;
+        public Result(String title, String artist, String album, String year, String genre, String comment, String thumbnail) {
+            this.title = title; this.artist = artist; this.album = album; this.year = year; this.genre = genre; this.comment = comment;
+            this.thumbnail = thumbnail;
+        }
+    }
+
+    /**
+     * Shows the edit metadata dialog for a given conversion entry.
+     *
+     * @param owner - The owner stage
+     * @param entry - ConversionEntry to edit metadata for
+     * @return Result object with edited metadata, or null if cancelled
+     */
+    public static Result show(Stage owner, ConversionEntry entry, com.example.controller.ConverterController controller) {
+        var msg = LanguageConfig.getInstance().getResources();
+        Stage dlg = new Stage();
+        dlg.initOwner(owner);
+        dlg.initModality(Modality.WINDOW_MODAL);
+        dlg.setTitle(msg.getString("metadata.edit.title"));
+
+        int fieldWidth = 220;
+        TextField tfTitle  = new TextField(s(entry.getTitle()));
+        TextField tfArtist = new TextField(s(entry.getArtist()));
+        TextField tfAlbum  = new TextField(s(entry.getAlbum()));
+        TextField tfYear   = new TextField(s(entry.getYear()));
+        TextField tfGenre  = new TextField(s(entry.getGenre()));
+        TextArea  taComment= new TextArea(s(entry.getComment()));
+        taComment.setWrapText(true);
+        taComment.setPrefRowCount(4);
+        taComment.setPrefWidth(fieldWidth + 40);
+        taComment.setPromptText(msg.containsKey("metadata.field.comment.placeholder")
+            ? msg.getString("metadata.field.comment.placeholder") : "");
+
+        GridPane grid = new GridPane();
+        grid.setHgap(4);
+        grid.setVgap(8);
+        grid.setPadding(new Insets(16, 16, 16, 16));
+        ColumnConstraints colLabel = new ColumnConstraints(); colLabel.setMinWidth(90);
+        ColumnConstraints colField = new ColumnConstraints(); colField.setPrefWidth(fieldWidth);
+        grid.getColumnConstraints().setAll(colLabel, colField);
+
+        int r = 0;
+        grid.add(new Label(msg.getString("metadata.field.title")), 0, r);  grid.add(tfTitle, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.artist")),0, r);  grid.add(tfArtist,1, r++);
+        grid.add(new Label(msg.getString("metadata.field.album")), 0, r);  grid.add(tfAlbum, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.year")),  0, r);  grid.add(tfYear,  1, r++);
+        grid.add(new Label(msg.getString("metadata.field.genre")), 0, r);  grid.add(tfGenre, 1, r++);
+        Label commentLabel = new Label(msg.getString("metadata.field.comment"));
+        grid.add(commentLabel, 0, r);
+        grid.add(taComment, 1, r);
+        GridPane.setValignment(commentLabel, VPos.TOP);
+        r++;
+
+        ImageView thumbView = new ImageView();
+        thumbView.setFitWidth(120);
+        thumbView.setFitHeight(120);
+        thumbView.setPreserveRatio(true);
+        setThumb(thumbView, entry.getThumbnail());
+
+        final String[] pendingThumb = new String[1];
+        Button editCoverBtn = new Button(msg.getString("metadata.edit.cover_button"));
+        editCoverBtn.setOnAction(ev -> {
+            String newThumb = EditCoverDialog.show(owner, entry, controller);
+            if (newThumb != null) {
+                pendingThumb[0] = newThumb;
+                setThumb(thumbView, newThumb);
+            }
+        });
+
+        VBox coverBox = new VBox(8, thumbView, editCoverBtn);
+        coverBox.setPadding(new Insets(8,8,8,8));
+        coverBox.setAlignment(Pos.TOP_CENTER);
+        HBox mainBox = new HBox(16, grid, coverBox);
+
+        Button btnSave   = new Button(msg.getString("metadata.edit.save"));
+        Button btnCancel = new Button(msg.getString("metadata.edit.cancel"));
+        HBox buttons = new HBox(10, btnSave, btnCancel);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        buttons.setPadding(new Insets(6, 0, 0, 0)); // sem padding lateral que cria faixa inferior
+        buttons.setMinHeight(32);
+        buttons.setPrefHeight(32);
+
+        VBox root = new VBox();
+        root.getChildren().addAll(mainBox, buttons);
+        VBox.setVgrow(mainBox, javafx.scene.layout.Priority.ALWAYS);
+        root.setSpacing(12);
+        root.setPadding(new Insets(12,12,8,12));
+        root.setFillWidth(true);
+        buttons.setMaxWidth(Double.MAX_VALUE);
+        root.getStyleClass().add("edit-metadata-root"); // usa mesmo padrão do outro dialog
+        Scene scene = new Scene(root, 620, 420);
+        dlg.setScene(scene);
+
+        final Result[] resultHolder = new Result[1];
+
+        btnCancel.setOnAction(e -> {
+            resultHolder[0] = null;
+            dlg.close();
+        });
+
+        btnSave.setOnAction(e -> {
+            Result res = new Result(
+                n(tfTitle.getText()),
+                n(tfArtist.getText()),
+                n(tfAlbum.getText()),
+                n(tfYear.getText()),
+                n(tfGenre.getText()),
+                n(taComment.getText()),
+                pendingThumb[0] != null ? pendingThumb[0] : entry.getThumbnail()
+            );
+            if (controller != null) {
+                applyIfChanged(controller, entry, "title",   entry.getTitle(),   res.title);
+                applyIfChanged(controller, entry, "artist",  entry.getArtist(),  res.artist);
+                applyIfChanged(controller, entry, "album",   entry.getAlbum(),   res.album);
+                applyIfChanged(controller, entry, "year",    entry.getYear(),    res.year);
+                applyIfChanged(controller, entry, "genre",   entry.getGenre(),   res.genre);
+                applyIfChanged(controller, entry, "comment", entry.getComment(), res.comment);
+                if (res.thumbnail != null && !res.thumbnail.isBlank()
+                    && (entry.getThumbnail() == null || !entry.getThumbnail().equals(res.thumbnail))) {
+                    controller.updateCoverArt(entry, res.thumbnail, true);
+                }
+            } else {
+                entry.setTitle(res.title);
+                entry.setArtist(res.artist);
+                entry.setAlbum(res.album);
+                entry.setYear(res.year);
+                entry.setGenre(res.genre);
+                entry.setComment(res.comment);
+                entry.setThumbnail(res.thumbnail);
+            }
+            resultHolder[0] = res;
+            dlg.close();
+        });
+
+        dlg.showAndWait();
+        return resultHolder[0];
+    }
+
+    private static void applyIfChanged(com.example.controller.ConverterController controller,
+        ConversionEntry entry,
+        String field, String oldVal, String newVal) {
+        if ((oldVal == null && newVal != null) ||
+            (oldVal != null && !oldVal.equals(newVal))) {
+            controller.updateMetadataField(entry, field, newVal, true);
+        }
+    }
+
+    /**
+     * Sets the thumbnail image to the ImageView from a file path or URL.
+     * 
+     * @param view - The ImageView to set the image on.
+     * @param path - The file path or URL of the image.
+     */
+    private static void setThumb(ImageView view, String path) {
+        if (view == null) return;
+        if (path == null || path.isBlank()) {
+            view.setImage(null);
+            return;
+        }
+        try {
+            File f = new File(path);
+            if (f.exists()) {
+                view.setImage(new Image(f.toURI().toString(), false));
+            } else if (path.startsWith("http://") || path.startsWith("https://")) {
+                view.setImage(new Image(path, false));
+            } else {
+                view.setImage(null);
+            }
+        } catch (Exception ignored) {
+            view.setImage(null);
+        }
+    }
+
+    /**
+     * Utility methods to handle null/empty strings
+     * 
+     * @param v - Input string
+     * @return Non-null string (empty if input was null)
+     */
+    private static String s(String v){ return v==null? "" : v; }
+    private static String n(String v){ v = v==null? "" : v.trim(); return v.isEmpty()? null : v; }
+}

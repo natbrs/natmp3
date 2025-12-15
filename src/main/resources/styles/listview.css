@@ -1,0 +1,26 @@
+/* History ListView */
+.history-list-view {
+    -fx-border-width: 0;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+    -fx-cell-spacing: 10px;
+}
+.history-list-view .list-cell { -fx-background-insets: 0; -fx-padding: 0; }
+.history-list-view .list-cell:first-child { -fx-border-width: 0; -fx-border-color: transparent; }
+
+.duration-label {
+    -fx-background-color: rgba(0,0,0,0.75);
+    -fx-text-fill: white;
+    -fx-font-size: 9px;
+    -fx-padding: 2 6 2 6;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+.percent-label {
+    -fx-text-fill: #222;
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+}
+.view-logs-link { -fx-underline: true; -fx-cursor: hand; -fx-padding: 0 24 0 0; }

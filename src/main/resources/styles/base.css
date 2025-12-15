@@ -1,0 +1,56 @@
+/* --- ProgressBar --- */
+.progress-bar {
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 0;
+    -fx-border-color: rgba(255,255,255,0.35);
+    -fx-background-color:
+        linear-gradient(from 0% 0% to 100% 100%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0.10) 100%),
+        rgba(255,255,255,0.10);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 8, 0.2, 0, 2);
+}
+.progress-bar > .track {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-border-radius: 0;
+}
+.progress-bar > .bar {
+    -fx-background-color:
+        linear-gradient(
+            to right,
+            #fa3333 0%,
+            #f89c40 16%,
+            #f1f176 33%,
+            #8eff8e 50%,
+            #6e6eff 66%,
+            #6101a5 83%,
+            #b51af8 100%
+        ),
+        linear-gradient(from 0% 0% to 0% 100%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.10) 60%, transparent 100%);
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: #cccccc;
+    -fx-effect: dropshadow(gaussian, rgba(33,150,243,0.18), 8, 0.2, 0, 2);
+}
+
+/* --- Icons (Ikonli) --- */
+.ikonli-font-icon { -fx-icon-color: dimgray; }
+.list-cell:selected .ikonli-font-icon { -fx-icon-color: #FFFFFF; }
+
+/* --- Generic wrapper for thumbnails --- */
+.thumb-wrapper {
+    -fx-background-color: transparent;
+    -fx-border-color: #cccccc;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 0;
+    -fx-alignment: center;
+}
+
+/* --- Generic transparent HBox helper --- */
+.hbox { -fx-background-color: transparent; }
