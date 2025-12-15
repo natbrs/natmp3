@@ -1,0 +1,45 @@
+/* Filter Bar */
+.filter-bar {
+    -fx-alignment: center-left;
+    -fx-padding: 0 0 0 12px;
+    -fx-spacing: 0;
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-width: 0 0 1 0;
+    -fx-border-color: #bdbdbd;
+    -fx-min-height: 32px;
+}
+.filter-bar .toggle-button {
+    -fx-font-size: 12px;
+    -fx-padding: 4 12 2 12;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-radius: 8 8 0 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-effect: null;
+    -fx-translate-y: 0;
+}
+.filter-bar .toggle-button:selected,
+.filter-bar .toggle-button:focused:selected {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-color: #bdbdbd #bdbdbd transparent #bdbdbd;
+    -fx-border-width: 1 1 0 1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 12 12 0 0;
+    -fx-border-radius: 12 12 0 0;
+    -fx-translate-y: 6px;
+    -fx-padding: 4 8 2 8;
+    -fx-z-index: 2;
+    -fx-font-weight: bold;
+}
+.filter-bar .toggle-button:not(:selected) { -fx-border-width: 0; -fx-border-color: transparent; -fx-translate-y: 0; }
+.filter-bar .toggle-button.active-filter {
+    -fx-background-color: -fx-selection-bar;
+    -fx-text-fill: white;
+}
+.filter-bar .toggle-button:selected { -fx-background-color: -fx-control-inner-background; }
+:window-unfocused .filter-bar .toggle-button.active-filter { -fx-background-color: -fx-selection-bar-non-focused; -fx-text-fill: -fx-selection-bar-text; }
+:window-unfocused .filter-bar .toggle-button:selected { -fx-background-color: -fx-selection-bar-non-focused; }

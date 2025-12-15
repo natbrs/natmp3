@@ -1,0 +1,37 @@
+/* Metadata labels */
+.meta-label,
+.meta-label-year,
+.meta-label-genre,
+.meta-box,
+.meta-box-year,
+.meta-box-genre {
+    -fx-font-family: "Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo","Arial Unicode MS","sans-serif";
+}
+.meta-label {
+    -fx-font-size: 10px;
+    -fx-padding: 0;
+    -fx-alignment: center-left;
+}
+.meta-label-year, .meta-label-genre { -fx-font-size: 10px; }
+.meta-label-year { -fx-translate-y: 0; }
+.meta-label-genre { -fx-translate-y: 0; }
+
+.meta-box { -fx-alignment: center-left; -fx-spacing: 8; -fx-translate-y: -1px; }
+.metadata-box { -fx-padding: 1 0 0 10px; }
+
+.meta-box, .meta-box-year, .meta-box-genre, .ikonli-font-icon { -fx-icon-size: 11px; }
+.meta-box-year, .meta-box-genre { -fx-translate-y: 0; -fx-spacing: 6; }
+.meta-col-right { -fx-padding: 7 0 0 20px; }
+
+.title-value {
+    -fx-font-family: 'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';
+}
+.format-label {
+    -fx-font-size: 9px;
+    -fx-text-fill: #888;
+    -fx-padding: 0;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+.list-cell:selected .format-label,
+.list-cell:selected .view-logs-link { -fx-text-fill: white; }

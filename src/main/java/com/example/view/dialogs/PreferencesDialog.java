@@ -1,0 +1,215 @@
+package com.example.view.dialogs;
+
+import javafx.geometry.Insets;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.Stage;
+import java.io.File;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import java.util.function.Consumer;
+
+import com.example.config.LanguageConfig;
+import com.example.config.AppConfig;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+
+/**
+ * PreferencesDialog manages download directory and UI language settings.
+ */
+public class PreferencesDialog {
+    private final Stage parentStage;
+    private final Consumer<String> onDirectoryChanged;
+    private final Consumer<String> onLanguageChanged;
+
+    private String pendingDirectory;
+    private String pendingLanguage;
+    private ComboBox<String> languageComboBox;
+    private TextField directoryField;
+
+    /**
+     * Constructs the Preferences dialog.
+     * 
+     * @param parentStage - Owner stage
+     * @param initialDirectory - Starting download directory
+     * @param onDirectoryChanged - Callback on directory apply
+     * @param onLanguageChanged - Callback on language apply
+     */
+    public PreferencesDialog(Stage parentStage, String initialDirectory,
+        Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged) {
+        this.parentStage = parentStage;
+        this.onDirectoryChanged = onDirectoryChanged;
+        this.onLanguageChanged = onLanguageChanged;
+
+        ResourceBundle msg = LanguageConfig.getInstance().getResources();
+        String curLang = "pt".equalsIgnoreCase(msg.getLocale().getLanguage()) ? "Português" : "English";
+        this.pendingDirectory = initialDirectory;
+        this.pendingLanguage = curLang;
+    }
+
+    /**
+     * Shows the dialog.
+     */
+    public void show() {
+        Stage settingsStage = new Stage();
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        settingsStage.setTitle(messages.getString("preferences.title"));
+
+        VBox generalBox = createLanguageBox(messages);
+        VBox downloadsBox = createDownloadsBox(messages);
+
+        TabPane tabPane = new TabPane();
+        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+
+        Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
+        Tab downloadsTab = new Tab(messages.getString("preferences.tab.downloads"), downloadsBox);
+        tabPane.getTabs().addAll(generalTab, downloadsTab);
+
+        Button restoreBtn = new Button(messages.containsKey("preferences.restore") ? messages.getString("preferences.restore") : "Restore defaults");
+        Button applyBtn   = new Button(messages.containsKey("preferences.apply")   ? messages.getString("preferences.apply")   : "Apply");
+        Button cancelBtn  = new Button(messages.containsKey("preferences.cancel")  ? messages.getString("preferences.cancel")  : "Cancel");
+        Button okBtn      = new Button(messages.containsKey("preferences.ok")      ? messages.getString("preferences.ok")      : "OK");
+
+        restoreBtn.setOnAction(e -> restoreDefaults());
+        applyBtn.setOnAction(e -> applyChanges());
+        cancelBtn.setOnAction(e -> settingsStage.close());
+        okBtn.setOnAction(e -> { applyChanges(); settingsStage.close(); });
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        ToolBar bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
+        bottomBar.setPadding(new Insets(4, 8, 4, 8));
+
+        VBox root = new VBox(tabPane, bottomBar);
+
+        tabPane.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(tabPane, Priority.ALWAYS);
+        VBox.setVgrow(bottomBar, Priority.NEVER);
+        bottomBar.setMinHeight(Region.USE_PREF_SIZE);
+        bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
+        bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
+        root.setPadding(Insets.EMPTY);
+
+        Scene settingsScene = new Scene(root, 480, 240);
+        settingsStage.setScene(settingsScene);
+        settingsStage.initOwner(parentStage);
+        centerWindow(parentStage, settingsStage);
+
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            settingsStage.setTitle(newRes.getString("preferences.title"));
+            generalTab.setText(newRes.getString("preferences.tab.general"));
+            downloadsTab.setText(newRes.getString("preferences.tab.downloads"));
+            restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore") : "Restore defaults");
+            applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
+            cancelBtn.setText(newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
+            okBtn.setText(newRes.containsKey("preferences.ok") ? newRes.getString("preferences.ok") : "OK");
+        });
+
+        settingsStage.show();
+    }
+
+    /**
+     * Builds language settings box.
+     * 
+     * @param messages - Resource bundle
+     * @return VBox language section
+     */
+    private VBox createLanguageBox(ResourceBundle messages) {
+        Label languageLabel = new Label(messages.getString("preferences.language"));
+        languageComboBox = new ComboBox<>();
+        languageComboBox.getItems().addAll("English", "Português");
+        languageComboBox.setValue(pendingLanguage);
+
+        languageComboBox.setOnAction(e -> {
+            String sel = languageComboBox.getValue();
+            if (sel != null) pendingLanguage = sel;
+        });
+
+        HBox languageBox = new HBox(2, languageComboBox);
+        VBox container = new VBox(10, languageLabel, languageBox);
+        container.getStyleClass().add("settings-box");
+        container.setPadding(new Insets(24, 24, 24, 24));
+
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            languageLabel.setText(newRes.getString("preferences.language"));
+        });
+
+        return container;
+    }
+
+    /**
+     * Builds downloads settings box.
+     * 
+     * @param messages - Resource bundle
+     * @return VBox downloads section
+     */
+    private VBox createDownloadsBox(ResourceBundle messages) {
+        Label currentDirectoryLabel = new Label(messages.getString("preferences.downloads.current"));
+        directoryField = new TextField(pendingDirectory);
+        directoryField.setEditable(false);
+
+        Button browseButton = new Button(messages.getString("preferences.downloads.browse"));
+        browseButton.setOnAction(event -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle(messages.getString("preferences.downloads.select"));
+            File initial = new File(pendingDirectory != null ? pendingDirectory : AppConfig.DEFAULT_DOWNLOAD_DIR);
+            if (initial.exists() && initial.isDirectory()) chooser.setInitialDirectory(initial);
+            File sel = chooser.showDialog(parentStage);
+            if (sel != null) {
+                pendingDirectory = sel.getAbsolutePath();
+                directoryField.setText(pendingDirectory);
+            }
+        });
+
+        HBox directoryBox = new HBox(2, directoryField, browseButton);
+        VBox downloadsBox = new VBox(10, currentDirectoryLabel, directoryBox);
+        downloadsBox.getStyleClass().add("settings-box");
+        downloadsBox.setPadding(new Insets(24, 24, 24, 24));
+
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            currentDirectoryLabel.setText(newRes.getString("preferences.downloads.current"));
+            browseButton.setText(newRes.getString("preferences.downloads.browse"));
+        });
+
+        return downloadsBox;
+    }
+
+    /**
+     * Applies pending changes.
+     */
+    private void applyChanges() {
+        if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
+            onDirectoryChanged.accept(pendingDirectory);
+        }
+        if (pendingLanguage != null && onLanguageChanged != null) {
+            onLanguageChanged.accept(pendingLanguage);
+        }
+    }
+
+    /**
+     * Restores default pending values.
+     */
+    private void restoreDefaults() {
+        pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
+        Locale sys = Locale.getDefault();
+        pendingLanguage = "pt".equalsIgnoreCase(sys.getLanguage()) ? "Português" : "English";
+        if (directoryField != null) directoryField.setText(pendingDirectory);
+        if (languageComboBox != null) languageComboBox.setValue(pendingLanguage);
+    }
+
+    /**
+     * Centers child window.
+     * @param owner - Owner stage
+     * @param child - Child stage
+     */
+    private void centerWindow(Stage owner, Stage child) {
+        child.initOwner(owner);
+        child.setOnShown(ev -> {
+            child.setX(owner.getX() + (owner.getWidth() - child.getWidth()) / 2);
+            child.setY(owner.getY() + (owner.getHeight() - child.getHeight()) / 2);
+        });
+    }
+}
