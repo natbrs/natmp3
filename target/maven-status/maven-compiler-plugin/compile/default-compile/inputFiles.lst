@@ -1,4 +1,5 @@
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/ConverterController.java
+/home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/validation/QualityService.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/handlers/ConversionHandler.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/build/LayoutBuilder.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/metadata/MetadataEdit.java

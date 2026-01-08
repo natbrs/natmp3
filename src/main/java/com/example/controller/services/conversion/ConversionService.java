@@ -11,6 +11,7 @@ import com.example.controller.services.metadata.MetadataProcessor;
 import com.example.controller.services.metadata.MetadataEdit;
 import com.example.controller.services.playlist.PlaylistProcessor;
 import com.example.controller.services.validation.UrlValidator;
+import com.example.controller.services.validation.QualityService;
 import com.example.controller.storage.HistoryManager;  
 import com.example.controller.storage.HistoryService;
 import com.example.controller.services.metadata.MetadataService;
@@ -47,6 +48,7 @@ public class ConversionService {
     private final ConversionDuplicator conversionDuplicator;
     private final MetadataService metadataService;
     private final HistoryService historyService;
+    private final QualityService qualityService = new QualityService();
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
@@ -56,6 +58,7 @@ public class ConversionService {
     private boolean isBatch = false;
 
     private String currentBatchTitle;
+    private QualityConfirmProvider qualityConfirmProvider;
 
     /**
      * Constructor for ConversionService
@@ -88,7 +91,7 @@ public class ConversionService {
             metadataEdit                
         );
         this.conversionDuplicator = new ConversionDuplicator();
-        this.metadataService = new MetadataService( // ADD
+        this.metadataService = new MetadataService(
             metadataProcessor,
             metadataEdit,
             coverArtService,
@@ -138,43 +141,19 @@ public class ConversionService {
     public void convertToMedia(String url, String downloadDirectory, String format, String quality) {
         String normUrl = urlValidator.normalizeUrl(url);
 
-        // playlist segue fluxo próprio
         if (isPlaylistUrl(normUrl)) {
             convertPlaylistToMedia(normUrl, downloadDirectory, format, quality);
             return;
         }
 
-        // Pré-checagem com confirmação e duplicidade (SEM criar célula ainda)
         String effectiveQuality = resolveQualityWithUserConsentAndDupCheck(normUrl, format, quality, downloadDirectory);
         if (effectiveQuality == null) {
-            // cancelado pelo usuário ou duplicado → não criar célula nem iniciar conversão
             return;
         }
 
         convertSingleToMedia(normUrl, downloadDirectory, format, effectiveQuality, false);
     }
     
-    /**
-     * Convert video/playlist to audio format
-     * 
-     * @param url - Source URL
-     * @param downloadDirectory - Output directory
-     * @param audioFormat - Format (mp3|wav|flac|aac)
-     */
-    public void convertToAudio(String url, String downloadDirectory, String audioFormat) {
-        convertToAudio(url, downloadDirectory, audioFormat, null);
-    }
-
-    /**
-     * Convert video/playlist to media format
-     * 
-     * @param url - Source URL
-     * @param downloadDirectory - Output directory
-     * @param format - Format (mp4|mkv|mov|avi)
-     */
-    public void convertToMedia(String url, String downloadDirectory, String format) {
-        convertToMedia(url, downloadDirectory, format, null);
-    }
 
     /**
      * Convert playlist to audio format
@@ -257,10 +236,6 @@ public class ConversionService {
         executeConversionTask(entry, task);
     }
 
-    public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality) {
-        convertSingleToAudio(url, downloadDirectory, format, quality, false);
-    }
-
     /**
      * Convert single video to media format
      * 
@@ -287,6 +262,14 @@ public class ConversionService {
         executeConversionTask(entry, task);
     }
 
+    /**
+     * Convert single video to media format
+     * 
+     * @param url - Video URL
+     * @param downloadDirectory - Output directory
+     * @param format - Media format
+     * @param quality - Quality setting
+     */
     public void convertSingleToMedia(String url, String downloadDirectory, String format, String quality) {
         String normUrl = urlValidator.normalizeUrl(url);
 
@@ -296,30 +279,6 @@ public class ConversionService {
         }
 
         convertSingleToMedia(normUrl, downloadDirectory, format, effectiveQuality, false);
-    }
-
-
-    /**
-     * Converts a single video from URL to audio format.
-     *
-     * @param url - The video URL to convert
-     * @param downloadDirectory - The directory to save the audio file
-     * @param audioFormat - The desired audio format (e.g., mp3, wav)
-     */
-    public void convertSingleToAudio(String url, String downloadDirectory, String audioFormat) {
-        convertSingleToAudio(url, downloadDirectory, audioFormat, null);
-    }
-
-
-    /**
-     * Converts a single video from URL to media format.
-     * 
-     * @param url - The video URL to convert
-     * @param downloadDirectory - The directory to save the media file
-     * @param format - The desired media format (mp4, mkv, mov, avi)
-     */
-    public void convertSingleToMedia(String url, String downloadDirectory, String format) {
-        convertSingleToMedia(url, downloadDirectory, format, null);
     }
 
     /**
@@ -337,16 +296,6 @@ public class ConversionService {
             if (historyListView != null) historyListView.refresh();
         });
         return entry;
-    }
-    
-    /**
-     * Updates the status message in a thread-safe manner.
-     * 
-     * @param message - The status message to display
-     */
-    private void updateStatus(String message) {
-        if (statusCallback == null || message == null) return;
-        Platform.runLater(() -> statusCallback.accept(message));
     }
 
     /**
@@ -401,7 +350,6 @@ public class ConversionService {
                     entry.setErrorLogPath(file.toString());
                 } catch (Exception ignored) {}
 
-                // status fora de playlist
                 if (!isBatch) {
                     String err = task.getStatus();
                     updateStatus("Failed: " + (err != null && !err.isBlank() ? err : "Conversion failed"));
@@ -423,6 +371,7 @@ public class ConversionService {
             handleBatchCompletion();
         });
     }
+
     /**
      * Processes output from audio conversion tasks
      * 
@@ -510,102 +459,6 @@ public class ConversionService {
     }
 
     /**
-     * 
-     */
-    private static final java.util.Map<String,Integer> QUALITY_TO_HEIGHT = java.util.Map.of(
-        "best (1080p+)", 1080,
-        "720p", 720,
-        "480p", 480,
-        "360p", 360,
-        "144p", 144,
-        "1440p", 1440,
-        "2160p", 2160
-    );
-
-    private java.util.List<Integer> probeAvailableHeights(String url) {
-        java.util.List<Integer> heights = new java.util.ArrayList<>();
-        try {
-            ProcessBuilder pb = new ProcessBuilder("yt-dlp", "-F", url);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    // linhas tipo: "136 mp4  1280x720 ..."
-                    int xIdx = line.indexOf('x');
-                    if (xIdx > 0) {
-                        // tenta extrair altura após o 'x'
-                        String tail = line.substring(xIdx + 1).trim();
-                        // número até espaço
-                        int end = 0;
-                        while (end < tail.length() && Character.isDigit(tail.charAt(end))) end++;
-                        if (end > 0) {
-                            try {
-                                int h = Integer.parseInt(tail.substring(0, end));
-                                heights.add(h);
-                            } catch (NumberFormatException ignored) {}
-                        }
-                    }
-                }
-            }
-            p.waitFor();
-        } catch (Exception ignored) {}
-        // dedup e ordena desc
-        java.util.Set<Integer> set = new java.util.HashSet<>(heights);
-        java.util.List<Integer> out = new java.util.ArrayList<>(set);
-        out.sort(java.util.Comparator.reverseOrder());
-        return out;
-    }
-
-    private boolean isAudioOnlySource(String url) {
-        // trata SoundCloud/links não-YouTube como áudio-only
-        String s = url.toLowerCase();
-        return s.contains("soundcloud.com");
-    }
-
-    private Integer targetHeightFromQuality(String q) {
-        if (q == null) return null;
-        String k = q.trim().toLowerCase();
-        for (String key : QUALITY_TO_HEIGHT.keySet()) {
-            if (k.equals(key)) return QUALITY_TO_HEIGHT.get(key);
-        }
-        // fallback: extrai número como “720p”
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})\\s*p").matcher(k);
-        if (m.find()) return Integer.parseInt(m.group(1));
-        if (k.contains("best")) return 1080;
-        return null;
-    }
-
-    private int chooseClosestHeight(java.util.List<Integer> available, int wanted) {
-        if (available == null || available.isEmpty()) return wanted;
-        int best = available.get(0);
-        int diff = Math.abs(best - wanted);
-        for (int h : available) {
-            int d = Math.abs(h - wanted);
-            if (d < diff) { diff = d; best = h; }
-        }
-        return best;
-    }
-
-    private String qualityLabelForHeight(int h) {
-        switch (h) {
-            case 2160: return "2160p";
-            case 1440: return "1440p";
-            case 1080: return "1080p";
-            case 720:  return "720p";
-            case 480:  return "480p";
-            case 360:  return "360p";
-            case 144:  return "144p";
-            default:   return h + "p";
-        }
-    }
-
-    // Mantido para compatibilidade: não faz UI no service
-    private String adjustVideoQualityIfNeeded(String url, String quality) {
-        return quality;
-    }
-
-    /**
      * Handles video merge completion (when yt-dlp finishes merging video and audio)
      * 
      * @param outputLine - Output line from yt-dlp
@@ -661,18 +514,9 @@ public class ConversionService {
             historyService.updateHistoryAndSave(entry);
         });
     }
-    
-    /**
-     * Handles conversion failure
-     * 
-     * @param entry - Conversion entry
-     */
-    private void handleConversionFailure(com.example.controller.models.ConversionEntry entry) {
-        handleConversionError(DEFAULT_FAILURE_MESSAGE, entry);
-    }
 
     /**
-     * Handles download progress updates
+     * Handles download progress
      * 
      * @param outputLine - Output line containing progress
      * @param entry - Conversion entry
@@ -692,76 +536,6 @@ public class ConversionService {
         }
     }
 
-    /**
-     * Delete selected conversion entries and associated files
-     * @param entries - Entries to delete
-     */
-    public void deleteEntries(java.util.List<ConversionEntry> entries) {
-        historyService.deleteEntries(entries);
-    }
-
-    /**
-     * Delete all files and clear history
-     */
-    public void deleteAllFilesAndClearHistory() {
-        historyService.deleteAllFilesAndClearHistory();
-    }
-
-    /**
-     * Remove entries without deleting files
-     * 
-     * @param entries - Entries to remove
-     */
-    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
-        historyService.removeFromHistory(entries);
-    }
-
-    /**
-     * Persist history (if needed externally)
-     */
-    public void saveHistory() {
-        historyService.saveHistory();
-    }
-
-    /**
-     * Cancels a conversion
-     * 
-     * @param entry - Conversion entry to cancel
-     */
-    public void cancelConversion(ConversionEntry entry) {
-        ConversionTask task = runningTasks.get(entry);
-        if (task != null) {
-            task.cancel();
-        }
-    }
-
-    /**
-     * Checks if URL is a playlist
-     * 
-     * @param url - URL to check
-     * @return true if playlist, false otherwise
-     */
-    public boolean isPlaylistUrl(String url) {
-        return urlValidator.isPlaylistUrl(url);
-    }
-
-    /**
-     * Gets the playlist processor instance
-     * 
-     * @return PlaylistProcessor instance
-     */
-    public PlaylistProcessor getPlaylistProcessor() {
-        return playlistProcessor;
-    }
-
-    /**
-     * Shuts down the conversion service
-     */
-    public void shutdown() {
-        conversionExecutor.shutdown();
-    }
-    
-
     /*
      * Opens the downloads folder in the system file manager
      */
@@ -777,28 +551,6 @@ public class ConversionService {
         }
     }
 
-    /**
-     * Updates the cover art for a conversion entry.
-     *
-     * @param entry - The conversion entry to update
-     * @param newImagePath - The path to the new cover art image
-     * @param embed - Whether to embed the cover art in the file
-     */
-    public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
-        coverArtService.updateCoverArt(entry, newImagePath, embed);
-    }
-
-    /**
-     * Updates a metadata field for a conversion entry.
-     *
-     * @param entry - The conversion entry to update
-     * @param field - The metadata field name
-     * @param value - The new field value
-     * @param writeToFile - Whether to persist changes to file
-     */
-    public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
-        metadataService.updateMetadataField(entry, field, value, writeToFile);
-    }
 
     /*
      * Handles batch completion logic
@@ -871,59 +623,234 @@ public class ConversionService {
         }
     }
 
-    // Provider de confirmação de qualidade (UI na view)
-    public interface QualityConfirmProvider { boolean confirm(String requestedQuality, String adjustedQuality); }
-    private QualityConfirmProvider qualityConfirmProvider;
-    public void setQualityConfirmProvider(QualityConfirmProvider provider) { this.qualityConfirmProvider = provider; }
-
-    // Retorna a qualidade efetiva confirmada pelo usuário ou null se cancel/duplicado
+    /**
+     * Resolves quality with user consent and duplicate check
+     * 
+     * @param url - Video URL
+     * @param format - Media format
+     * @param requestedQuality - Requested quality
+     * @param downloadDirectory - Download directory
+     * @return Effective quality or null if cancelled
+     */
     private String resolveQualityWithUserConsentAndDupCheck(String url, String format, String requestedQuality, String downloadDirectory) {
-        // SoundCloud/áudio-only → só duplicidade direta
-        if (isAudioOnlySource(url)) {
+        if (qualityService.isAudioOnlySource(url)) {
             if (conversionDuplicator.isDuplicate(conversionHistory, url, format, requestedQuality)) {
                 String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-                DuplicateDialog.show(title, format, () -> {
-                    try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {}
-                });
+                DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
                 return null;
             }
             return requestedQuality;
         }
 
-        Integer wanted = targetHeightFromQuality(requestedQuality);
-        java.util.List<Integer> available = probeAvailableHeights(url);
+        Integer wanted = qualityService.targetHeightFromQuality(requestedQuality);
+        java.util.List<Integer> available = qualityService.probeAvailableHeights(url);
 
         String effective = requestedQuality;
-
-        // Se a qualidade exata não existe, calcular a ajustada
         if (wanted != null && available != null && !available.isEmpty() && !available.contains(wanted)) {
-            int chosen = chooseClosestHeight(available, wanted);
-            final String adjustedQuality = qualityLabelForHeight(chosen);
+            int chosen = qualityService.chooseClosestHeight(available, wanted);
+            final String adjustedQuality = qualityService.qualityLabelForHeight(chosen);
 
-            // Bloqueia duplicidade antes do alerta
             if (conversionDuplicator.isDuplicate(conversionHistory, url, format, adjustedQuality)) {
                 String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-                DuplicateDialog.show(title, format, () -> {
-                    try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {}
-                });
+                DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
                 return null;
             }
 
-            // Pede confirmação via provider (view)
-            boolean ok = (qualityConfirmProvider != null)
-                && qualityConfirmProvider.confirm(requestedQuality, adjustedQuality);
+            boolean ok = (qualityConfirmProvider != null) && qualityConfirmProvider.confirm(requestedQuality, adjustedQuality);
             if (!ok) return null;
-
             effective = adjustedQuality;
         }
-        // Checagem final de duplicado
+
         if (conversionDuplicator.isDuplicate(conversionHistory, url, format, effective)) {
             String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-            DuplicateDialog.show(title, format, () -> {
-                try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {}
-            });
+            DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
             return null;
         }
         return effective;
     }
+
+    /**
+     * Converts a single video from URL to audio format.
+     *
+     * @param url - The video URL to convert
+     * @param downloadDirectory - The directory to save the audio file
+     * @param audioFormat - The desired audio format (e.g., mp3, wav)
+     */
+    public void convertSingleToAudio(String url, String downloadDirectory, String audioFormat) {
+        convertSingleToAudio(url, downloadDirectory, audioFormat, null);
+    }
+
+    /**
+     * Converts a single video from URL to media format.
+     * 
+     * @param url - The video URL to convert
+     * @param downloadDirectory - The directory to save the media file
+     * @param format - The desired media format (mp4, mkv, mov, avi)
+     */
+    public void convertSingleToMedia(String url, String downloadDirectory, String format) {
+        convertSingleToMedia(url, downloadDirectory, format, null);
+    }
+
+    /**
+     * Convert video/playlist to audio format
+     * 
+     * @param url - Source URL
+     * @param downloadDirectory - Output directory
+     * @param audioFormat - Format (mp3|wav|flac|aac)
+     */
+    public void convertToAudio(String url, String downloadDirectory, String audioFormat) {
+        convertToAudio(url, downloadDirectory, audioFormat, null);
+    }
+
+    /**
+     * Convert video/playlist to media format
+     * 
+     * @param url - Source URL
+     * @param downloadDirectory - Output directory
+     * @param format - Format (mp4|mkv|mov|avi)
+     */
+    public void convertToMedia(String url, String downloadDirectory, String format) {
+        convertToMedia(url, downloadDirectory, format, null);
+    }
+
+    /**
+     * Updates the status message in a thread-safe manner.
+     * 
+     * @param message - The status message to display
+     */
+    private void updateStatus(String message) {
+        if (statusCallback == null || message == null) return;
+        Platform.runLater(() -> statusCallback.accept(message));
+    }
+
+    /**
+     * Convert single video to audio with full metadata processing
+     * 
+     * @param url - Video URL
+     * @param downloadDirectory - Output directory
+     * @param format - Media format
+     * @param quality - Desired quality
+     */
+    public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality) {
+        convertSingleToAudio(url, downloadDirectory, format, quality, false);
+    }
+
+    /**
+     * Handles conversion failure
+     * 
+     * @param entry - Conversion entry
+     */
+    private void handleConversionFailure(com.example.controller.models.ConversionEntry entry) {
+        handleConversionError(DEFAULT_FAILURE_MESSAGE, entry);
+    }
+
+    /**
+     * Updates the cover art for a conversion entry.
+     *
+     * @param entry - The conversion entry to update
+     * @param newImagePath - The path to the new cover art image
+     * @param embed - Whether to embed the cover art in the file
+     */
+    public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
+        coverArtService.updateCoverArt(entry, newImagePath, embed);
+    }
+
+    /**
+     * Updates a metadata field for a conversion entry.
+     *
+     * @param entry - The conversion entry to update
+     * @param field - The metadata field name
+     * @param value - The new field value
+     * @param writeToFile - Whether to persist changes to file
+     */
+    public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
+        metadataService.updateMetadataField(entry, field, value, writeToFile);
+    }
+
+    /**
+     * Delete selected conversion entries and associated files
+     * @param entries - Entries to delete
+     */
+    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+        historyService.deleteEntries(entries);
+    }
+
+    /**
+     * Delete all files and clear history
+     */
+    public void deleteAllFilesAndClearHistory() {
+        historyService.deleteAllFilesAndClearHistory();
+    }
+
+    /**
+     * Remove entries without deleting files
+     * 
+     * @param entries - Entries to remove
+     */
+    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+        historyService.removeFromHistory(entries);
+    }
+
+    /**
+     * Persist history (if needed externally)
+     */
+    public void saveHistory() {
+        historyService.saveHistory();
+    }
+
+    /**
+     * Cancels a conversion
+     * 
+     * @param entry - Conversion entry to cancel
+     */
+    public void cancelConversion(ConversionEntry entry) {
+        ConversionTask task = runningTasks.get(entry);
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    /**
+     * Checks if URL is a playlist
+     * 
+     * @param url - URL to check
+     * @return true if playlist, false otherwise
+     */
+    public boolean isPlaylistUrl(String url) {
+        return urlValidator.isPlaylistUrl(url);
+    }
+
+    /**
+     * Gets the playlist processor instance
+     * 
+     * @return PlaylistProcessor instance
+     */
+    public PlaylistProcessor getPlaylistProcessor() {
+        return playlistProcessor;
+    }
+
+    /*
+     * Quality confirmation provider interface
+     */
+    public interface QualityConfirmProvider { 
+        boolean confirm(String requestedQuality, String adjustedQuality); 
+    }
+
+    
+    /**
+     * Sets the quality confirmation provider
+     * 
+     * @param provider - QualityConfirmProvider instance
+     */
+    public void setQualityConfirmProvider(QualityConfirmProvider provider) { 
+        this.qualityConfirmProvider = provider; 
+    }
+
+    /**
+     * Shuts down the conversion service
+     */
+    public void shutdown() {
+        conversionExecutor.shutdown();
+    }
+    
 }

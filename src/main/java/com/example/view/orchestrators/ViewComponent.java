@@ -6,12 +6,13 @@ import com.example.view.cells.ConversionCell;
 import com.example.view.components.FilterBar;
 import com.example.view.components.FooterBar;
 import com.example.view.handlers.ConversionHandler;
+import com.example.view.dialogs.QualityAdjustDialog;
+
 import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 import javafx.geometry.Insets;
 import java.util.function.BiConsumer;
-import com.example.view.dialogs.QualityAdjustDialog;
 
 /*
  * ViewComponent class to orchestrate view components.
@@ -61,14 +62,11 @@ public class ViewComponent {
         
         if (converterController != null) {
             historyListView.getProperties().put("controller", converterController);
-
-            // Create FilterBar
-            FilteredList<ConversionEntry> filteredHistory = 
+            FilteredList<ConversionEntry> filteredHistory =
                 new FilteredList<>(converterController.getConversionHistory(), entry -> true);
             filterBar = new FilterBar(filteredHistory, historyListView);
             historyListView.setItems(filteredHistory);
 
-            // Injeta o confirmador de qualidade da VIEW no serviço
             converterController.getConversionService().setQualityConfirmProvider(
                 (requested, adjusted) -> QualityAdjustDialog.confirm(primaryStage, requested, adjusted)
             );
@@ -88,11 +86,16 @@ public class ViewComponent {
         });
     }
     
-    // Novo: ligar itens do menu View à UI
+    /**
+     * Binds menu check items to view components.
+     * 
+     * @param showFiltersItem - CheckMenuItem to show/hide filters
+     * @param showCountersItem - CheckMenuItem to show/hide counters
+     */
     public void bindViewMenuCheckItems(CheckMenuItem showFiltersItem, CheckMenuItem showCountersItem) {
         this.showCountersItem = showCountersItem;
 
-        // Aplicar estado inicial e listeners de visibilidade dos botões de filtro
+        // Apply initial state and visibility listeners for filter buttons
         if (filterBar != null && showFiltersItem != null) {
             boolean visible = showFiltersItem.isSelected();
             filterBar.getFilterBar().setManaged(visible);
@@ -104,7 +107,7 @@ public class ViewComponent {
             });
         }
 
-        // Contadores: atualizar agora e ao mudar seleção/alterar histórico
+        // Update now and when selection/history changes
         setupFilterCounterUpdates();
         if (this.showCountersItem != null) {
             this.showCountersItem.selectedProperty().addListener((obs, oldV, newV) -> {
@@ -115,7 +118,9 @@ public class ViewComponent {
         }
     }
 
-    // Atualizar contadores usando o item do menu real (sem criar um novo)
+    /*
+     * Sets up updates for filter counters.
+     */
     private void setupFilterCounterUpdates() {
         if (converterController == null || filterBar == null || showCountersItem == null) return;
 
