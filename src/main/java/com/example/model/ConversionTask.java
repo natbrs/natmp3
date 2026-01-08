@@ -28,6 +28,9 @@ public class  ConversionTask {
     private String lastOutputFile;
     private String audioFormat;
     private String quality;
+    // NEW: sessão e token
+    private long startedAtMs = 0L;
+    private String sanitizedQualityToken;
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
 
@@ -50,6 +53,10 @@ public class  ConversionTask {
         this.status = "Pending";
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
+        // NEW: cache do token de qualidade (mesmo padrão do -o)
+        this.sanitizedQualityToken = (quality != null && !quality.isBlank())
+            ? quality.replaceAll("[^a-zA-Z0-9]", "_")
+            : "Best";
     }
 
     /**
@@ -71,6 +78,8 @@ public class  ConversionTask {
      */
     public void startConversion() {
         try {
+            // NEW: marca início da sessão
+            startedAtMs = System.currentTimeMillis();
             prepareOutputDirectory();
             boolean success = downloadWithYtDlp();
             status = success ? "Conversion completed successfully." : "Failed to download MP3.";
@@ -318,9 +327,15 @@ public class  ConversionTask {
                     unavailable = true;
                     if (outputConsumer != null) outputConsumer.accept("Error: Video unavailable or removed.");
                 }
+
+                // Captura destinos (várias formas emitidas pelo yt-dlp)
                 if (line.contains("] Destination: ")) {
                     String dest = line.substring(line.indexOf("] Destination: ") + 15).trim();
-                    lastOutputFile = dest; 
+                    lastOutputFile = dest;
+                    if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
+                } else if (line.startsWith("Destination: ")) {
+                    String dest = line.substring("Destination: ".length()).trim();
+                    lastOutputFile = dest;
                     if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
                 } else if (line.contains("Merging formats into")) {
                     int q1 = line.indexOf('"');
@@ -330,11 +345,14 @@ public class  ConversionTask {
                         lastOutputFile = dest; 
                         if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
                     } else {
-                        // fallback: after colon
+                        // fallback simples (após ':')
                         int idx = line.indexOf(':');
                         if (idx != -1 && idx + 1 < line.length()) {
                             String dest = line.substring(idx + 1).trim();
-                            if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
+                            if (!dest.isEmpty()) {
+                                lastOutputFile = dest;
+                                if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
+                            }
                         }
                     }
                 }
@@ -343,19 +361,16 @@ public class  ConversionTask {
 
         int exitCode = process.waitFor();
         ytDlpProcess = null;
-        if (cancelled) {
-            return false;
-        }
-        if (unavailable) {
-            return false;
-        }
+        if (cancelled) return false;
+        if (unavailable) return false;
         if (exitCode != 0) {
             if (outputConsumer != null) outputConsumer.accept("Error: yt-dlp exited with code " + exitCode + ". See log for details.");
             return false;
         }
         boolean isVideoFormat = audioFormat.equals("mp4") || audioFormat.equals("mkv") || 
-        audioFormat.equals("avi") || audioFormat.equals("mov");
+                                audioFormat.equals("avi") || audioFormat.equals("mov");
         if (isVideoFormat && outputConsumer != null) {
+            // noop placeholder
         }
 
         return true;
@@ -409,22 +424,94 @@ public class  ConversionTask {
         if (outputConsumer != null) {
             outputConsumer.accept("Error: Conversion cancelled by user.");
         }
-        // Mata yt-dlp imediatamente
+        // encerra yt-dlp/ffmpeg
         try {
             Process p = ytDlpProcess;
             if (p != null) p.destroyForcibly();
         } catch (Exception ignored) {}
-        // Kill all FFmpeg procs
         for (Process p : ffmpegProcesses) {
             try { p.destroyForcibly(); } catch (Exception ignored) {}
         }
         ffmpegProcesses.clear();
-        tryDeleteTempFilesWithRetry(outputPath, youtubeUrl, 5, 1500);
-        // Try again after 2s
+
+        // NEW: limpeza agressiva imediata
+        deleteArtifactsOnCancel();
+
+        // NEW: segunda passada após 2s (locks)
         new Thread(() -> {
             try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
-            tryDeleteTempFilesWithRetry(outputPath, youtubeUrl, 3, 1000);
+            deleteArtifactsOnCancel();
         }).start();
+    }
+
+    // NEW: limpeza de todos os artefatos desta conversão
+    private void deleteArtifactsOnCancel() {
+        try {
+            File dir = new File(outputPath);
+            if (!dir.exists() || !dir.isDirectory()) return;
+
+            String baseNoExt = null;
+            if (lastOutputFile != null && !lastOutputFile.isBlank()) {
+                File out = new File(lastOutputFile);
+                baseNoExt = lastOutputFile.replaceAll("\\.[^.]+$", "");
+                // remove destino parcial se existir
+                safeDelete(out);
+                // remove json e ytdl do mesmo base
+                safeDelete(new File(baseNoExt + ".info.json"));
+                safeDelete(new File(baseNoExt + ".ytdl"));
+                // às vezes yt-dlp usa .temp extensões próximas ao base
+                safeDelete(new File(baseNoExt + ".part"));
+            }
+
+            File[] files = dir.listFiles();
+            if (files == null) return;
+
+            long started = (startedAtMs > 0 ? startedAtMs : System.currentTimeMillis() - 6 * 60 * 60 * 1000L);
+            for (File f : files) {
+                String name = f.getName().toLowerCase();
+                if (!f.isFile()) continue;
+
+                boolean isTempExt =
+                    name.endsWith(".part") ||
+                    name.endsWith(".ytdl") ||
+                    name.endsWith(".info.json") ||
+                    name.endsWith(".webm") ||
+                    name.endsWith(".m4a") ||
+                    name.contains(".temp.") ||
+                    name.contains(".tmp.") ||
+                    name.contains(".fragment");
+
+                boolean matchesBase = false;
+                if (baseNoExt != null) {
+                    String baseName = new File(baseNoExt).getName().toLowerCase();
+                    String justName = f.getName().toLowerCase();
+                    matchesBase = justName.startsWith(baseName);
+                }
+
+                boolean matchesQuality = false;
+                if (sanitizedQualityToken != null && !sanitizedQualityToken.isBlank()) {
+                    matchesQuality = name.contains(sanitizedQualityToken.toLowerCase());
+                }
+
+                boolean isRecent = f.lastModified() >= started;
+
+                // Regra: temp sempre apaga; arquivos associados por base/qualidade e recentes também
+                if (isTempExt || (isRecent && (matchesBase || matchesQuality))) {
+                    safeDelete(f);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // NEW: delete com retry leve
+    private void safeDelete(File f) {
+        try {
+            if (f != null && f.exists()) {
+                if (!f.delete()) {
+                    retryDelete(f, 3, 500);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     /**

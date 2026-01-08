@@ -578,12 +578,11 @@ public class ConversionService {
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
         if (entry == null) return;
 
-        // Detect original format/quality
         String url = entry.getYoutubeUrl();
         String format = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
         String quality = entry.getQuality() != null ? entry.getQuality() : "Best";
 
-        // Check duplicates excluding the failed entry itself
+        // Exclui a própria célula ao checar duplicados
         boolean duplicated = conversionDuplicator.isDuplicateExcludingEntry(
             conversionHistory, entry, url, format, quality
         );
@@ -599,7 +598,7 @@ public class ConversionService {
             return;
         }
 
-        // Clear error state and prepare for retry
+        // Reutiliza a MESMA célula (não cria novo entry)
         entry.setErrorLog(null);
         entry.setErrorLogPath(null);
         entry.setCompleted(false);
@@ -608,19 +607,31 @@ public class ConversionService {
         entry.setFormat(format);
         entry.setQuality(quality);
 
-        // Update the cell immediately
         Platform.runLater(() -> {
             if (historyListView != null) historyListView.refresh();
             try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
         });
 
-        // Trigger reconversion based on original format
-        if ("mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
-                || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format)) {
-            convertSingleToMedia(url, downloadDirectory, format, quality);
-        } else {
-            convertSingleToAudio(url, downloadDirectory, format, quality);
-        }
+        runConversionOnExistingEntry(entry, downloadDirectory, format, quality);
+    }
+
+
+    private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format, String quality) {
+        boolean isVideoFormat = "mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
+                || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
+
+        ConversionTask task = new ConversionTask(
+            entry.getYoutubeUrl(), downloadDirectory, format, quality,
+            outputLine -> {
+                if (isVideoFormat) {
+                    processMediaConversionOutput(outputLine, entry, downloadDirectory, format);
+                } else {
+                    processAudioConversionOutput(outputLine, entry, downloadDirectory, format);
+                }
+            },
+            null
+        );
+        executeConversionTask(entry, task);
     }
 
     /**
