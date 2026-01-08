@@ -1,12 +1,25 @@
 package com.example.view.dialogs;
 
-import com.example.config.LanguageConfig;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 
+/*
+ * QualityAdjustDialog prompts user to confirm quality adjustment. 
+ */
 public final class QualityAdjustDialog {
+
+    /*
+     * Private constructor to prevent instantiation 
+     */
     private QualityAdjustDialog() {}
 
+    /**
+     * Shows a confirmation dialog for quality adjustment.
+     * 
+     * @param owner - Parent stage
+     * @param requestedQuality - Originally requested quality
+     * @param adjustedQuality - Adjusted quality to confirm
+     */
     public static boolean confirm(Stage owner, String requestedQuality, String adjustedQuality) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.setTitle("Quality adjustment");

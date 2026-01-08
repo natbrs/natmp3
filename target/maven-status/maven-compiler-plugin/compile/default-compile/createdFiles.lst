@@ -8,6 +8,7 @@ com/example/view/components/InputArea.class
 com/example/controller/models/AudioMetadata.class
 com/example/view/components/CropperPane$Corner.class
 com/example/view/utils/ImageFx.class
+com/example/controller/services/validation/QualityService.class
 com/example/controller/services/metadata/MetadataProcessor.class
 com/example/controller/storage/HistoryManager.class
 com/example/config/AppConfig.class

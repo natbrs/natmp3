@@ -142,8 +142,19 @@ public class ConversionHandler {
     private String normalizeQuality(String q) {
         if (q == null || q.isBlank()) return "best";
         String v = q.trim().toLowerCase();
+
+        // "Best ( ... )" -> extrai interno
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^best\\s*\\(([^)]+)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(v);
+        if (m.find()) v = m.group(1).trim();
+
+        // "1080p+" -> "1080p"
+        v = v.replaceAll("(\\d{3,4})p\\s*\\+$", "$1p");
+
+        v = v.replaceAll("\\s+", " ");
         if (v.startsWith("best")) return "best";
-        return v.replaceAll("\\s+", " ");
+        return v;
     }
 
     /**
