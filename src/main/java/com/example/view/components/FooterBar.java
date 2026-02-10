@@ -109,16 +109,25 @@ public class FooterBar {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("broom-menu");
-        
+
         MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
         clearHistoryItem.setOnAction(event -> {
-            converterController.getConversionHistory().clear();
+            var history = converterController.getConversionHistory();
+            java.util.List<String> thumbs = new java.util.ArrayList<>();
+            for (var e : history) {
+                String t = e.getThumbnail();
+                if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
+            }
+            for (String path : thumbs) {
+                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
+            }
+            history.clear();
             converterController.saveConversionHistory();
         });
-        
+
         MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
         deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
-        
+
         menu.getItems().addAll(clearHistoryItem, deleteFilesItem);
         return menu;
     }
@@ -186,21 +195,30 @@ public class FooterBar {
     public void updateLabels(ResourceBundle messages) {
         broomButton.setTooltip(new Tooltip(messages.getString("button.clear")));
         settingsButton.setTooltip(new Tooltip(messages.getString("button.settings")));
-        
+
         broomMenu.getItems().clear();
         settingsMenu.getItems().clear();
-        
+
         MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
         clearHistoryItem.setOnAction(event -> {
-            converterController.getConversionHistory().clear();
+            var history = converterController.getConversionHistory();
+            java.util.List<String> thumbs = new java.util.ArrayList<>();
+            for (var e : history) {
+                String t = e.getThumbnail();
+                if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
+            }
+            for (String path : thumbs) {
+                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
+            }
+            history.clear();
             converterController.saveConversionHistory();
         });
-        
+
         MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
         deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
-        
+
         broomMenu.getItems().addAll(clearHistoryItem, deleteFilesItem);
-        
+
         MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
         preferencesItem.setOnAction(event -> openPreferencesAction.run());
         settingsMenu.getItems().add(preferencesItem);
