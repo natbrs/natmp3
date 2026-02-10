@@ -819,6 +819,25 @@ public class ConversionService {
         if (task != null) {
             task.cancel();
         }
+
+        try {
+            String thumb = entry != null ? entry.getThumbnail() : null;
+            if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
+                java.io.File t = new java.io.File(thumb);
+                if (t.exists()) t.delete();
+                entry.setThumbnail(null);
+            }
+        } catch (Exception ignored) {}
+
+        if (entry != null) {
+            entry.setFilePath(null);
+            entry.setProgress(0.0);
+            if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().startsWith("Loading")) {
+                entry.setTitle("Error: Conversion cancelled by user.");
+            }
+            entry.setCompleted(false);
+        }
+        historyService.updateHistoryAndSave(entry);
     }
 
     /**
