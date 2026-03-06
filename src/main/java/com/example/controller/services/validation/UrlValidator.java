@@ -62,9 +62,7 @@ public class UrlValidator {
         if (url == null || url.trim().isEmpty()) {
             return false;
         }
-        
-        return isYouTubeUrl(url) || isSoundCloudUrl(url) || 
-            url.startsWith("http://") || url.startsWith("https://");
+        return isYouTubeUrl(url) || isSoundCloudUrl(url);
     }
     
     /**
@@ -79,7 +77,6 @@ public class UrlValidator {
         // Convert youtu.be to youtube.com format
         if (url.contains("youtu.be/")) {
             String videoId = url.substring(url.lastIndexOf('/') + 1);
-            // Remove any query parameters from video ID
             int queryIndex = videoId.indexOf('?');
             if (queryIndex != -1) {
                 videoId = videoId.substring(0, queryIndex);

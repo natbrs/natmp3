@@ -47,12 +47,20 @@ public final class LogDialog {
         show(owner, log, entry, null);
     }
 
-    // Nova API com callback para pós-exclusão
+    /**
+     * Shows the log dialog with the provided log content and a delete callback.
+     * 
+     * @param owner - The owner stage of the dialog
+     * @param log - The log content to display
+     * @param entry - The ConversionEntry object (can be null)
+     * @param onDelete - Callback to execute after deletion (can be null)
+     */
     public static void show(Stage owner, String log, ConversionEntry entry, Runnable onDelete) {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
 
         Stage logStage = new Stage();
         logStage.setTitle(messages.getString("log.window.title"));
+        logStage.setResizable(false);
 
         TextArea logArea = new TextArea(log != null && !log.isEmpty()
                 ? log
@@ -87,13 +95,10 @@ public final class LogDialog {
                 entry.setErrorLogPath(null);
                 entry.setErrorLog(null);
             }
-
-            // Dispara callback para a célula atualizar imediatamente
             if (onDelete != null) {
                 javafx.application.Platform.runLater(onDelete);
             }
 
-            // Fecha o diálogo
             logStage.close();
         });
 

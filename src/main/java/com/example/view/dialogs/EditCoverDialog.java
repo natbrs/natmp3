@@ -36,11 +36,17 @@ public final class EditCoverDialog {
      * @return Path of saved cropped image or null
      */
     public static String show(Stage owner, ConversionEntry entry, com.example.controller.ConverterController controller) {
+        String format = entry != null && entry.getFormat() != null ? entry.getFormat().toLowerCase() : "";
+        if ("wav".equals(format)) {
+            return null; // WAV doesn't support embedded covers, so skip
+        }
+        
         var msg = LanguageConfig.getInstance().getResources();
         Stage dlg = new Stage();
         dlg.initOwner(owner);
         dlg.initModality(Modality.WINDOW_MODAL);
         dlg.setTitle(msg.getString("cover.edit.title"));
+        dlg.setResizable(false);
 
         CropperPane cropper = new CropperPane(300);
         ImageView preview = new ImageView();
@@ -160,7 +166,7 @@ public final class EditCoverDialog {
         VBox root = new VBox(content, footer);
         VBox.setVgrow(content, Priority.ALWAYS);
 
-        Scene scene = new Scene(root, 620, 420);
+        Scene scene = new Scene(root, 520, 380);
         dlg.setScene(scene);
         dlg.showAndWait();
         return resultPath[0];

@@ -54,10 +54,7 @@ public class ConversionDuplicator {
             String entryQ = normalizeQuality(entry.getQuality());
             if (!equalsIgnoreCaseSafe(wantedQ, entryQ)) continue;
 
-            // Qualquer célula existente: bloquear se ainda não falhou
             if (!isFailedEntry(entry)) return true;
-
-            // Se falhou, permitir reconversão
         }
         return false;
     }
@@ -69,25 +66,18 @@ public class ConversionDuplicator {
      * @return Normalized quality string
      */
     private String normalizeQuality(String q) {
-        if (q == null || q.isBlank()) return "best";
+        if (q == null || q.isBlank()) return "default";
         String v = q.trim().toLowerCase();
 
-        // Extrai conteúdo interno de "Best ( ... )"
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("^best\\s*\\(([^)]+)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
-                .matcher(v);
-        if (m.find()) {
-            v = m.group(1).trim(); // exemplo: "1080p+"
-        }
-
-        // Remove "+" de resoluções: "1080p+" -> "1080p"
+        // Remove "+" from resolutions: "1080p+" -> "1080p"
         v = v.replaceAll("(\\d{3,4})p\\s*\\+$", "$1p");
 
-        // Normaliza espaços
+        // Normalize whitespace
+
         v = v.replaceAll("\\s+", " ");
 
-        // Mantém "best" puro para áudio (ex.: "Best (320 kbps)" já foi extraído acima)
-        if (v.startsWith("best")) return "best";
+        // If "default", return "default"
+        if (v.equals("default")) return "default";
 
         return v;
     }

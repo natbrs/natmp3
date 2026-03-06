@@ -40,7 +40,13 @@ public class HistoryManager {
             jsonObject.put("errorLogPath", entry.getErrorLogPath() != null ? entry.getErrorLogPath() : "");
             jsonObject.put("duration", entry.getDuration() != null ? entry.getDuration() : "");
             jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
-            jsonObject.put("quality", entry.getQuality() != null ? entry.getQuality() : ""); // ADD
+            jsonObject.put("quality", entry.getQuality() != null ? entry.getQuality() : "");
+            String format = entry.getFormat();
+            if (format == null || format.isBlank()) {
+                format = com.example.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(entry);
+            }
+            format = format != null ? format.toLowerCase() : "";
+            jsonObject.put("format", format);
             jsonArray.put(jsonObject);
         }
         try (FileWriter writer = new FileWriter(HISTORY_FILE)) {
@@ -60,22 +66,18 @@ public class HistoryManager {
         if (!historyFile.exists()) {
             return new ArrayList<>();
         }
-        
         try {
             String content = new String(Files.readAllBytes(historyFile.toPath()));
             if (content.trim().isEmpty()) {
                 return new ArrayList<>();
             }
-            
             JSONArray jsonArray = new JSONArray(content);
             List<ConversionEntry> loadedHistory = new ArrayList<>();
-            
             for (int i = 0; i < jsonArray.length(); i++) {
                 JSONObject jsonObject = jsonArray.getJSONObject(i);
                 ConversionEntry entry = createEntryFromJson(jsonObject);
                 loadedHistory.add(entry);
             }
-            
             return loadedHistory;
         } catch (Exception e) {
             System.out.println("Error loading history: " + e.getMessage());
@@ -103,7 +105,13 @@ public class HistoryManager {
         entry.setErrorLogPath(jsonObject.optString("errorLogPath", null));
         entry.setDuration(jsonObject.optString("duration", null));
         entry.setComment(jsonObject.optString("comment", null));
-        entry.setQuality(jsonObject.optString("quality", null)); // ADD
+        entry.setQuality(jsonObject.optString("quality", null));
+        String format = entry.getFormat();
+        if (format == null || format.isBlank()) {
+            format = com.example.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(entry);
+        }
+        format = format != null ? format.toLowerCase() : "";
+        jsonObject.put("format", format);
         
         // Handle incomplete entries with fallback to disk
         if (!entry.isCompleted() && entry.getFilePath() != null && !entry.getFilePath().isEmpty()) {
