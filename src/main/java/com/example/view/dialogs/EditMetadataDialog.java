@@ -57,6 +57,16 @@ public final class EditMetadataDialog {
         dlg.initOwner(owner);
         dlg.initModality(Modality.WINDOW_MODAL);
         dlg.setTitle(msg.getString("metadata.edit.title"));
+        dlg.setResizable(false);
+
+        String format = entry.getFormat();
+        if (format == null || format.isBlank()) {
+            String filePath = entry.getFilePath();
+            if (filePath != null && filePath.toLowerCase().endsWith(".wav")) {
+                format = "wav";
+            }
+        }
+        format = format != null ? format.toLowerCase() : "";
 
         int fieldWidth = 220;
         TextField tfTitle  = new TextField(s(entry.getTitle()));
@@ -91,44 +101,57 @@ public final class EditMetadataDialog {
         GridPane.setValignment(commentLabel, VPos.TOP);
         r++;
 
-        ImageView thumbView = new ImageView();
-        thumbView.setFitWidth(120);
-        thumbView.setFitHeight(120);
-        thumbView.setPreserveRatio(true);
-        setThumb(thumbView, entry.getThumbnail());
-
+        VBox coverBox = null;
         final String[] pendingThumb = new String[1];
-        Button editCoverBtn = new Button(msg.getString("metadata.edit.cover_button"));
-        editCoverBtn.setOnAction(ev -> {
-            String newThumb = EditCoverDialog.show(owner, entry, controller);
-            if (newThumb != null) {
-                pendingThumb[0] = newThumb;
-                setThumb(thumbView, newThumb);
-            }
-        });
+         // Only show thumbnail and button if NOT wav format
+        if (!"wav".equals(format)) {
+            ImageView thumbView = new ImageView();
+            thumbView.setFitWidth(120);
+            thumbView.setFitHeight(120);
+            thumbView.setPreserveRatio(true);
+            setThumb(thumbView, entry.getThumbnail());
 
-        VBox coverBox = new VBox(8, thumbView, editCoverBtn);
-        coverBox.setPadding(new Insets(8,8,8,8));
-        coverBox.setAlignment(Pos.TOP_CENTER);
-        HBox mainBox = new HBox(16, grid, coverBox);
+            Button editCoverBtn = new Button(msg.getString("metadata.edit.cover_button"));
+            editCoverBtn.setOnAction(ev -> {
+                String newThumb = EditCoverDialog.show(owner, entry, controller);
+                if (newThumb != null) {
+                    pendingThumb[0] = newThumb;
+                    setThumb(thumbView, newThumb);
+                }
+            });
+            coverBox = new VBox(8, thumbView, editCoverBtn);
+            coverBox.setPadding(new Insets(8,8,8,8));
+            coverBox.setAlignment(Pos.TOP_CENTER);
+        }
+
+        HBox mainBox;
+        if (coverBox != null) {
+            mainBox = new HBox(16, grid, coverBox);
+        } else {
+            mainBox = new HBox(16, grid);
+        }
 
         Button btnSave   = new Button(msg.getString("metadata.edit.save"));
         Button btnCancel = new Button(msg.getString("metadata.edit.cancel"));
         HBox buttons = new HBox(10, btnSave, btnCancel);
         buttons.setAlignment(Pos.CENTER_LEFT);
-        buttons.setPadding(new Insets(6, 0, 0, 0)); // sem padding lateral que cria faixa inferior
+        buttons.setPadding(new Insets(6, 0, 0, 0));
         buttons.setMinHeight(32);
         buttons.setPrefHeight(32);
 
         VBox root = new VBox();
         root.getChildren().addAll(mainBox, buttons);
-        VBox.setVgrow(mainBox, javafx.scene.layout.Priority.ALWAYS);
         root.setSpacing(12);
         root.setPadding(new Insets(12,12,8,12));
         root.setFillWidth(true);
         buttons.setMaxWidth(Double.MAX_VALUE);
-        root.getStyleClass().add("edit-metadata-root"); // usa mesmo padrão do outro dialog
-        Scene scene = new Scene(root, 620, 420);
+        root.getStyleClass().add("edit-metadata-root");
+
+        // Set width based on format for WAV format
+        double width = "wav".equals(format) ? 340 : 520;
+        double height = 320;
+
+        Scene scene = new Scene(root, width, height);
         dlg.setScene(scene);
 
         final Result[] resultHolder = new Result[1];
@@ -176,6 +199,15 @@ public final class EditMetadataDialog {
         return resultHolder[0];
     }
 
+    /**
+     * Applies a metadata field change if the new value is different from the old value.
+     * 
+     * @param controller - ConverterController to call update on
+     * @param entry - ConversionEntry being edited
+     * @param field - Metadata field name (title, artist, album, year, genre, comment)
+     * @param oldVal - Original value of the field
+     * @param newVal - New value entered by the user
+     */
     private static void applyIfChanged(com.example.controller.ConverterController controller,
         ConversionEntry entry,
         String field, String oldVal, String newVal) {

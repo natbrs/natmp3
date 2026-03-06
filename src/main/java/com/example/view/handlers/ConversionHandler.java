@@ -177,9 +177,6 @@ public class ConversionHandler {
      * @return true if valid URL, false otherwise
      */
     private boolean isValidUrl(String url) {
-        if (url == null) return false;
-        url = url.trim();
-        if (url.isEmpty()) return false;
         return urlValidator.isValidUrl(url);
     }
 

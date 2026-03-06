@@ -662,7 +662,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
                     });
                 }
 
-                // Retry button (modificado conforme solicitado)
+                // Retry button 
                 Button retryButton = new Button();
                 FontIcon retryIcon = new FontIcon("fas-undo-alt");
                 retryIcon.setIconSize(32);
@@ -673,17 +673,13 @@ public class ConversionCell extends ListCell<ConversionEntry> {
                 retryButton.setOnAction(ev -> {
                     ConversionEntry entry = getItem();
                     if (entry != null) {
-                        // NÃO remover do histórico aqui; deixa a célula existente e delega ao serviço
                         com.example.controller.ConverterController controller =
                             (com.example.controller.ConverterController) getListView().getProperties().get("controller");
                         if (controller != null) {
-                            // Usa retry com verificação de duplicados (mantém erro se duplicado)
                             controller.retryConversion(entry, "downloads");
-                            // Força refresh imediato
                             ListView<ConversionEntry> lv = getListView();
                             if (lv != null) {
                                 lv.refresh();
-                                // rola para o item atual para feedback visual
                                 int idx = lv.getItems().indexOf(entry);
                                 if (idx >= 0) lv.scrollTo(idx);
                             }

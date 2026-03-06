@@ -11,12 +11,10 @@ import com.example.config.LanguageConfig;
  */
 public class InputArea {
     private TextField youtubeUrlField;
-    // Combo agora usa itens tipados com suporte a cabeçalho
     private ComboBox<FormatItem> formatComboBox;
+    private ComboBox<Object> qualityCombo;
     private Button convertButton;
     private Button pasteUrlButton;
-    // ADD: seletor de qualidade
-    private ComboBox<String> qualityCombo;
     
     /*
      * Constructor for InputArea.
@@ -24,9 +22,9 @@ public class InputArea {
     public InputArea() {
         createInputComponents();
     }
-    
-    /*
-     * Creates the input components: YouTube URL field, format ComboBox, convert button, and paste URL button.
+
+    /**
+     * Creates input components: URL field, format ComboBox, convert and paste buttons.
      */
     private void createInputComponents() {
         // YouTube URL field
@@ -34,13 +32,12 @@ public class InputArea {
         youtubeUrlField.setPromptText("Paste URL here");
         youtubeUrlField.getStyleClass().add("text-field");
 
-        // i18n simples para os cabeçalhos
+        // Simple i18n for headers
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         boolean isPt = "pt".equalsIgnoreCase(messages.getLocale().getLanguage());
         String audioHeader = isPt ? "Áudio" : "Audio";
         String videoHeader = isPt ? "Vídeo" : "Video";
-
-        // Combo de formatos com cabeçalhos não selecionáveis
+     
         formatComboBox = new ComboBox<>();
         formatComboBox.getStyleClass().add("combo-box");
         formatComboBox.getItems().addAll(
@@ -55,10 +52,9 @@ public class InputArea {
             FormatItem.value("avi"),
             FormatItem.value("mov")
         );
-        // Seleção padrão
-        formatComboBox.getSelectionModel().select(1); // mp3
+        formatComboBox.getSelectionModel().select(1);
 
-        // Cell factory para exibir cabeçalhos e desabilitar clique neles
+        // Cell factory to display headers and disable clicking on them
         formatComboBox.setCellFactory(cb -> new ListCell<>() {
             @Override protected void updateItem(FormatItem item, boolean empty) {
                 super.updateItem(item, empty);
@@ -70,7 +66,7 @@ public class InputArea {
                     setText(item.getLabel());
                     setStyle("-fx-font-weight: bold; -fx-opacity: 0.8;");
                     setDisable(true);
-                    setMouseTransparent(true); // evita seleção do cabeçalho
+                    setMouseTransparent(true);
                 } else {
                     setText(item.getLabel());
                     setStyle("");
@@ -79,7 +75,6 @@ public class InputArea {
                 }
             }
         });
-        // Botão do combo mostra apenas o valor selecionado (sem cabeçalho)
         formatComboBox.setButtonCell(new ListCell<>() {
             @Override protected void updateItem(FormatItem item, boolean empty) {
                 super.updateItem(item, empty);
@@ -87,21 +82,17 @@ public class InputArea {
             }
         });
 
-        // Seletor de qualidade (pequeno, não invade o espaço do botão)
         qualityCombo = new ComboBox<>();
         qualityCombo.getStyleClass().add("quality-combo");
         qualityCombo.setFocusTraversable(false);
         qualityCombo.setPrefWidth(120);
         qualityCombo.setMaxWidth(Region.USE_PREF_SIZE);
         qualityCombo.setMinWidth(110);
-        // mesma altura do botão "Paste URL"
         qualityCombo.setMinHeight(37);
         qualityCombo.setPrefHeight(37);
 
-        // Popular qualidades iniciais conforme formato padrão (mp3)
         updateQualityOptions("mp3");
 
-        // Atualiza as opções de qualidade quando selecionar um formato
         formatComboBox.getSelectionModel().selectedItemProperty().addListener((obs, oldIt, newIt) -> {
             String fmt = (newIt != null && !newIt.isHeader()) ? newIt.getValue() : "mp3";
             updateQualityOptions(fmt);
@@ -131,28 +122,29 @@ public class InputArea {
         if (format == null) format = "mp3";
         switch (format.toLowerCase()) {
             case "mp3" -> {
-                qualityCombo.getItems().addAll("Best (320 kbps)", "192 kbps", "128 kbps");
+                qualityCombo.getItems().addAll("320 kbps", "256 kbps", "192 kbps", "128 kbps");
                 qualityCombo.getSelectionModel().selectFirst();
             }
             case "aac" -> {
-                qualityCombo.getItems().addAll("Best (256 kbps)", "192 kbps", "128 kbps");
+                qualityCombo.getItems().addAll("256 kbps", "192 kbps", "128 kbps");
                 qualityCombo.getSelectionModel().selectFirst();
             }
             case "flac" -> {
-                qualityCombo.getItems().addAll("Lossless", "Level 5", "Level 8");
+                qualityCombo.getItems().addAll("Lossless", "Level 8", "Level 5");
                 qualityCombo.getSelectionModel().selectFirst();
             }
             case "wav" -> {
-                qualityCombo.getItems().addAll("PCM 16-bit", "PCM 24-bit");
+                qualityCombo.getItems().addAll("PCM 24-bit", "PCM 16-bit");
                 qualityCombo.getSelectionModel().selectFirst();
             }
             case "mp4", "mkv", "avi", "mov" -> {
-                qualityCombo.getItems().addAll("Best (1080p+)", "720p", "480p", "360p", "144p",
-                                                "1440p", "2160p");
-                qualityCombo.getSelectionModel().selectFirst();
+                qualityCombo.getItems().addAll(
+                    "2160p", "1440p", "1080p", "720p", "480p", "432p", "360p", "288p", "240p", "144p"
+                );
+                qualityCombo.getSelectionModel().select("1080p");
             }
             default -> {
-                qualityCombo.getItems().addAll("Best");
+                qualityCombo.getItems().addAll("Default");
                 qualityCombo.getSelectionModel().selectFirst();
             }
         }
@@ -180,15 +172,12 @@ public class InputArea {
         pasteUrlButton.setMinHeight(36);
         pasteUrlButton.setPrefHeight(36);
 
-        // Largura do botão Paste URL igual à largura do campo de URL
         pasteUrlButton.prefWidthProperty().bind(youtubeUrlField.widthProperty());
 
-        // Largura do seletor de qualidade ocupa o espaço dos combos de formato + botão convert
         qualityCombo.prefWidthProperty().bind(
             formatComboBox.widthProperty().add(convertButton.widthProperty())
         );
 
-        // Segunda linha: Paste URL (mesma largura do input) + Qualidade (largura dos controles da direita)
         HBox secondRow = new HBox(0, pasteUrlButton, qualityCombo);
         secondRow.setSpacing(0);
         secondRow.setPadding(javafx.geometry.Insets.EMPTY);
@@ -196,7 +185,6 @@ public class InputArea {
         HBox.setHgrow(pasteUrlButton, Priority.NEVER);
         HBox.setHgrow(qualityCombo, Priority.NEVER);
 
-        // Faz segunda linha acompanhar a largura total da primeira
         secondRow.prefWidthProperty().bind(inputBox.widthProperty());
 
         pasteUrlButton.setStyle("-fx-padding:5 0 5 0;");
@@ -208,16 +196,23 @@ public class InputArea {
         return root;
     }
     
-    // Getter auxiliar para retornar apenas o formato selecionado (ignora cabeçalhos)
+    /**
+     * Gets the selected format value.
+     */
     public String getSelectedFormat() {
         FormatItem sel = formatComboBox.getSelectionModel().getSelectedItem();
         return sel != null && !sel.isHeader() ? sel.getValue() : "mp3";
     }
 
-    // ADD: Getter da qualidade selecionada
+    /**
+     * Getter to selected quality
+     * 
+     * @return the selected quality
+     */
     public String getSelectedQuality() {
-        String q = qualityCombo.getSelectionModel().getSelectedItem();
-        return q != null ? q : "Best";
+        Object selected = qualityCombo.getValue();
+        String selectedQuality = selected != null ? selected.toString() : null;
+        return selectedQuality != null ? selectedQuality : "Default";
     }
 
     // Getters
@@ -226,7 +221,9 @@ public class InputArea {
     public Button getConvertButton() { return convertButton; }
     public Button getPasteUrlButton() { return pasteUrlButton; }
 
-    // Item do combo com suporte a cabeçalho
+    /**
+     * Inner class for format ComboBox items with headers and values.
+     */
     public static final class FormatItem {
         private final String label;
         private final String value;

@@ -30,6 +30,7 @@ public class MenuBarBuilder {
     private Menu helpMenu;
     private CheckMenuItem showFiltersItem;
     private CheckMenuItem showCountersItem;
+    private MenuItem aboutItem;
     
     /**
      * Constructor for MenuBarBuilder.
@@ -66,7 +67,7 @@ public class MenuBarBuilder {
         
         // View Menu
         viewMenu = createViewMenu();
-        
+
         // Help Menu
         helpMenu = createHelpMenu();
         
@@ -144,7 +145,7 @@ public class MenuBarBuilder {
      */
     private Menu createHelpMenu() {
         Menu helpMenu = new Menu("Help");
-        MenuItem aboutItem = new MenuItem("About");
+        aboutItem = new MenuItem("About");
         aboutItem.setOnAction(e -> showAboutDialog());
         helpMenu.getItems().add(aboutItem);
         return helpMenu;
@@ -207,14 +208,13 @@ public class MenuBarBuilder {
 
         MenuItem openDownloadFolder = new MenuItem(messages.getString("menu.context.open_folder"));
         openDownloadFolder.setOnAction(e -> openDownloadFolderAction());
-        // Ctrl/Cmd + J (mantém o atalho após mudar idioma)
         openDownloadFolder.setAccelerator(new KeyCodeCombination(KeyCode.J, KeyCombination.SHORTCUT_DOWN));
 
         MenuItem exitItem = new MenuItem(messages.getString("menu.context.exit"));
         exitItem.setOnAction(e -> Platform.exit());
         fileMenu.getItems().addAll(pasteUrlMenuItem, openDownloadFolder, new SeparatorMenuItem(), exitItem);
 
-        // Recriar Edit
+        // Recreate Edit menu
         editMenu.getItems().clear();
         MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
         preferencesItem.setOnAction(event -> {
@@ -224,7 +224,7 @@ public class MenuBarBuilder {
         });
         editMenu.getItems().add(preferencesItem);
 
-        // Atualizar textos dos itens do View e reanexá-los mantendo estado
+        // Update View menu item texts and reattach them while preserving state
         viewMenu.getItems().clear();
         if (showFiltersItem == null) {
             showFiltersItem = new CheckMenuItem(messages.getString("menu.show.filters"));
@@ -240,7 +240,9 @@ public class MenuBarBuilder {
         }
         viewMenu.getItems().addAll(showFiltersItem, showCountersItem);
 
-        // Help permanece igual (já recriado acima / mantido)
+        if (aboutItem != null) {
+            aboutItem.setText(messages.getString("menu.context.about"));
+        }
     }
 
     public CheckMenuItem getShowFiltersItem() { return showFiltersItem; }
