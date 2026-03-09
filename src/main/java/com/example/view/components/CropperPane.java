@@ -102,7 +102,6 @@ public class CropperPane extends StackPane {
         resizeHandle.setStrokeWidth(1);
         resizeHandle.setCursor(Cursor.SE_RESIZE);
 
-        // Overlay + grupo
         overlayShape = new Rectangle(sizePx, sizePx);
         overlayShape.setFill(Color.color(0,0,0,0.45));
         overlayShape.setMouseTransparent(true);

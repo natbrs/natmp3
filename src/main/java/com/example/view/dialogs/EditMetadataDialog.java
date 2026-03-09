@@ -113,7 +113,7 @@ public final class EditMetadataDialog {
 
             Button editCoverBtn = new Button(msg.getString("metadata.edit.cover_button"));
             editCoverBtn.setOnAction(ev -> {
-                String newThumb = EditCoverDialog.show(owner, entry, controller);
+                String newThumb = EditCoverDialog.show(dlg, entry, controller);
                 if (newThumb != null) {
                     pendingThumb[0] = newThumb;
                     setThumb(thumbView, newThumb);
