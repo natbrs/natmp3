@@ -230,7 +230,7 @@ public class ConversionService {
             );
             return;
         }
-        ConversionEntry entry = createConversionEntry(url, quality, format);
+        ConversionEntry entry = createAndRegisterEntry(url, format, quality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, quality,
             outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null);
         executeConversionTask(entry, task);
@@ -256,7 +256,7 @@ public class ConversionService {
 
         String effectiveQuality = quality;
 
-        ConversionEntry entry = createConversionEntry(url, effectiveQuality, format);
+        ConversionEntry entry = createAndRegisterEntry(url, format, effectiveQuality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, effectiveQuality,
             outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null);
         executeConversionTask(entry, task);
@@ -281,20 +281,23 @@ public class ConversionService {
         convertSingleToMedia(normUrl, downloadDirectory, format, effectiveQuality, false);
     }
 
-    /**
-     * Creates a new conversion entry and adds to history
-     * 
-     * @param url - Video URL
-     * @return Created ConversionEntry
-     */
-    private ConversionEntry createConversionEntry(String url, String quality, String format) {
+
+    private ConversionEntry createAndRegisterEntry(String url, String format, String quality) {
         ConversionEntry entry = new ConversionEntry(url);
-        entry.setQuality(quality);
         entry.setFormat(format);
+        entry.setQuality(quality);
+
+        if (entry.getComment() == null || entry.getComment().isBlank()) {
+            entry.setComment(entry.getYoutubeUrl());
+        }
+
         Platform.runLater(() -> {
             conversionHistory.add(0, entry);
-            if (historyListView != null) historyListView.refresh();
+            if (historyListView != null) {
+                historyListView.refresh();
+            }
         });
+
         return entry;
     }
 
@@ -582,7 +585,6 @@ public class ConversionService {
         String format = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
         String quality = entry.getQuality() != null ? entry.getQuality() : "Best";
 
-        // Exclui a própria célula ao checar duplicados
         boolean duplicated = conversionDuplicator.isDuplicateExcludingEntry(
             conversionHistory, entry, url, format, quality
         );
@@ -597,8 +599,6 @@ public class ConversionService {
             });
             return;
         }
-
-        // Reutiliza a MESMA célula (não cria novo entry)
         entry.setErrorLog(null);
         entry.setErrorLogPath(null);
         entry.setCompleted(false);
@@ -615,7 +615,9 @@ public class ConversionService {
         runConversionOnExistingEntry(entry, downloadDirectory, format, quality);
     }
 
-
+    /**
+     * Runs the conversion on an existing entry.
+     */
     private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format, String quality) {
         boolean isVideoFormat = "mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
                 || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);

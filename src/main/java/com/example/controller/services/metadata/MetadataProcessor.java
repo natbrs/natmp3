@@ -54,8 +54,9 @@ public class MetadataProcessor {
             );
             String genre = sanitizeMetadata(json.optString("genre", null));
             int durationSeconds = json.optInt("duration", 0);
+            String comment = sanitizeMetadata(json.optString("comment", null));
             
-            return new AudioMetadata(title, artist, album, thumbnailUrl, year, genre, durationSeconds);
+            return new AudioMetadata(title, artist, album, thumbnailUrl, year, genre, durationSeconds, comment);
         } catch (Exception e) {
             System.out.println("Error extracting metadata: " + e.getMessage());
             return null;
@@ -77,6 +78,13 @@ public class MetadataProcessor {
         entry.setYear(metadata.getYear());
         entry.setGenre(metadata.getGenre());
         entry.setDuration(formatDuration(metadata.getDurationSeconds()));
+        entry.setComment(metadata.getComment());
+        String metaComment = metadata.getComment();
+        if (metaComment != null && !metaComment.isBlank()) {
+            entry.setComment(metaComment);
+        } else if (entry.getComment() == null || entry.getComment().isBlank()) {
+            entry.setComment(entry.getYoutubeUrl());
+        }
     }
     
     /**
