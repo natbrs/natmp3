@@ -133,11 +133,8 @@ public class  ConversionTask {
         String sanitizedQuality = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
-
-        String outputPattern;
         if (isVideoFormat) {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
-
             java.util.List<String> args = new java.util.ArrayList<>();
             args.addAll(java.util.List.of(
                 "yt-dlp",
@@ -145,6 +142,7 @@ public class  ConversionTask {
                 "--no-playlist",
                 "--format", formatSelector,
                 "--write-info-json",
+                "--add-metadata",
                 "--force-overwrites",
                 "--cookies", "cookies.txt",
                 "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
@@ -154,7 +152,6 @@ public class  ConversionTask {
             if (audioFormat.equalsIgnoreCase("mp4")) args.addAll(java.util.List.of("--merge-output-format", "mp4"));
             if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov"))
                 args.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
-
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
             if (!success && !cancelled) {
@@ -165,6 +162,7 @@ public class  ConversionTask {
                     "--no-playlist",
                     "--format", getVideoFormatSelector(audioFormat),
                     "--write-info-json",
+                    "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
                     "-o", outputPath + "/%(title)s.%(ext)s",
@@ -184,20 +182,38 @@ public class  ConversionTask {
                 "yt-dlp",
                 "--no-check-certificate",
                 "--no-playlist",
-                "--extract-audio",
+                "-x",
                 "--audio-format", audioFormat,
                 "--write-info-json",
+                "--add-metadata",
                 "--force-overwrites",
                 "--cookies", "cookies.txt",
-                "--add-metadata",
-                // Inclui qualidade no nome do arquivo
                 "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
                 youtubeUrl
             ));
             addAudioQualityArgs(args, audioFormat, quality);
-
             processBuilder = new ProcessBuilder(args);
-            return executeProcess(processBuilder);
+            boolean success = executeProcess(processBuilder);
+            if (!success && !cancelled) {
+                java.util.List<String> argsFallback = new java.util.ArrayList<>();
+                argsFallback.addAll(java.util.List.of(
+                    "yt-dlp",
+                    "--no-check-certificate",
+                    "--no-playlist",
+                    "-x",
+                    "--audio-format", audioFormat,
+                    "--write-info-json",
+                    "--add-metadata",
+                    "--force-overwrites",
+                    "--cookies", "cookies.txt",
+                    "-o", outputPath + "/%(title)s.%(ext)s",
+                    youtubeUrl
+                ));
+                addAudioQualityArgs(argsFallback, audioFormat, quality);
+                processBuilder = new ProcessBuilder(argsFallback);
+                return executeProcess(processBuilder);
+            }
+            return success;
         }
     }
 

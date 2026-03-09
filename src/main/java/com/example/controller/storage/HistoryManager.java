@@ -41,6 +41,7 @@ public class HistoryManager {
             jsonObject.put("duration", entry.getDuration() != null ? entry.getDuration() : "");
             jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
             jsonObject.put("quality", entry.getQuality() != null ? entry.getQuality() : "");
+            jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
             String format = entry.getFormat();
             if (format == null || format.isBlank()) {
                 format = com.example.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(entry);
@@ -104,7 +105,7 @@ public class HistoryManager {
         entry.setGenre(jsonObject.optString("genre", null));
         entry.setErrorLogPath(jsonObject.optString("errorLogPath", null));
         entry.setDuration(jsonObject.optString("duration", null));
-        entry.setComment(jsonObject.optString("comment", null));
+        entry.setComment(entry.getYoutubeUrl());
         entry.setQuality(jsonObject.optString("quality", null));
         String format = entry.getFormat();
         if (format == null || format.isBlank()) {

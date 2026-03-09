@@ -23,10 +23,10 @@ public class MetadataEdit {
         List<String> cmd = new ArrayList<>();
         cmd.add("ffmpeg"); cmd.add("-y");
         cmd.add("-i"); cmd.add(in.getAbsolutePath());
-        // Copia streams e grava apenas tags
         switch (ext) {
             case "mp3":
                 cmd.add("-c:a"); cmd.add("copy");
+                cmd.add("-c:v"); cmd.add("copy");
                 cmd.add("-id3v2_version"); cmd.add("3");
                 cmd.add("-write_id3v1"); cmd.add("1");
                 break;
@@ -36,10 +36,12 @@ public class MetadataEdit {
                 break;
             case "flac":
                 cmd.add("-c:a"); cmd.add("copy");
+                cmd.add("-c:v"); cmd.add("copy");
                 break;
             case "wav":
                 // WAV with ID3v2 (limited compatibility)
                 cmd.add("-c:a"); cmd.add("copy");
+                cmd.add("-c:v"); cmd.add("copy"); 
                 cmd.add("-id3v2_version"); cmd.add("3");
                 cmd.add("-write_id3v2"); cmd.add("1");
                 break;
