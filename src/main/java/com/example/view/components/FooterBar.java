@@ -1,6 +1,7 @@
 package com.example.view.components;
 
 import com.example.controller.ConverterController;
+import com.example.controller.models.ConversionEntry;
 import com.example.config.LanguageConfig;
 import com.example.view.dialogs.ConfirmationDialog;
 
@@ -110,6 +111,15 @@ public class FooterBar {
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("broom-menu");
 
+        String deleteLabel = messages.containsKey("menu.context.delete")
+            ? messages.getString("menu.context.delete")
+            : "Delete";
+
+        Menu deleteMenu = new Menu(deleteLabel);
+
+        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
+        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
+
         MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
         clearHistoryItem.setOnAction(event -> {
             var history = converterController.getConversionHistory();
@@ -125,10 +135,19 @@ public class FooterBar {
             converterController.saveConversionHistory();
         });
 
-        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
-        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
+        String deleteFailedLabel = messages.containsKey("menu.context.delete_failed_conversions")
+            ? messages.getString("menu.context.delete_failed_conversions")
+            : "Delete failed conversions";
+        MenuItem deleteFailedItem = new MenuItem(deleteFailedLabel);
+        deleteFailedItem.setOnAction(event -> handleDeleteFailedConversions());
 
-        menu.getItems().addAll(clearHistoryItem, deleteFilesItem);
+        deleteMenu.getItems().addAll(
+            deleteFilesItem,      
+            deleteFailedItem,    
+            clearHistoryItem   
+        );
+        menu.getItems().add(deleteMenu);
+
         return menu;
     }
     
@@ -186,42 +205,37 @@ public class FooterBar {
             converterController.deleteAllFilesAndClearHistory();
         }
     }
-    
+
     /**
-     * Updates the button labels based on the provided ResourceBundle.
-     * 
-     * @param messages - ResourceBundle containing localized strings.
+     * Handles deletion of ALL conversions (entries + files) after confirmation.
      */
-    public void updateLabels(ResourceBundle messages) {
-        broomButton.setTooltip(new Tooltip(messages.getString("button.clear")));
-        settingsButton.setTooltip(new Tooltip(messages.getString("button.settings")));
+    private void handleDeleteAllConversions() {
+        var items = converterController.getConversionHistory();
+        if (items.isEmpty()) return;
+        if (ConfirmationDialog.confirmDelete(primaryStage, items.size(), centerDialogFunction)) {
+            converterController.deleteEntries(new java.util.ArrayList<>(items));
+        }
+    }
 
-        broomMenu.getItems().clear();
-        settingsMenu.getItems().clear();
+    /**
+     * Handles deletion of only FAILED conversions (entries + files) after confirmation.
+     */
+    private void handleDeleteFailedConversions() {
+        var allItems = converterController.getConversionHistory();
+        if (allItems.isEmpty()) return;
 
-        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
-        clearHistoryItem.setOnAction(event -> {
-            var history = converterController.getConversionHistory();
-            java.util.List<String> thumbs = new java.util.ArrayList<>();
-            for (var e : history) {
-                String t = e.getThumbnail();
-                if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
+        java.util.List<ConversionEntry> failed = new java.util.ArrayList<>();
+        for (ConversionEntry e : allItems) {
+            String t = e.getTitle();
+            if (t != null && (t.startsWith("Error:") || t.startsWith("Erro:"))) {
+                failed.add(e);
             }
-            for (String path : thumbs) {
-                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
-            }
-            history.clear();
-            converterController.saveConversionHistory();
-        });
+        }
+        if (failed.isEmpty()) return;
 
-        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
-        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
-
-        broomMenu.getItems().addAll(clearHistoryItem, deleteFilesItem);
-
-        MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
-        preferencesItem.setOnAction(event -> openPreferencesAction.run());
-        settingsMenu.getItems().add(preferencesItem);
+        if (ConfirmationDialog.confirmDelete(primaryStage, failed.size(), centerDialogFunction)) {
+            converterController.deleteEntries(failed);
+        }
     }
     
     /**
@@ -357,13 +371,63 @@ public class FooterBar {
         marqueeText1.setTranslateX(0);
         marqueeText2.setTranslateX(0);
     }
+     
+    /**
+     * Updates the button labels based on the provided ResourceBundle.
+     * 
+     * @param messages - ResourceBundle containing localized strings.
+     */
+    public void updateLabels(ResourceBundle messages) {
+        broomButton.setTooltip(new Tooltip(messages.getString("button.clear")));
+        settingsButton.setTooltip(new Tooltip(messages.getString("button.settings")));
+
+        broomMenu.getItems().clear();
+        settingsMenu.getItems().clear();
+
+        String deleteLabel = messages.containsKey("menu.context.delete")
+            ? messages.getString("menu.context.delete")
+            : "Delete";
+        Menu deleteMenu = new Menu(deleteLabel);
+
+        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
+        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
+
+        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
+        clearHistoryItem.setOnAction(event -> {
+            var history = converterController.getConversionHistory();
+            java.util.List<String> thumbs = new java.util.ArrayList<>();
+            for (var e : history) {
+                String t = e.getThumbnail();
+                if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
+            }
+            for (String path : thumbs) {
+                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
+            }
+            history.clear();
+            converterController.saveConversionHistory();
+        });
+
+        String deleteFailedLabel = messages.containsKey("menu.context.delete_failed_conversions")
+            ? messages.getString("menu.context.delete_failed_conversions")
+            : "Delete failed conversions";
+        MenuItem deleteFailedItem = new MenuItem(deleteFailedLabel);
+        deleteFailedItem.setOnAction(event -> handleDeleteFailedConversions());
+
+        deleteMenu.getItems().addAll(deleteFilesItem, deleteFailedItem, clearHistoryItem);
+        broomMenu.getItems().add(deleteMenu);
+
+        MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
+        preferencesItem.setOnAction(event -> openPreferencesAction.run());
+        settingsMenu.getItems().add(preferencesItem);
+    }
+
 
     /*
      * Restarts the marquee animation with the current text.
      */
     private void restartMarquee() {
         String current = marqueeText1.getText();
-        stopMarquee(); // ensure no duplicate timers
+        stopMarquee();
         if (current != null && !current.isBlank()) {
             startMarquee(current);
         }
@@ -375,12 +439,12 @@ public class FooterBar {
      * @return HBox - The footer layout
      */
     private HBox createFooter() {
-        HBox leftControls = new HBox(2, broomButton, settingsButton); // aproxima ícones
+        HBox leftControls = new HBox(2, broomButton, settingsButton);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         statusLabel.setTextAlignment(javafx.scene.text.TextAlignment.RIGHT);
-        HBox.setMargin(statusLabel, new Insets(0, 2, 0, 0)); // was 6 -> aproxima “Done:” da direita
+        HBox.setMargin(statusLabel, new Insets(0, 2, 0, 0));
 
         HBox rightBox = new HBox(statusLabel, rightViewport);
         rightBox.setAlignment(Pos.CENTER_RIGHT);
