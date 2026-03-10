@@ -343,8 +343,7 @@ public class  ConversionTask {
                     unavailable = true;
                     if (outputConsumer != null) outputConsumer.accept("Error: Video unavailable or removed.");
                 }
-
-                // Captura destinos (várias formas emitidas pelo yt-dlp)
+                // Capture destinations
                 if (line.contains("] Destination: ")) {
                     String dest = line.substring(line.indexOf("] Destination: ") + 15).trim();
                     lastOutputFile = dest;
