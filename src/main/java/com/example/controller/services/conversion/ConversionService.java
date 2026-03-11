@@ -281,7 +281,14 @@ public class ConversionService {
         convertSingleToMedia(normUrl, downloadDirectory, format, effectiveQuality, false);
     }
 
-
+    /**
+     * Creates a new ConversionEntry, registers it in the history, and returns it.
+     * 
+     * @param url - YouTube URL for the conversion
+     * @param format - Desired output format (e.g., "mp3", "mp4")
+     * @param quality - Desired quality (e.g., "best", "128k")
+     * @return The created ConversionEntry instance
+     */
     private ConversionEntry createAndRegisterEntry(String url, String format, String quality) {
         ConversionEntry entry = new ConversionEntry(url);
         entry.setFormat(format);
@@ -340,7 +347,7 @@ public class ConversionService {
             } else {
                 // capture full log and path
                 String fullLog = task.getLog();
-                entry.setErrorLog(fullLog != null ? fullLog : ""); // garante conteúdo completo
+                entry.setErrorLog(fullLog != null ? fullLog : "");
 
                 try {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())

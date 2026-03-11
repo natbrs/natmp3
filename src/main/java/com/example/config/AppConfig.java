@@ -9,10 +9,14 @@ public class AppConfig {
     public static final int WINDOW_HEIGHT = 400;
     public static final String APP_TITLE = "NatMP3";
 
-    // Conversion settings
+    /**
+     * Delay in milliseconds before the convert button becomes active.
+     */
     public static final int CONVERT_BUTTON_DELAY_MS = 2000;
 
-    // Remove old CSS_FILE se existir
+    /**
+     * Array of CSS file paths to be applied to the application scene.
+     */
     public static final String[] CSS_FILES = {
         "/styles/base.css",
         "/styles/buttons.css",

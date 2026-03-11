@@ -45,9 +45,9 @@ public class PreferencesDialog {
         this.onLanguageChanged = onLanguageChanged;
 
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
-        String curLang = "pt".equalsIgnoreCase(msg.getLocale().getLanguage()) ? "Português" : "English";
+        String curCode = "pt".equalsIgnoreCase(msg.getLocale().getLanguage()) ? "pt" : "en";
         this.pendingDirectory = initialDirectory;
-        this.pendingLanguage = curLang;
+        this.pendingLanguage = curCode;
     }
 
     /**
@@ -120,12 +120,21 @@ public class PreferencesDialog {
     private VBox createLanguageBox(ResourceBundle messages) {
         Label languageLabel = new Label(messages.getString("preferences.language"));
         languageComboBox = new ComboBox<>();
-        languageComboBox.getItems().addAll("English", "Português");
-        languageComboBox.setValue(pendingLanguage);
+
+        // inicializa itens conforme idioma atual
+        rebuildLanguageItems(messages);
 
         languageComboBox.setOnAction(e -> {
             String sel = languageComboBox.getValue();
-            if (sel != null) pendingLanguage = sel;
+            if (sel == null) return;
+            ResourceBundle msg = LanguageConfig.getInstance().getResources();
+            String enLabel = msg.getString("preferences.language.en");
+            String ptLabel = msg.getString("preferences.language.pt");
+            if (sel.equals(ptLabel)) {
+                pendingLanguage = "pt";
+            } else {
+                pendingLanguage = "en";
+            }
         });
 
         HBox languageBox = new HBox(2, languageComboBox);
@@ -135,9 +144,26 @@ public class PreferencesDialog {
 
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             languageLabel.setText(newRes.getString("preferences.language"));
+            rebuildLanguageItems(newRes);
         });
 
         return container;
+    }
+
+    /**
+     * Rebuilds language combo items using current bundle and pendingLanguage code.
+     */
+    private void rebuildLanguageItems(ResourceBundle messages) {
+        String enLabel = messages.getString("preferences.language.en");
+        String ptLabel = messages.getString("preferences.language.pt");
+        languageComboBox.getItems().setAll(enLabel, ptLabel);
+
+        // seleciona de acordo com o código pendente
+        if ("pt".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(ptLabel);
+        } else {
+            languageComboBox.setValue(enLabel);
+        }
     }
 
     /**
@@ -185,7 +211,7 @@ public class PreferencesDialog {
             onDirectoryChanged.accept(pendingDirectory);
         }
         if (pendingLanguage != null && onLanguageChanged != null) {
-            onLanguageChanged.accept(pendingLanguage);
+            onLanguageChanged.accept(pendingLanguage); // agora passa "en" ou "pt"
         }
     }
 
@@ -195,9 +221,15 @@ public class PreferencesDialog {
     private void restoreDefaults() {
         pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
         Locale sys = Locale.getDefault();
-        pendingLanguage = "pt".equalsIgnoreCase(sys.getLanguage()) ? "Português" : "English";
+        pendingLanguage = "pt".equalsIgnoreCase(sys.getLanguage()) ? "pt" : "en";
         if (directoryField != null) directoryField.setText(pendingDirectory);
-        if (languageComboBox != null) languageComboBox.setValue(pendingLanguage);
+        if (languageComboBox != null) {
+            ResourceBundle msg = LanguageConfig.getInstance().getResources();
+            String label = "pt".equalsIgnoreCase(pendingLanguage)
+                ? msg.getString("preferences.language.pt")
+                : msg.getString("preferences.language.en");
+            languageComboBox.setValue(label);
+        }
     }
 
     /**

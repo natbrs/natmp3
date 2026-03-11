@@ -137,9 +137,8 @@ public class MainView extends Application {
                 downloadDirectory = newDirectory;
                 viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
             },
-            language -> {
-                // Handle language change using Locale
-                if (language.equals("Português")) {
+            languageCode -> {
+                if ("pt".equalsIgnoreCase(languageCode)) {
                     LanguageConfig.getInstance().setLanguage(new Locale("pt", "BR"));
                 } else {
                     LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
