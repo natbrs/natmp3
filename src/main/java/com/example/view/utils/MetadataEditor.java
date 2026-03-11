@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /*
- * InlineMetadataEditor: transforma um Label em TextField no duplo clique e confirma com Enter/blur.
+ * InlineMetadataEditor: transforms a Label into a TextField on double-click and confirms with Enter/blur.
  */
 public final class MetadataEditor {
     private MetadataEditor() {}
@@ -32,7 +32,7 @@ public final class MetadataEditor {
                 };
                 Runnable cancel = () -> parent.getChildren().set(idx, label);
 
-                tf.setOnAction(e -> commit.run());     // Enter
+                tf.setOnAction(e -> commit.run());
                 tf.focusedProperty().addListener((o, oldV, newV) -> { if (!newV) commit.run(); });
                 tf.setOnKeyPressed(e -> {
                     switch (e.getCode()) {

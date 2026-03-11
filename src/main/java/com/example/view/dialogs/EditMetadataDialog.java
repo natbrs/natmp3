@@ -59,6 +59,14 @@ public final class EditMetadataDialog {
         dlg.setTitle(msg.getString("metadata.edit.title"));
         dlg.setResizable(false);
 
+        // Center the dialog
+        if (owner != null && owner.getScene() != null) {
+            dlg.setOnShown(ev -> {
+                dlg.setX(owner.getX() + (owner.getWidth() - dlg.getWidth()) / 2);
+                dlg.setY(owner.getY() + (owner.getHeight() - dlg.getHeight()) / 2);
+            });
+        }
+
         String format = entry.getFormat();
         if (format == null || format.isBlank()) {
             String filePath = entry.getFilePath();

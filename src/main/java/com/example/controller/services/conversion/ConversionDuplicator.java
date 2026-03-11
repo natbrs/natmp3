@@ -131,7 +131,7 @@ public class ConversionDuplicator {
             if (host.startsWith("www.")) host = host.substring(4);
             if (host.startsWith("m.")) host = host.substring(2);
 
-            // YouTube: normaliza youtu.be -> watch?v=ID e remove parâmetros comuns
+            // Normalize youtu.be to watch?v=ID and remove common parameters
             if (host.contains("youtube.com") || host.contains("youtu.be")) {
                 String normalized = s.toLowerCase();
                 if (normalized.contains("youtu.be/")) {
@@ -152,7 +152,7 @@ public class ConversionDuplicator {
                 return normalized;
             }
 
-            // SoundCloud e outros: remove query e fragment, barra final
+            // SoundCloud and others: remove query and fragment, trailing slash
             String base = "https://" + host + (path != null ? path : "");
             if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
             return base;
@@ -200,7 +200,7 @@ public class ConversionDuplicator {
      * @return true if entry indicates failure, false otherwise
      */
     private boolean isFailedEntry(ConversionEntry entry) {
-        if (!entry.isCompleted()) return false; // em progresso conta como duplicado
+        if (!entry.isCompleted()) return false;
         String title = entry.getTitle();
         return title != null && (title.startsWith("Error:") || title.startsWith("Erro:"));
     }
@@ -209,11 +209,11 @@ public class ConversionDuplicator {
      * Checks duplicate excluding a specific entry (e.g., the failed one being retried)
      */
     public boolean isDuplicateExcludingEntry(java.util.List<ConversionEntry> history, ConversionEntry exclude,
-                                             String url, String format, String quality) {
+        String url, String format, String quality) {
         String normalizedUrl = normalizeUrlForComparison(url);
         String wantedQ = normalizeQuality(quality);
         for (ConversionEntry entry : history) {
-            if (entry == exclude) continue; // ignora a célula atual
+            if (entry == exclude) continue;
 
             String entryUrl = normalizeUrlForComparison(entry.getYoutubeUrl());
             if (!normalizedUrl.equals(entryUrl)) continue;
