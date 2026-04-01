@@ -4,6 +4,7 @@ import com.example.config.AppConfig;
 import com.example.config.LanguageConfig;
 import com.example.controller.ConverterController;
 import com.example.controller.models.ConversionEntry;
+import com.example.controller.services.validation.ToolPathService;
 import com.example.view.components.InputArea;
 import com.example.view.orchestrators.ViewComponent;
 import com.example.view.build.MenuBarBuilder;
@@ -35,6 +36,7 @@ public class MainView extends Application {
     private ViewComponent viewComponent;
     private MenuBarBuilder menuBarBuilder;
     private MainViewHandler eventHandler;
+    private ToolPathService toolPathService;
 
     /**
      * Start the application
@@ -73,6 +75,7 @@ public class MainView extends Application {
      */
     private void initializeComponents(Stage primaryStage) {
         inputArea = new InputArea();
+        toolPathService = new ToolPathService();
         
         viewComponent = new ViewComponent(null, primaryStage, downloadDirectory, 
         this::centerDialog, this::openPreferences);
@@ -144,7 +147,8 @@ public class MainView extends Application {
                     LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
                 }
                 updateUILanguage();
-            }
+            },
+            toolPathService
         );
         preferencesDialog.show();
     }
@@ -183,6 +187,7 @@ public class MainView extends Application {
                 }
             }
         }
+        // Refresh the ListView to update any text in cells that depends on the language
         if (viewComponent != null && viewComponent.getHistoryListView() != null) {
             ListView<ConversionEntry> listView = viewComponent.getHistoryListView();
             listView.refresh();

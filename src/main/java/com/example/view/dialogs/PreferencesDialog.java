@@ -16,6 +16,8 @@ import com.example.config.LanguageConfig;
 import com.example.config.AppConfig;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import com.example.controller.services.validation.ToolPathService;
+import com.example.view.components.ToolStatusRow;
 
 /**
  * PreferencesDialog manages download directory and UI language settings.
@@ -24,6 +26,7 @@ public class PreferencesDialog {
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
     private final Consumer<String> onLanguageChanged;
+    private final ToolPathService toolPathService;          // NEW
 
     private String pendingDirectory;
     private String pendingLanguage;
@@ -39,10 +42,12 @@ public class PreferencesDialog {
      * @param onLanguageChanged - Callback on language apply
      */
     public PreferencesDialog(Stage parentStage, String initialDirectory,
-        Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged) {
+        Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
+        ToolPathService toolPathService) {                   
         this.parentStage = parentStage;
         this.onDirectoryChanged = onDirectoryChanged;
         this.onLanguageChanged = onLanguageChanged;
+        this.toolPathService = toolPathService;                   
 
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
         String curCode = "pt".equalsIgnoreCase(msg.getLocale().getLanguage()) ? "pt" : "en";
@@ -60,13 +65,15 @@ public class PreferencesDialog {
 
         VBox generalBox = createLanguageBox(messages);
         VBox downloadsBox = createDownloadsBox(messages);
+        VBox setupBox = createSetupBox(messages);
 
         TabPane tabPane = new TabPane();
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
-        Tab downloadsTab = new Tab(messages.getString("preferences.tab.downloads"), downloadsBox);
-        tabPane.getTabs().addAll(generalTab, downloadsTab);
+        Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
+        Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupBox);
+        tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab);
 
         Button restoreBtn = new Button(messages.containsKey("preferences.restore") ? messages.getString("preferences.restore") : "Restore defaults");
         Button applyBtn   = new Button(messages.containsKey("preferences.apply")   ? messages.getString("preferences.apply")   : "Apply");
@@ -101,7 +108,8 @@ public class PreferencesDialog {
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             settingsStage.setTitle(newRes.getString("preferences.title"));
             generalTab.setText(newRes.getString("preferences.tab.general"));
-            downloadsTab.setText(newRes.getString("preferences.tab.downloads"));
+            downloadsTab.setText(newRes.getString("preferences.tab.download"));
+            setupTab.setText(newRes.getString("preferences.tab.setup"));
             restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore") : "Restore defaults");
             applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
             cancelBtn.setText(newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
@@ -121,7 +129,6 @@ public class PreferencesDialog {
         Label languageLabel = new Label(messages.getString("preferences.language"));
         languageComboBox = new ComboBox<>();
 
-        // inicializa itens conforme idioma atual
         rebuildLanguageItems(messages);
 
         languageComboBox.setOnAction(e -> {
@@ -152,13 +159,15 @@ public class PreferencesDialog {
 
     /**
      * Rebuilds language combo items using current bundle and pendingLanguage code.
+     * 
+     * @param messages - Current resource bundle
      */
     private void rebuildLanguageItems(ResourceBundle messages) {
         String enLabel = messages.getString("preferences.language.en");
         String ptLabel = messages.getString("preferences.language.pt");
         languageComboBox.getItems().setAll(enLabel, ptLabel);
 
-        // seleciona de acordo com o código pendente
+        // Select according to pending language code
         if ("pt".equalsIgnoreCase(pendingLanguage)) {
             languageComboBox.setValue(ptLabel);
         } else {
@@ -173,14 +182,14 @@ public class PreferencesDialog {
      * @return VBox downloads section
      */
     private VBox createDownloadsBox(ResourceBundle messages) {
-        Label currentDirectoryLabel = new Label(messages.getString("preferences.downloads.current"));
+        Label currentDirectoryLabel = new Label(messages.getString("preferences.download.current"));
         directoryField = new TextField(pendingDirectory);
         directoryField.setEditable(false);
 
-        Button browseButton = new Button(messages.getString("preferences.downloads.browse"));
+        Button browseButton = new Button(messages.getString("preferences.download.browse"));
         browseButton.setOnAction(event -> {
             DirectoryChooser chooser = new DirectoryChooser();
-            chooser.setTitle(messages.getString("preferences.downloads.select"));
+            chooser.setTitle(messages.getString("preferences.download.select"));
             File initial = new File(pendingDirectory != null ? pendingDirectory : AppConfig.DEFAULT_DOWNLOAD_DIR);
             if (initial.exists() && initial.isDirectory()) chooser.setInitialDirectory(initial);
             File sel = chooser.showDialog(parentStage);
@@ -189,18 +198,45 @@ public class PreferencesDialog {
                 directoryField.setText(pendingDirectory);
             }
         });
-
         HBox directoryBox = new HBox(2, directoryField, browseButton);
         VBox downloadsBox = new VBox(10, currentDirectoryLabel, directoryBox);
         downloadsBox.getStyleClass().add("settings-box");
         downloadsBox.setPadding(new Insets(24, 24, 24, 24));
 
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
-            currentDirectoryLabel.setText(newRes.getString("preferences.downloads.current"));
-            browseButton.setText(newRes.getString("preferences.downloads.browse"));
+            currentDirectoryLabel.setText(newRes.getString("preferences.download.current"));
+            browseButton.setText(newRes.getString("preferences.download.browse"));
         });
 
         return downloadsBox;
+    }
+
+    /**
+     * Builds setup settings box for tool paths and statuses.
+     * 
+     * @param messages - Resource bundle
+     * @return VBox setup section
+     */
+    private VBox createSetupBox(ResourceBundle messages) {
+        Label setupLabel = new Label(messages.getString("preferences.tab.setup"));
+
+        ToolStatusRow ffmpegRow = new ToolStatusRow(
+            ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage
+        );
+        ToolStatusRow ytRow = new ToolStatusRow(
+            ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage
+        );
+
+        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow);
+        setupBox.getStyleClass().add("settings-box");
+        setupBox.setPadding(new Insets(24, 24, 24, 24));
+
+        // Só atualiza o título da seção; as linhas cuidam de si mesmas
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            setupLabel.setText(newRes.getString("preferences.tab.setup"));
+        });
+
+        return setupBox;
     }
 
     /**
@@ -211,7 +247,7 @@ public class PreferencesDialog {
             onDirectoryChanged.accept(pendingDirectory);
         }
         if (pendingLanguage != null && onLanguageChanged != null) {
-            onLanguageChanged.accept(pendingLanguage); // agora passa "en" ou "pt"
+            onLanguageChanged.accept(pendingLanguage);
         }
     }
 
