@@ -8,3 +8,26 @@
     -fx-border-color: #c3c3c3 transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
+
+.setup-status-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+}
+.setup-status-path {
+    -fx-pref-width: 260;
+    -fx-min-width: 260; 
+    -fx-max-width: 260; 
+}
+.setup-status-text {
+    -fx-font-size: 11px;
+    -fx-text-fill: #555555;
+    -fx-alignment: center-left; 
+}
+.setup-status-row .ikonli-font-icon.status-ok-icon   { -fx-icon-color: #2e7d32; }
+.setup-status-row .ikonli-font-icon.status-error-icon{ -fx-icon-color: #c62828; }
+.setup-status-row .ikonli-font-icon.status-warn-icon { -fx-icon-color: #f9a825; }
+
+.setup-status-row .ikonli-font-icon {
+    -fx-icon-size: 16px;
+    -fx-translate-y: 1;
+}
