@@ -193,7 +193,7 @@ public class MenuBarBuilder {
         viewMenu.setText(messages.getString("menu.view"));
         helpMenu.setText(messages.getString("menu.help"));
 
-        // 
+        // Recreate File menu items with updated labels and reattach actions
         fileMenu.getItems().clear();
         MenuItem pasteUrlMenuItem = new MenuItem(messages.getString("menu.context.paste_url"));
         pasteUrlMenuItem.setOnAction(e -> {
@@ -245,6 +245,7 @@ public class MenuBarBuilder {
         }
     }
 
+    // Getters for menu items to allow external binding
     public CheckMenuItem getShowFiltersItem() { return showFiltersItem; }
     public CheckMenuItem getShowCountersItem() { return showCountersItem; }
 }

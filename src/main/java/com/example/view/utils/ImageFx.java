@@ -14,11 +14,11 @@ import java.net.URL;
 public final class ImageFx {
     private ImageFx() {}
 
-    /*
-     * Crops the center square of an image from a given path (local or URL).
+    /**
+     * Crops the center square of an image from a file path or URL.
      * 
-     * @param imagePath The path to the image file or URL.
-     * @return A JavaFX Image object of the cropped center square, or null if an error occurs.
+     * @param imagePath - The image file path or URL.
+     * @return a JavaFX Image of the cropped center square, or null on error.
      */
     public static Image cropCenterSquare(String imagePath) {
         try {
