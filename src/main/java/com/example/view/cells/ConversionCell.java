@@ -24,6 +24,8 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import java.io.File;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 
 /*
  * Custom ListCell for displaying ConversionEntry items with metadata and progress. 
@@ -424,6 +426,13 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             MenuItem openFolderItem = new MenuItem(messages.getString("context.open_folder"));
             openFolderItem.setOnAction(e -> handleOpenFolder(entry));
 
+            MenuItem copyUrlItem = new MenuItem(
+                messages.containsKey("context.copy_url")
+                    ? messages.getString("context.copy_url")
+                    : "Copy URL"
+            );
+            copyUrlItem.setOnAction(e -> handleCopyUrl(entry));
+
             MenuItem editMetadataItem = new MenuItem(messages.getString("context.edit_metadata"));
             editMetadataItem.setOnAction(ev -> {
                 ConversionEntry selected = getItem();
@@ -445,6 +454,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             contextMenu.getItems().addAll(
                 playItem,
                 openFolderItem,
+                copyUrlItem,         
                 editMetadataItem,
                 retryItem,
                 removeHistoryItem,
@@ -510,7 +520,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
         entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
         entry.setFilePath(null);
         entry.setThumbnail(null);
-        showProgressLayout(entry);         // force "Loading..." layout + progress bar
+        showProgressLayout(entry);      
         ListView<ConversionEntry> lv = getListView();
         if (lv != null) lv.refresh();
 
@@ -558,9 +568,9 @@ public class ConversionCell extends ListCell<ConversionEntry> {
     }
 
     /**
-     * Handles removing multiple selected entries from history and deleting associated log files.
+     * Removes multiple selected entries from history.
      *
-     * @param listView - ListView containing the selected entries.
+     * @param listView - ListView with selected entries.
      */
     private void handleRemoveMultipleFromHistory(ListView<ConversionEntry> listView) {
         if (listView == null) return;
@@ -568,6 +578,21 @@ public class ConversionCell extends ListCell<ConversionEntry> {
         if (!selected.isEmpty()) {
             converterController.removeFromHistory(selected);
         }
+    }
+
+    /**
+     * Copies the YouTube URL of the given entry to the system clipboard.
+     *
+     * @param entry - Conversion entry whose URL will be copied.
+     */
+    private void handleCopyUrl(ConversionEntry entry) {
+        if (entry == null) return;
+        String url = entry.getYoutubeUrl();
+        if (url == null || url.isBlank()) return;
+
+        ClipboardContent content = new ClipboardContent();
+        content.putString(url);
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     /**
