@@ -34,37 +34,65 @@ public class UrlValidator {
     
     /**
      * Checks if URL is a YouTube URL
-     * 
-     * @param url - URL to check
-     * @return true if it's a YouTube URL, false otherwise
      */
     public boolean isYouTubeUrl(String url) {
-        return url.contains("youtube.com") || url.contains("youtu.be");
+        String host = extractHost(url);
+        if (host == null) return false;
+        return host.contains("youtube.com") || host.equals("youtu.be");
     }
     
     /**
      * Checks if URL is a SoundCloud URL
-     * 
-     * @param url - URL to check
-     * @return true if it's a SoundCloud URL, false otherwise
      */
     public boolean isSoundCloudUrl(String url) {
-        return url.contains("soundcloud.com");
+        String host = extractHost(url);
+        if (host == null) return false;
+        return host.contains("soundcloud.com");
     }
-    
+
     /**
-     * Validates URL format and checks if it's supported
-     * 
-     * @param url - URL to validate
-     * @return true if URL is valid and supported, false otherwise
+     * Validates URL format and checks if it's from a supported platform.
+     * Supported: YouTube, SoundCloud, Twitter/X, Instagram, Facebook.
      */
     public boolean isValidUrl(String url) {
         if (url == null || url.trim().isEmpty()) {
             return false;
         }
-        return isYouTubeUrl(url) || isSoundCloudUrl(url);
+        // Bloqueia URLs que apontam diretamente para imagens
+        if (isImageUrl(url)) {
+            return false;
+        }
+        String host = extractHost(url);
+        if (host == null || host.isBlank()) return false;
+        return isSupportedHost(host);
     }
-    
+
+    /**
+     * Checks if the URL points directly to an image resource (jpg, png, webp, etc.).
+     *
+     * @param url - URL to check
+     * @return true if it's an image URL, false otherwise
+     */
+    public boolean isImageUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            java.net.URI u = new java.net.URI(url.trim());
+            String path = u.getPath();
+            if (path == null || path.isEmpty()) return false;
+            String lower = path.toLowerCase();
+            int dot = lower.lastIndexOf('.');
+            if (dot < 0 || dot == lower.length() - 1) return false;
+            String ext = lower.substring(dot + 1);
+            return switch (ext) {
+                case "jpg", "jpeg", "png", "gif", "bmp",
+                    "webp", "avif", "svg", "jfif", "heic", "heif" -> true;
+                default -> false;
+            };
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /**
      * Normalizes URL format (e.g., converts youtu.be to youtube.com)
      * 
@@ -104,5 +132,41 @@ public class UrlValidator {
             }
         }
         return url;
+    }
+
+    /**
+     * Extracts normalized host (lowercase, sem www./m.).
+     */
+    private String extractHost(String url) {
+        try {
+            String s = url.trim();
+            java.net.URI u = new java.net.URI(s);
+            String host = u.getHost();
+            if (host == null) return null;
+            host = host.toLowerCase();
+            if (host.startsWith("www.")) host = host.substring(4);
+            if (host.startsWith("m.")) host = host.substring(2);
+            return host;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Single place to decide which hosts are supported.
+     */
+    private boolean isSupportedHost(String host) {
+        if (host == null) return false;
+        // YouTube
+        if (host.contains("youtube.com") || host.equals("youtu.be")) return true;
+        // SoundCloud
+        if (host.contains("soundcloud.com")) return true;
+        // Twitter / X
+        if (host.contains("twitter.com") || host.contains("x.com")) return true;
+        // Instagram
+        if (host.contains("instagram.com")) return true;
+        // Facebook
+        if (host.contains("facebook.com") || host.contains("fb.watch")) return true;
+        return false;
     }
 }
