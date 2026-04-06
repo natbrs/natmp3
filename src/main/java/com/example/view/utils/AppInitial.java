@@ -9,7 +9,7 @@ import java.io.File;
  */
 public class AppInitial {
     
-    /*
+    /**
      * Initializes application settings such as loading fonts,
      * 
      * @param primaryStage - The main application stage
@@ -18,7 +18,7 @@ public class AppInitial {
         // Load font to support unicode characters
         Font.loadFont(AppInitial.class.getResourceAsStream("/fonts/NotoSansJP-VariableFont_wght.ttf"), 12);
 
-        // Create the error_logs folder if it doesn't exist
+        // Create the error_logs folder
         File errorLogDir = new File("error_logs");
         if (!errorLogDir.exists()) {
             errorLogDir.mkdirs();

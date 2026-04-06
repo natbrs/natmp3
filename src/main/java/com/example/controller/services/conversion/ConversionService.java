@@ -16,6 +16,8 @@ import com.example.controller.storage.HistoryManager;
 import com.example.controller.storage.HistoryService;
 import com.example.controller.services.metadata.MetadataService;
 import com.example.config.LanguageConfig;
+import com.example.view.dialogs.ImageUrlDialog;
+
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
@@ -23,10 +25,13 @@ import javafx.scene.control.ListView;
 
 import java.io.File;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
 /*
  * ConversionService orchestrates all conversion operations using specialized processors.
@@ -59,6 +64,10 @@ public class ConversionService {
 
     private String currentBatchTitle;
     private QualityConfirmProvider qualityConfirmProvider;
+
+    // Evita dialog duplicado e controla entradas de post só com imagem
+    private final Set<ConversionEntry> imageOnlyEntries =
+        java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     /**
      * Constructor for ConversionService
@@ -392,7 +401,15 @@ public class ConversionService {
      */
     private void processAudioConversionOutput(String outputLine, ConversionEntry entry, String downloadDirectory, String audioFormat) {
         if (outputLine == null) return;
-        if (outputLine.toLowerCase().startsWith("error:")) {
+
+        String lower = outputLine.toLowerCase();
+
+        // Handle as error only if not a "recoverable" error
+        if (lower.startsWith("error:")) {
+            if (lower.contains("requested format is not available")
+                || lower.contains("yt-dlp exited with code")) {
+                return;
+            }
             handleConversionError(outputLine, entry);
             return;
         }
@@ -400,7 +417,6 @@ public class ConversionService {
             String path = outputLine.substring("Destination: ".length()).trim();
             entry.setFilePath(path);
         }
-        String lower = outputLine.toLowerCase();
         if (outputLine.startsWith("Deleting original file") || lower.contains("100%")) {
             try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
         } else if (outputLine.contains("[download]")) {
@@ -420,8 +436,15 @@ public class ConversionService {
         String downloadDirectory, String format) {
         if (outputLine == null) return;
 
-        // Detect erro
-        if (outputLine.toLowerCase().startsWith("error:")) {
+        String lower = outputLine.toLowerCase();
+
+        // Detect erro real
+        if (lower.startsWith("error:")) {
+            if (lower.contains("requested format is not available")
+                || lower.contains("yt-dlp exited with code")) {
+                // ignora erros recuperáveis; fallback ainda pode funcionar
+                return;
+            }
             handleConversionError(outputLine, entry);
             return;
         }
@@ -517,10 +540,16 @@ public class ConversionService {
      * @param entry - Conversion entry
      */
     private void handleConversionError(String errorLine, ConversionEntry entry) {
-        Platform.runLater(() -> {
-            entry.setTitle(errorLine);
+        if (entry == null) return;
+        String lineForLog = (errorLine != null && !errorLine.isBlank())
+            ? errorLine
+            : DEFAULT_FAILURE_MESSAGE;
+
+        javafx.application.Platform.runLater(() -> {
+            entry.setTitle(lineForLog);
             entry.setCompleted(true);
-            entry.setErrorLog(errorLine);
+            entry.setProgress(0.0);
+            entry.setErrorLog(lineForLog);
             historyService.updateHistoryAndSave(entry);
         });
     }
@@ -819,7 +848,7 @@ public class ConversionService {
     }
 
     /**
-     * Cancels a conversion
+     * Cancels a conversion 
      * 
      * @param entry - Conversion entry to cancel
      */
@@ -847,6 +876,37 @@ public class ConversionService {
             entry.setCompleted(false);
         }
         historyService.updateHistoryAndSave(entry);
+    }
+
+    /**
+     * Checks if the given URL can be converted.
+     * 
+     * @param url - The URL to check
+     * @return true if the URL can be converted, false otherwise
+     */
+    public boolean canConvertUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+
+        try {
+            ProcessBuilder pb = new ProcessBuilder("yt-dlp", "--skip-download", "-j", url);
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    String lower = line.toLowerCase();
+                    if (lower.contains("there is no video in this post")
+                        || lower.contains("there is no audio in this post")
+                        || lower.contains("no video could be found in this tweet")
+                        || lower.contains("unsupported url")) {
+                        return false;
+                    }
+                }
+            }
+            p.waitFor();
+        } catch (Exception ignored) {}
+
+        return true;
     }
 
     /**

@@ -5,6 +5,8 @@ import com.example.controller.models.ConversionEntry;
 import com.example.controller.services.validation.UrlValidator;
 import com.example.config.LanguageConfig;
 import com.example.view.dialogs.DuplicateDialog;
+import com.example.view.dialogs.ImageUrlDialog;
+import com.example.view.dialogs.PlaylistDialog;
 
 import javafx.scene.control.*;
 import javafx.stage.Stage;
@@ -71,14 +73,39 @@ public class ConversionHandler {
      * @param primaryStage - The primary stage of the application
      */
     public void handleConvert(String youtubeUrl, String format, String quality, Stage primaryStage) {
+
+        // Validate URL input
+        if (youtubeUrl == null || youtubeUrl.trim().isEmpty()) {
+            showInvalidUrlAlert(primaryStage);
+            return;
+        }
+
+        // Block direct image URLs
+        if (urlValidator.isImageUrl(youtubeUrl)) {
+            showImageNotSupportedAlert(primaryStage);
+            return;
+        }
+
+        // Validate if it's a supported platform URL
         if (!isValidUrl(youtubeUrl)) {
             showInvalidUrlAlert(primaryStage);
             return;
         }
-        boolean isVideoFormat = format.equalsIgnoreCase("mp4") || format.equalsIgnoreCase("mkv")
-                || format.equalsIgnoreCase("avi") || format.equalsIgnoreCase("mov");
+
+        // Detect type before pre-check
+        boolean isVideoFormat = format.equalsIgnoreCase("mp4")
+                || format.equalsIgnoreCase("mkv")
+                || format.equalsIgnoreCase("avi")
+                || format.equalsIgnoreCase("mov");
         boolean isPlaylist = converterController.isPlaylistUrl(youtubeUrl);
 
+        // Pre-check with yt-dlp ONLY for simple URLs (not playlist)
+        if (!isPlaylist && !converterController.canConvertUrl(youtubeUrl)) {
+            showImageNotSupportedAlert(primaryStage);
+            return;
+        }
+
+        // Check for existing failed or cancelled conversions
         if (!isPlaylist) {
             String normUrl = urlValidator.normalizeUrl(youtubeUrl);
             if (hasExistingFailed(normUrl, format, quality)) {
@@ -89,6 +116,7 @@ public class ConversionHandler {
             }
         }
 
+        // Playlist vs single video (rest of the method as it was)
         if (isPlaylist) {
             showPlaylistDialog(youtubeUrl, format, quality, primaryStage, isVideoFormat);
         } else {
@@ -138,12 +166,13 @@ public class ConversionHandler {
      * Normalizes quality strings for comparison.
      * 
      * @param q - Quality string
+     * @return Normalized quality string
      */
     private String normalizeQuality(String q) {
         if (q == null || q.isBlank()) return "best";
         String v = q.trim().toLowerCase();
 
-        // "Best ( ... )" -> extrai interno
+        // "Best ( ... )" -> extract internal
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("^best\\s*\\(([^)]+)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
                 .matcher(v);
@@ -200,6 +229,15 @@ public class ConversionHandler {
     }
 
     /**
+     * Shows an alert when the URL points to an image (unsupported media type).
+     *
+     * @param primaryStage - The primary stage for centering the dialog
+     */
+    private void showImageNotSupportedAlert(Stage primaryStage) {
+        ImageUrlDialog.show(primaryStage, centerDialogFunction);
+    }
+
+    /**
      * Shows a dialog to choose between converting all tracks/videos or just the current one.
      *
      * @param youtubeUrl - The YouTube URL
@@ -208,38 +246,30 @@ public class ConversionHandler {
      * @param primaryStage - The primary stage
      * @param isVideoFormat - Whether the format is video
      */
-    private void showPlaylistDialog(String youtubeUrl, String audioFormat, String quality, Stage primaryStage, boolean isVideoFormat) {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Playlist detected");
-        confirm.setHeaderText("This is a playlist.");
-        String contentText = isVideoFormat ?
-            "Do you want to convert ALL videos in the playlist or just the current one?" :
-            "Do you want to convert ALL tracks in the playlist or just the current one?";
-        confirm.setContentText(contentText);
-        ButtonType allBtn = new ButtonType(isVideoFormat ? "All videos" : "All tracks", ButtonBar.ButtonData.YES);
-        ButtonType oneBtn = new ButtonType(isVideoFormat ? "Just this video" : "Just this track", ButtonBar.ButtonData.NO);
-        ButtonType cancelBtn = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
-        confirm.getButtonTypes().setAll(allBtn, oneBtn, cancelBtn);
+    private void showPlaylistDialog(String youtubeUrl, String audioFormat, String quality,
+                                    Stage primaryStage, boolean isVideoFormat) {
 
-        ButtonType result = confirm.showAndWait().orElse(cancelBtn);
-        if (result != cancelBtn) {
-            if (result == allBtn) {
-                if (isVideoFormat) {
-                    converterController.convertToMedia(youtubeUrl, downloadDirectory, audioFormat, quality);
-                } else {
-                    converterController.convertToAudio(youtubeUrl, downloadDirectory, audioFormat, quality);
-                }
-            } else if (result == oneBtn) {
-                String singleVideoUrl = removePlaylistParameters(youtubeUrl);
-                if (isVideoFormat) {
-                    converterController.convertToMediaSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
-                } else {
-                    converterController.convertToAudioSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
-                }
+        PlaylistDialog.Result result = PlaylistDialog.show(primaryStage, isVideoFormat);
+        if (result == PlaylistDialog.Result.CANCEL) {
+            return;
+        }
+
+        if (result == PlaylistDialog.Result.ALL) {
+            if (isVideoFormat) {
+                converterController.convertToMedia(youtubeUrl, downloadDirectory, audioFormat, quality);
+            } else {
+                converterController.convertToAudio(youtubeUrl, downloadDirectory, audioFormat, quality);
+            }
+        } else if (result == PlaylistDialog.Result.ONE) {
+            String singleVideoUrl = removePlaylistParameters(youtubeUrl);
+            if (isVideoFormat) {
+                converterController.convertToMediaSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
+            } else {
+                converterController.convertToAudioSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
             }
         }
     }
-
+    
     /**
      * Removes playlist parameters to convert only a single video.
      *

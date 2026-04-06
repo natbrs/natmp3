@@ -207,17 +207,6 @@ public class FooterBar {
     }
 
     /**
-     * Handles deletion of ALL conversions (entries + files) after confirmation.
-     */
-    private void handleDeleteAllConversions() {
-        var items = converterController.getConversionHistory();
-        if (items.isEmpty()) return;
-        if (ConfirmationDialog.confirmDelete(primaryStage, items.size(), centerDialogFunction)) {
-            converterController.deleteEntries(new java.util.ArrayList<>(items));
-        }
-    }
-
-    /**
      * Handles deletion of only FAILED conversions (entries + files) after confirmation.
      */
     private void handleDeleteFailedConversions() {
@@ -371,7 +360,7 @@ public class FooterBar {
         marqueeText1.setTranslateX(0);
         marqueeText2.setTranslateX(0);
     }
-     
+    
     /**
      * Updates the button labels based on the provided ResourceBundle.
      * 

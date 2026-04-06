@@ -234,7 +234,23 @@ public class ConverterController {
         conversionService.shutdown();
     }
 
+
+    /**
+     * Get the ConversionService instance
+     * 
+     * @return ConversionService instance
+     */
     public com.example.controller.services.conversion.ConversionService getConversionService() {
         return conversionService;
+    }
+
+    /**
+     * Check if the given URL can be converted
+     * 
+     * @param url - The URL to check
+     * @return true if the URL can be converted, false otherwise
+     */
+    public boolean canConvertUrl(String url) {
+        return conversionService.canConvertUrl(url);
     }
 }
