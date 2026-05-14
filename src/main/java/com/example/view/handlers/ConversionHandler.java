@@ -6,6 +6,7 @@ import com.example.controller.services.validation.UrlValidator;
 import com.example.config.LanguageConfig;
 import com.example.view.dialogs.DuplicateDialog;
 import com.example.view.dialogs.ImageUrlDialog;
+import com.example.view.dialogs.PlatformWarningDialog;
 import com.example.view.dialogs.PlaylistDialog;
 
 import javafx.scene.control.*;
@@ -22,47 +23,6 @@ public class ConversionHandler {
     private String downloadDirectory;
     private final BiConsumer<Stage, Dialog<?>> centerDialogFunction;
     private final UrlValidator urlValidator = new UrlValidator();
-
-    /**
-     * Constructor for ConversionHandler.
-     *
-     * @param converterController - The controller managing conversions
-     * @param downloadDirectory - The initial download directory
-     * @param centerDialogFunction - Function to center dialogs
-     */
-    public ConversionHandler(ConverterController converterController, String downloadDirectory,
-        BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
-        this.converterController = converterController;
-        this.downloadDirectory = downloadDirectory;
-        this.centerDialogFunction = centerDialogFunction;
-    }
-
-    /**
-     * Sets the download directory.
-     *
-     * @param downloadDirectory - The new download directory
-     */
-    public void setDownloadDirectory(String downloadDirectory) {
-        this.downloadDirectory = downloadDirectory;
-    }
-
-    /*
-     * Gets the current download directory.
-     */
-    public String getDownloadDirectory() {
-        return downloadDirectory;
-    }
-
-    /**
-     * Handles the conversion process based on the URL and format.
-     *
-     * @param youtubeUrl - The YouTube URL to convert
-     * @param audioFormat - The desired audio format
-     * @param primaryStage - The primary stage of the application
-     */
-    public void handleConvert(String youtubeUrl, String audioFormat, Stage primaryStage) {
-        handleConvert(youtubeUrl, audioFormat, "Best", primaryStage);
-    }
 
     /**
      * Handles the conversion process with quality selection.
@@ -90,6 +50,12 @@ public class ConversionHandler {
         if (!isValidUrl(youtubeUrl)) {
             showInvalidUrlAlert(primaryStage);
             return;
+        }
+
+        // Generic platform instability warning (non-blocking, once per platform/session)
+        if (urlValidator.shouldShowStabilityWarning(youtubeUrl)) {
+            String platformName = urlValidator.extractPlatformName(youtubeUrl);
+            PlatformWarningDialog.showOnce(primaryStage, platformName, centerDialogFunction);
         }
 
         // Detect type before pre-check
@@ -155,8 +121,11 @@ public class ConversionHandler {
             if (!equalsIgnoreCaseSafe(wantedQ, entryQ)) continue;
 
             String t = e.getTitle();
-            if (t != null && (t.startsWith("Error:") || t.startsWith("Erro:"))) {
-                return true;
+            if (t != null) {
+                String lower = t.trim().toLowerCase();
+                if (lower.startsWith("error:") || lower.startsWith("erro:")) {
+                    return true;
+                }
             }
         }
         return false;
@@ -187,29 +156,6 @@ public class ConversionHandler {
     }
 
     /**
-     * Compares two strings for equality, ignoring case and handling nulls.
-     * 
-     * @param a - first string
-     * @param b - second string
-     */
-    private boolean equalsIgnoreCaseSafe(String a, String b) {
-        if (a == null && b == null) return true;
-        if (a == null || b == null) return false;
-        return a.equalsIgnoreCase(b);
-    }
-
-
-    /**
-     * Validates if the input is a valid URL.
-     *
-     * @param url - The URL to validate
-     * @return true if valid URL, false otherwise
-     */
-    private boolean isValidUrl(String url) {
-        return urlValidator.isValidUrl(url);
-    }
-
-    /**
      * Shows an alert for invalid URL input.
      *
      * @param primaryStage - The primary stage for centering the dialog
@@ -226,15 +172,6 @@ public class ConversionHandler {
             centerDialogFunction.accept(primaryStage, alert);
         }
         alert.showAndWait();
-    }
-
-    /**
-     * Shows an alert when the URL points to an image (unsupported media type).
-     *
-     * @param primaryStage - The primary stage for centering the dialog
-     */
-    private void showImageNotSupportedAlert(Stage primaryStage) {
-        ImageUrlDialog.show(primaryStage, centerDialogFunction);
     }
 
     /**
@@ -286,5 +223,77 @@ public class ConversionHandler {
             }
         }
         return url;
+    }
+
+    /**
+     * Constructor for ConversionHandler.
+     *
+     * @param converterController - The controller managing conversions
+     * @param downloadDirectory - The initial download directory
+     * @param centerDialogFunction - Function to center dialogs
+     */
+    public ConversionHandler(ConverterController converterController, String downloadDirectory,
+        BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
+        this.converterController = converterController;
+        this.downloadDirectory = downloadDirectory;
+        this.centerDialogFunction = centerDialogFunction;
+    }
+
+    /**
+     * Compares two strings for equality, ignoring case and handling nulls.
+     * 
+     * @param a - first string
+     * @param b - second string
+     */
+    private boolean equalsIgnoreCaseSafe(String a, String b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.equalsIgnoreCase(b);
+    }
+
+    /**
+     * Handles the conversion process based on the URL and format.
+     *
+     * @param youtubeUrl - The YouTube URL to convert
+     * @param audioFormat - The desired audio format
+     * @param primaryStage - The primary stage of the application
+     */
+    public void handleConvert(String youtubeUrl, String audioFormat, Stage primaryStage) {
+        handleConvert(youtubeUrl, audioFormat, "Best", primaryStage);
+    }
+
+    /**
+     * Shows an alert when the URL points to an image (unsupported media type).
+     *
+     * @param primaryStage - The primary stage for centering the dialog
+     */
+    private void showImageNotSupportedAlert(Stage primaryStage) {
+        ImageUrlDialog.show(primaryStage, centerDialogFunction);
+    }
+
+    /**
+     * Sets the download directory.
+     *
+     * @param downloadDirectory - The new download directory
+     */
+    public void setDownloadDirectory(String downloadDirectory) {
+        this.downloadDirectory = downloadDirectory;
+    }
+
+    /*
+     * Gets the current download directory.
+     */
+    public String getDownloadDirectory() {
+        return downloadDirectory;
+    }
+
+    /**
+     * Validates if the input is a valid URL.
+     *
+     * @param url - The URL to validate
+     * @return true if valid URL, false otherwise
+     */
+    private boolean isValidUrl(String url) {
+        return urlValidator.isValidUrl(url);
     }
 }

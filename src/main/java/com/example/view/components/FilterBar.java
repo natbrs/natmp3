@@ -208,8 +208,16 @@ public class FilterBar {
      * @return - True if the entry has failed, false otherwise.
      */
     private boolean isFailed(ConversionEntry entry) {
+        if (entry == null) return false;
+
         String title = entry.getTitle();
-        return title != null && (title.startsWith("Erro:") || title.startsWith("Error:"));
+        if (title != null) {
+            String lower = title.trim().toLowerCase();
+            if (lower.startsWith("error:") || lower.startsWith("erro:")) return true;
+        }
+
+        String errorLogPath = entry.getErrorLogPath();
+        return errorLogPath != null && !errorLogPath.isBlank();
     }
 
     /*

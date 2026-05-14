@@ -28,11 +28,11 @@ public class  ConversionTask {
     private String lastOutputFile;
     private String audioFormat;
     private String quality;
-    // NEW: sessão e token
     private long startedAtMs = 0L;
     private String sanitizedQualityToken;
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
+    private volatile Process ytDlpProcess = null;
 
     /**
      * ConversionTask constructor
@@ -53,7 +53,6 @@ public class  ConversionTask {
         this.status = "Pending";
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
-        // NEW: cache do token de qualidade (mesmo padrão do -o)
         this.sanitizedQualityToken = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
@@ -78,7 +77,6 @@ public class  ConversionTask {
      */
     public void startConversion() {
         try {
-            // NEW: marca início da sessão
             startedAtMs = System.currentTimeMillis();
             prepareOutputDirectory();
             boolean success = downloadWithYtDlp();
@@ -148,10 +146,22 @@ public class  ConversionTask {
                 "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
                 youtubeUrl
             ));
-            if (audioFormat.equalsIgnoreCase("mkv")) args.addAll(java.util.List.of("--merge-output-format", "mkv"));
-            if (audioFormat.equalsIgnoreCase("mp4")) args.addAll(java.util.List.of("--merge-output-format", "mp4"));
-            if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov"))
+            if (audioFormat.equalsIgnoreCase("mkv")) {
+                args.addAll(java.util.List.of("--merge-output-format", "mkv"));
+                args.addAll(java.util.List.of("--remux-video", "mkv"));
+            }
+            if (audioFormat.equalsIgnoreCase("mp4")) {
+                args.addAll(java.util.List.of("--merge-output-format", "mp4"));
+            }
+            if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
+                args.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
                 args.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+
+                String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
+                args.add("--postprocessor-args");
+                args.add(ppArgs);
+            }
+
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
             if (!success && !cancelled) {
@@ -165,13 +175,25 @@ public class  ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
-                    "-o", outputPath + "/%(title)s.%(ext)s",
+                    "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
                     youtubeUrl
                 ));
-                if (audioFormat.equalsIgnoreCase("mkv")) argsFallback.addAll(java.util.List.of("--merge-output-format", "mkv"));
-                if (audioFormat.equalsIgnoreCase("mp4")) argsFallback.addAll(java.util.List.of("--merge-output-format", "mp4"));
-                if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov"))
+                if (audioFormat.equalsIgnoreCase("mkv")) {
+                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mkv"));
+                    argsFallback.addAll(java.util.List.of("--remux-video", "mkv"));
+                }
+                if (audioFormat.equalsIgnoreCase("mp4")) {
+                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mp4"));
+                }
+                if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
+                    argsFallback.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
                     argsFallback.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+
+                    String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
+                    argsFallback.add("--postprocessor-args");
+                    argsFallback.add(ppArgs);
+                }
+
                 processBuilder = new ProcessBuilder(argsFallback);
                 return executeProcess(processBuilder);
             }
@@ -206,7 +228,7 @@ public class  ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
-                    "-o", outputPath + "/%(title)s.%(ext)s",
+                    "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
                     youtubeUrl
                 ));
                 addAudioQualityArgs(argsFallback, audioFormat, quality);
@@ -302,6 +324,7 @@ public class  ConversionTask {
         }
     }
 
+    
     /**
      * Executes external process and parses output
      *
@@ -310,8 +333,6 @@ public class  ConversionTask {
      * @throws IOException - Start/read failure
      * @throws InterruptedException - Wait interrupted
      */
-    private volatile Process ytDlpProcess = null;
-
     private boolean executeProcess(ProcessBuilder processBuilder) throws IOException, InterruptedException {
         processBuilder.redirectErrorStream(true);
         Process process = processBuilder.start();
@@ -341,7 +362,7 @@ public class  ConversionTask {
                     lowerLine.contains("error: [youtube]") ||
                     lowerLine.contains("error: unable to download video data")) {
                     unavailable = true;
-                    if (outputConsumer != null) outputConsumer.accept("Error: Video unavailable or removed.");
+                    if (outputConsumer != null) outputConsumer.accept("ERROR: Video unavailable or removed.");
                 }
                 // Capture destinations
                 if (line.contains("] Destination: ")) {
@@ -379,7 +400,7 @@ public class  ConversionTask {
         if (cancelled) return false;
         if (unavailable) return false;
         if (exitCode != 0) {
-            if (outputConsumer != null) outputConsumer.accept("Error: yt-dlp exited with code " + exitCode + ". See log for details.");
+            if (outputConsumer != null) outputConsumer.accept("ERROR: yt-dlp exited with code " + exitCode + ". See log for details.");
             return false;
         }
         boolean isVideoFormat = audioFormat.equals("mp4") || audioFormat.equals("mkv") || 
@@ -405,41 +426,16 @@ public class  ConversionTask {
     }
 
     /**
-     * Gets current status text
-     *
-     * @return Status string
-     */
-    public String getStatus() {
-        return status;
-    }
-
-    /**
-     * Gets output directory path
-     *
-     * @return Output path string
-     */
-    public String getOutputPath() {
-        return outputPath;
-    }
-
-    /**
-     * Full accumulated log
-     *
-     * @return Log text
-     */
-    public String getLog() {
-        return logBuilder.toString();
-    }
-
-    /**
      * Cancels conversion and cleans temps
      */
     public void cancel() {
         cancelled = true;
+
         if (outputConsumer != null) {
-            outputConsumer.accept("Error: Conversion cancelled by user.");
+            outputConsumer.accept("ERROR: Conversion cancelled by user.");
         }
-        // encerra yt-dlp/ffmpeg
+
+        // terminate yt-dlp/ffmpeg
         try {
             Process p = ytDlpProcess;
             if (p != null) p.destroyForcibly();
@@ -448,18 +444,17 @@ public class  ConversionTask {
             try { p.destroyForcibly(); } catch (Exception ignored) {}
         }
         ffmpegProcesses.clear();
-
-        // NEW: limpeza agressiva imediata
         deleteArtifactsOnCancel();
 
-        // NEW: segunda passada após 2s (locks)
         new Thread(() -> {
             try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
             deleteArtifactsOnCancel();
         }).start();
     }
 
-    // NEW: limpeza de todos os artefatos desta conversão
+    /**
+     * Deletes temp files associated with the current task.
+     */
     private void deleteArtifactsOnCancel() {
         try {
             File dir = new File(outputPath);
@@ -469,12 +464,9 @@ public class  ConversionTask {
             if (lastOutputFile != null && !lastOutputFile.isBlank()) {
                 File out = new File(lastOutputFile);
                 baseNoExt = lastOutputFile.replaceAll("\\.[^.]+$", "");
-                // remove destino parcial se existir
                 safeDelete(out);
-                // remove json e ytdl do mesmo base
                 safeDelete(new File(baseNoExt + ".info.json"));
                 safeDelete(new File(baseNoExt + ".ytdl"));
-                // às vezes yt-dlp usa .temp extensões próximas ao base
                 safeDelete(new File(baseNoExt + ".part"));
             }
 
@@ -510,7 +502,7 @@ public class  ConversionTask {
 
                 boolean isRecent = f.lastModified() >= started;
 
-                // Regra: temp sempre apaga; arquivos associados por base/qualidade e recentes também
+                // Rule: always delete temp files; associated files by base/quality and recent ones too
                 if (isTempExt || (isRecent && (matchesBase || matchesQuality))) {
                     safeDelete(f);
                 }
@@ -518,7 +510,11 @@ public class  ConversionTask {
         } catch (Exception ignored) {}
     }
 
-    // NEW: delete com retry leve
+    /**
+     * Safely deletes a file with retries if initial delete fails.
+     * 
+     * @param f - File to delete
+     */
     private void safeDelete(File f) {
         try {
             if (f != null && f.exists()) {
@@ -527,43 +523,6 @@ public class  ConversionTask {
                 }
             }
         } catch (Exception ignored) {}
-    }
-
-    /**
-     * Deletes temp files with retry
-     *
-     * @param outputPath - Directory path
-     * @param youtubeUrl - Source URL
-     * @param maxTries - Remaining attempts
-     * @param delayMs - Delay between retries
-     */
-    private void tryDeleteTempFilesWithRetry(String outputPath, String youtubeUrl, int maxTries, int delayMs) {
-        try {
-            File dir = new File(outputPath);
-            if (dir.exists() && dir.isDirectory()) {
-                File[] files = dir.listFiles();
-                if (files != null) {
-                    for (File f : files) {
-                        String name = f.getName();
-                        // Del any .webm made in last 3h
-                        if (name.endsWith(".webm") && f.lastModified() > System.currentTimeMillis() - 3 * 60 * 60 * 1000) {
-                            if (!f.delete()) {
-                                retryDelete(f, maxTries - 1, delayMs);
-                            }
-                        }
-                        // Del recent .mp3, .part, .info.json files
-                        if ((name.endsWith(".mp3") || name.endsWith(".part") || name.endsWith(".info.json"))
-                            && f.lastModified() > System.currentTimeMillis() - 60 * 60 * 1000) {
-                            if (!f.delete()) {
-                                retryDelete(f, maxTries - 1, delayMs);
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ex) {
-            System.out.println("Error while trying to delete temporary files: " + ex.getMessage());
-        }
     }
 
     /**
@@ -583,6 +542,33 @@ public class  ConversionTask {
                 }
             } catch (InterruptedException ignored) {}
         }).start();
+    }
+
+    /**
+     * Gets current status text
+     *
+     * @return Status string
+     */
+    public String getStatus() {
+        return status;
+    }
+
+    /**
+     * Gets output directory path
+     *
+     * @return Output path string
+     */
+    public String getOutputPath() {
+        return outputPath;
+    }
+
+    /**
+     * Full accumulated log
+     *
+     * @return Log text
+     */
+    public String getLog() {
+        return logBuilder.toString();
     }
 
     /**
@@ -608,133 +594,5 @@ public class  ConversionTask {
      */
     public boolean isCancelled() {
         return cancelled;
-    }
-
-    /**
-     * Resolves target height
-     *
-     * @param q - Quality string
-     * @return Height or 0
-     */
-    private int targetHeight(String q) {
-        String s = q.toLowerCase();
-        if (s.contains("2160")) return 2160; // 4K
-        if (s.contains("1440")) return 1440; // 2K
-        return 0;
-    }
-
-    /**
-     * Upscales video via FFmpeg
-     *
-     * @param in - Input file
-     * @param out - Output file
-     * @param targetH - Target height
-     * @throws IOException - FFmpeg start failure
-     * @throws InterruptedException - FFmpeg wait interrupted
-     */
-    private void upscaleWithFfmpeg(String in, String out, int targetH) throws IOException, InterruptedException {
-        String enc = pickBestVideoEncoder();
-        if (enc == null) {
-            if (outputConsumer != null) {
-                outputConsumer.accept("Warning: No H.264/HEVC encoder found in FFmpeg. Skipping upscale.");
-            }
-            return;
-        }
-
-        java.util.List<String> args = new java.util.ArrayList<>();
-        args.add("ffmpeg"); args.add("-y");
-        args.add("-i"); args.add(in);
-        args.add("-vf"); args.add("scale=-2:" + targetH + ":flags=lanczos");
-        args.add("-pix_fmt"); args.add("yuv420p");
-        args.add("-c:v"); args.add(enc);
-
-        if ("libx264".equals(enc)) {
-            args.add("-crf"); args.add("18");
-            args.add("-preset"); args.add("slow");
-        } else if ("libx265".equals(enc)) {
-            args.add("-crf"); args.add("20");
-            args.add("-preset"); args.add("slow");
-        }
-        args.add("-c:a"); args.add("copy");
-        args.add(out);
-
-        ProcessBuilder pb = new ProcessBuilder(args);
-        executeProcess(pb);
-    }
-
-    /**
-     * Picks best available video encoder
-     *
-     * @return Encoder name or null
-     */
-    private String pickBestVideoEncoder() {
-        java.util.List<String> encoders = listFfmpegEncoders();
-
-        String os = System.getProperty("os.name", "").toLowerCase();
-        java.util.List<String> order = new java.util.ArrayList<>();
-
-        if (os.contains("mac")) {
-            order.add("h264_videotoolbox");
-            order.add("hevc_videotoolbox");
-        } else if (os.contains("win")) {
-            order.add("h264_nvenc");
-            order.add("hevc_nvenc");
-            order.add("h264_qsv");
-        } else {
-            order.add("h264_nvenc");
-            order.add("hevc_nvenc");
-            order.add("h264_vaapi");
-            order.add("hevc_vaapi");
-            order.add("h264_qsv");
-        }
-        order.add("libx264");
-        order.add("libx265");
-
-        for (String cand : order) {
-            if (hasEncoder(encoders, cand)) return cand;
-        }
-        return null;
-    }
-
-    /**
-     * Checks if encoder is present
-     *
-     * @param encList - Encoder lines
-     * @param name - Encoder name
-     * @return True if found
-     */
-    private boolean hasEncoder(java.util.List<String> encList, String name) {
-        if (encList == null || encList.isEmpty()) return false;
-        for (String line : encList) {
-            if (line.contains(" " + name + " ") || line.endsWith(" " + name) || line.startsWith(" " + name + " ")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Lists FFmpeg encoders
-     *
-     * @return Lines output from ffmpeg -encoders
-     */
-    private java.util.List<String> listFfmpegEncoders() {
-        try {
-            ProcessBuilder pb = new ProcessBuilder("ffmpeg", "-hide_banner", "-encoders");
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    lines.add(line);
-                }
-            }
-            p.waitFor();
-            return lines;
-        } catch (Exception e) {
-            if (outputConsumer != null) outputConsumer.accept("Warning: Unable to list FFmpeg encoders: " + e.getMessage());
-            return java.util.Collections.emptyList();
-        }
     }
 }

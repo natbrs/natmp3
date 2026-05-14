@@ -179,6 +179,7 @@ public final class EditMetadataDialog {
                 n(taComment.getText()),
                 pendingThumb[0] != null ? pendingThumb[0] : entry.getThumbnail()
             );
+
             if (controller != null) {
                 applyIfChanged(controller, entry, "title",   entry.getTitle(),   res.title);
                 applyIfChanged(controller, entry, "artist",  entry.getArtist(),  res.artist);
@@ -186,9 +187,10 @@ public final class EditMetadataDialog {
                 applyIfChanged(controller, entry, "year",    entry.getYear(),    res.year);
                 applyIfChanged(controller, entry, "genre",   entry.getGenre(),   res.genre);
                 applyIfChanged(controller, entry, "comment", entry.getComment(), res.comment);
-                if (res.thumbnail != null && !res.thumbnail.isBlank()
-                    && (entry.getThumbnail() == null || !entry.getThumbnail().equals(res.thumbnail))) {
-                    controller.updateCoverArt(entry, res.thumbnail, true);
+
+                String newThumb = pendingThumb[0];
+                if (newThumb != null && !newThumb.isBlank()) {
+                    controller.updateCoverArt(entry, newThumb, true);
                 }
             } else {
                 entry.setTitle(res.title);
@@ -199,6 +201,7 @@ public final class EditMetadataDialog {
                 entry.setComment(res.comment);
                 entry.setThumbnail(res.thumbnail);
             }
+
             resultHolder[0] = res;
             dlg.close();
         });

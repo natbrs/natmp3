@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.io.File; // <-- add
 
 /*
  * ToolPathService class loads and validates paths for ffmpeg and yt-dlp.
@@ -105,23 +106,37 @@ public class ToolPathService {
      * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
      */
     private ToolStatus checkFfmpegStatus(String explicitPath) {
-        // se não tiver override, usa "ffmpeg" (que virá do AppImage/usr/bin)
         String cmd = (explicitPath != null && !explicitPath.isBlank()) ? explicitPath : "ffmpeg";
 
         String firstLine = runAndReadFirstLine(new String[]{ cmd, "-version" });
-        // se não conseguiu rodar o processo, considera NOT_FOUND
         if (firstLine == null) return ToolStatus.NOT_FOUND;
+
+        String ffprobeCmd = resolveSiblingTool(cmd, "ffprobe");
+        String ffprobeLine = runAndReadFirstLine(new String[]{ ffprobeCmd, "-version" });
+        if (ffprobeLine == null) return ToolStatus.NOT_FOUND;
 
         Matcher m = Pattern.compile("ffmpeg\\s+version\\s+([0-9]+)\\.(\\d+)").matcher(firstLine.toLowerCase());
         if (m.find()) {
             try {
                 int major = Integer.parseInt(m.group(1));
-                if (major < 5) {
-                    return ToolStatus.OUTDATED;
-                }
+                if (major < 5) return ToolStatus.OUTDATED;
             } catch (NumberFormatException ignored) {}
         }
         return ToolStatus.OK;
+    }
+
+    private String resolveSiblingTool(String ffmpegCmd, String sibling) {
+        try {
+            File f = new File(ffmpegCmd);
+            if (f.isAbsolute() || ffmpegCmd.contains(File.separator)) {
+                File dir = f.getParentFile();
+                if (dir != null) {
+                    File sib = new File(dir, sibling);
+                    if (sib.exists()) return sib.getAbsolutePath();
+                }
+            }
+        } catch (Exception ignored) {}
+        return sibling;
     }
 
     /**
