@@ -26,7 +26,7 @@ public class PreferencesDialog {
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
     private final Consumer<String> onLanguageChanged;
-    private final ToolPathService toolPathService;          // NEW
+    private final ToolPathService toolPathService;      
 
     private String pendingDirectory;
     private String pendingLanguage;
@@ -134,14 +134,11 @@ public class PreferencesDialog {
         languageComboBox.setOnAction(e -> {
             String sel = languageComboBox.getValue();
             if (sel == null) return;
+
             ResourceBundle msg = LanguageConfig.getInstance().getResources();
-            String enLabel = msg.getString("preferences.language.en");
             String ptLabel = msg.getString("preferences.language.pt");
-            if (sel.equals(ptLabel)) {
-                pendingLanguage = "pt";
-            } else {
-                pendingLanguage = "en";
-            }
+
+            pendingLanguage = sel.equals(ptLabel) ? "pt" : "en";
         });
 
         HBox languageBox = new HBox(2, languageComboBox);
@@ -157,25 +154,7 @@ public class PreferencesDialog {
         return container;
     }
 
-    /**
-     * Rebuilds language combo items using current bundle and pendingLanguage code.
-     * 
-     * @param messages - Current resource bundle
-     */
-    private void rebuildLanguageItems(ResourceBundle messages) {
-        String enLabel = messages.getString("preferences.language.en");
-        String ptLabel = messages.getString("preferences.language.pt");
-        languageComboBox.getItems().setAll(enLabel, ptLabel);
-
-        // Select according to pending language code
-        if ("pt".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(ptLabel);
-        } else {
-            languageComboBox.setValue(enLabel);
-        }
-    }
-
-    /**
+        /**
      * Builds downloads settings box.
      * 
      * @param messages - Resource bundle
@@ -231,7 +210,7 @@ public class PreferencesDialog {
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
 
-        // Só atualiza o título da seção; as linhas cuidam de si mesmas
+        // Update label text when language changes
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             setupLabel.setText(newRes.getString("preferences.tab.setup"));
         });
@@ -240,14 +219,20 @@ public class PreferencesDialog {
     }
 
     /**
-     * Applies pending changes.
+     * Rebuilds language combo box items and selects based on pending language.
+     * 
+     * @param messages - Resource bundle for labels
      */
-    private void applyChanges() {
-        if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
-            onDirectoryChanged.accept(pendingDirectory);
-        }
-        if (pendingLanguage != null && onLanguageChanged != null) {
-            onLanguageChanged.accept(pendingLanguage);
+    private void rebuildLanguageItems(ResourceBundle messages) {
+        String enLabel = messages.getString("preferences.language.en");
+        String ptLabel = messages.getString("preferences.language.pt");
+        languageComboBox.getItems().setAll(enLabel, ptLabel);
+
+        // Select according to pending language code
+        if ("pt".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(ptLabel);
+        } else {
+            languageComboBox.setValue(enLabel);
         }
     }
 
@@ -265,6 +250,18 @@ public class PreferencesDialog {
                 ? msg.getString("preferences.language.pt")
                 : msg.getString("preferences.language.en");
             languageComboBox.setValue(label);
+        }
+    }
+
+    /**
+     * Applies pending changes.
+     */
+    private void applyChanges() {
+        if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
+            onDirectoryChanged.accept(pendingDirectory);
+        }
+        if (pendingLanguage != null && onLanguageChanged != null) {
+            onLanguageChanged.accept(pendingLanguage);
         }
     }
 

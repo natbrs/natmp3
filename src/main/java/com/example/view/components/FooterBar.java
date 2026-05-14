@@ -195,8 +195,6 @@ public class FooterBar {
     
     /**
      * Handles the deletion of all files after user confirmation.
-     * 
-     * @return void
      */
     private void handleDeleteAllFiles() {
         var items = converterController.getConversionHistory();
@@ -215,8 +213,7 @@ public class FooterBar {
 
         java.util.List<ConversionEntry> failed = new java.util.ArrayList<>();
         for (ConversionEntry e : allItems) {
-            String t = e.getTitle();
-            if (t != null && (t.startsWith("Error:") || t.startsWith("Erro:"))) {
+            if (isFailedEntry(e)) {
                 failed.add(e);
             }
         }
@@ -225,6 +222,31 @@ public class FooterBar {
         if (ConfirmationDialog.confirmDelete(primaryStage, failed.size(), centerDialogFunction)) {
             converterController.deleteEntries(failed);
         }
+    }
+
+    /**
+     * Robust failed-entry detection (Error/Erro in any case + error log fallback).
+     * 
+     * @param entry - The conversion entry to check
+     * @return boolean - True if the entry is considered failed, false otherwise
+     */
+    private boolean isFailedEntry(ConversionEntry entry) {
+        if (entry == null) return false;
+
+        String title = entry.getTitle();
+        if (title != null) {
+            String lower = title.trim().toLowerCase();
+            if (lower.startsWith("error:") || lower.startsWith("erro:")) {
+                return true;
+            }
+        }
+
+        String errorLogPath = entry.getErrorLogPath();
+        if (errorLogPath != null && !errorLogPath.isBlank()) {
+            return true;
+        }
+
+        return false;
     }
     
     /**
@@ -348,18 +370,6 @@ public class FooterBar {
         };
         marqueeTimer.start();
     }
-
-    /*
-     * Stops the marquee animation.
-     */
-    private void stopMarquee() {
-        if (marqueeTimer != null) {
-            marqueeTimer.stop();
-            marqueeTimer = null;
-        }
-        marqueeText1.setTranslateX(0);
-        marqueeText2.setTranslateX(0);
-    }
     
     /**
      * Updates the button labels based on the provided ResourceBundle.
@@ -411,7 +421,7 @@ public class FooterBar {
     }
 
 
-    /*
+    /**
      * Restarts the marquee animation with the current text.
      */
     private void restartMarquee() {
@@ -441,6 +451,18 @@ public class FooterBar {
         HBox box = new HBox(leftControls, spacer, rightBox);
         box.getStyleClass().add("footer");
         return box;
+    }
+
+    /**
+     * Stops the marquee animation.
+     */
+    private void stopMarquee() {
+        if (marqueeTimer != null) {
+            marqueeTimer.stop();
+            marqueeTimer = null;
+        }
+        marqueeText1.setTranslateX(0);
+        marqueeText2.setTranslateX(0);
     }
 
     /**

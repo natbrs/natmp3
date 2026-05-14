@@ -8,6 +8,7 @@ import javafx.scene.control.ListView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * HistoryService handles add/remove/delete operations and persistence for conversion history.
@@ -31,6 +32,20 @@ public class HistoryService {
         this.historyManager = historyManager;
     }
 
+    private void runOnFxAndWait(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            try { action.run(); } finally { latch.countDown(); }
+        });
+        try { latch.await(); } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /**
      * Delete selected entries and their files
      * 
@@ -38,6 +53,8 @@ public class HistoryService {
      */
     public void deleteEntries(List<ConversionEntry> entries) {
         if (entries == null || entries.isEmpty()) return;
+
+        // I/O fora da FX thread
         for (ConversionEntry e : entries) {
             try {
                 String fp = e.getFilePath();
@@ -57,8 +74,12 @@ public class HistoryService {
                 }
             } catch (Exception ignore) {}
         }
-        history.removeAll(entries);
-        refreshAndSave();
+
+        runOnFxAndWait(() -> {
+            history.removeAll(entries);
+            if (historyListView != null) historyListView.refresh();
+            saveHistory();
+        });
     }
 
     /**
@@ -69,6 +90,8 @@ public class HistoryService {
         for (ConversionEntry e : history) {
             if (e.isCompleted()) completed.add(e);
         }
+
+        // I/O fora da FX thread
         for (ConversionEntry e : history) {
             try {
                 String fp = e.getFilePath();
@@ -83,8 +106,12 @@ public class HistoryService {
                 }
             } catch (Exception ignore) {}
         }
-        history.removeAll(completed);
-        refreshAndSave();
+
+        runOnFxAndWait(() -> {
+            history.removeAll(completed);
+            if (historyListView != null) historyListView.refresh();
+            saveHistory();
+        });
     }
 
     /**
@@ -93,13 +120,16 @@ public class HistoryService {
      * @param entry - Specific entry to update (optional)
      */
     public void updateHistoryAndSave(ConversionEntry entry) {
-        if (entry != null) {
-            int idx = history.indexOf(entry);
-            if (idx >= 0) {
-                history.set(idx, entry);
+        runOnFxAndWait(() -> {
+            if (entry != null) {
+                int idx = history.indexOf(entry);
+                if (idx >= 0) {
+                    history.set(idx, entry);
+                }
             }
-        }
-        refreshAndSave();
+            if (historyListView != null) historyListView.refresh();
+            saveHistory();
+        });
     }
 
     /**
@@ -109,8 +139,11 @@ public class HistoryService {
      */
     public void removeFromHistory(List<ConversionEntry> entries) {
         if (entries == null || entries.isEmpty()) return;
-        history.removeAll(entries);
-        refreshAndSave();
+        runOnFxAndWait(() -> {
+            history.removeAll(entries);
+            if (historyListView != null) historyListView.refresh();
+            saveHistory();
+        });
     }
 
     /**
@@ -126,9 +159,9 @@ public class HistoryService {
      * Refresh ListView and save
      */
     public void refreshAndSave() {
-        Platform.runLater(() -> {
+        runOnFxAndWait(() -> {
             if (historyListView != null) historyListView.refresh();
+            saveHistory();
         });
-        saveHistory();
     }
 }
