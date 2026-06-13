@@ -188,11 +188,13 @@ public final class CellContextMenu {
             for (ConversionEntry ce : selected) onRetry.accept(ce);
         });
 
+        // Remove selected from history (multi-select)
         MenuItem removeSelected = new MenuItem(messages.getString("context.remove_selected"));
         removeSelected.setOnAction(e -> {
             if (onRemoveSelectedFromHistory != null) onRemoveSelectedFromHistory.accept(selected);
         });
 
+        // Delete files for selected (multi-select)
         MenuItem deleteFilesItem = new MenuItem(messages.getString("context.delete_multiple"));
         deleteFilesItem.setOnAction(e -> {
             if (onDeleteFiles != null) onDeleteFiles.accept(selected, count);

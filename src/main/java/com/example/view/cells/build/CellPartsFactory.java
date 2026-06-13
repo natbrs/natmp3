@@ -46,7 +46,7 @@ public final class CellPartsFactory {
         public final FontIcon yearIcon;
         public final FontIcon genreIcon;
 
-        // Values (editáveis)
+        // Values
         public final Label titleValue;
         public final Label artistValue;
         public final Label albumValue;
@@ -256,7 +256,7 @@ public final class CellPartsFactory {
         yearValue.getStyleClass().add("meta-label-year");
         genreValue.getStyleClass().add("meta-label-genre");
 
-        // Ellipsis/widths (mantém o comportamento da cell)
+        // Ellipsis/widths
         titleValue.setMinWidth(180);
         titleValue.setMaxWidth(180);
         titleValue.setEllipsisString("...");
@@ -311,7 +311,7 @@ public final class CellPartsFactory {
         sizeBox.setAlignment(Pos.CENTER_LEFT);
         sizeBox.setSpacing(4);
 
-        // RightBox (se você usa no layout inicial)
+        // RightBox
         VBox rightBox = new VBox();
         rightBox.getChildren().setAll(openFolderButton, formatLabel);
         rightBox.setAlignment(Pos.BOTTOM_LEFT);

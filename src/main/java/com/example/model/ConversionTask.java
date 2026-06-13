@@ -10,6 +10,7 @@ import java.nio.file.Paths;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Arrays;
 
 /*
  * ConversionTask class to handle individual conversion tasks.
@@ -131,6 +132,15 @@ public class  ConversionTask {
         String sanitizedQuality = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
+
+        // avoids collision between mp4 vs mkv etc (same URL + same quality)
+        String fmtTag = (audioFormat != null && !audioFormat.isBlank())
+            ? audioFormat.trim().toLowerCase()
+            : "out";
+        String outTemplate = isVideoFormat
+            ? (outputPath + "/%(title)s_" + sanitizedQuality + "_" + fmtTag + ".%(ext)s")
+            : (outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s");
+
         if (isVideoFormat) {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
             java.util.List<String> args = new java.util.ArrayList<>();
@@ -143,9 +153,10 @@ public class  ConversionTask {
                 "--add-metadata",
                 "--force-overwrites",
                 "--cookies", "cookies.txt",
-                "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                "-o", outTemplate,
                 youtubeUrl
             ));
+
             if (audioFormat.equalsIgnoreCase("mkv")) {
                 args.addAll(java.util.List.of("--merge-output-format", "mkv"));
                 args.addAll(java.util.List.of("--remux-video", "mkv"));
@@ -156,7 +167,6 @@ public class  ConversionTask {
             if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
                 args.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
                 args.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
-
                 String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                 args.add("--postprocessor-args");
                 args.add(ppArgs);
@@ -164,6 +174,7 @@ public class  ConversionTask {
 
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
+
             if (!success && !cancelled) {
                 java.util.List<String> argsFallback = new java.util.ArrayList<>();
                 argsFallback.addAll(java.util.List.of(
@@ -175,7 +186,7 @@ public class  ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
-                    "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                    "-o", outTemplate,
                     youtubeUrl
                 ));
                 if (audioFormat.equalsIgnoreCase("mkv")) {
@@ -188,7 +199,6 @@ public class  ConversionTask {
                 if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
                     argsFallback.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
                     argsFallback.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
-
                     String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                     argsFallback.add("--postprocessor-args");
                     argsFallback.add(ppArgs);
@@ -197,6 +207,7 @@ public class  ConversionTask {
                 processBuilder = new ProcessBuilder(argsFallback);
                 return executeProcess(processBuilder);
             }
+
             return success;
         } else {
             java.util.List<String> args = new java.util.ArrayList<>();
@@ -381,7 +392,7 @@ public class  ConversionTask {
                         lastOutputFile = dest; 
                         if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
                     } else {
-                        // fallback simples (após ':')
+                        // fallback simple (after ':')
                         int idx = line.indexOf(':');
                         if (idx != -1 && idx + 1 < line.length()) {
                             String dest = line.substring(idx + 1).trim();
@@ -397,12 +408,26 @@ public class  ConversionTask {
 
         int exitCode = process.waitFor();
         ytDlpProcess = null;
+
         if (cancelled) return false;
         if (unavailable) return false;
+
+        // if yt-dlp returned an error but a usable final file exists, consider it a success
         if (exitCode != 0) {
-            if (outputConsumer != null) outputConsumer.accept("ERROR: yt-dlp exited with code " + exitCode + ". See log for details.");
+            File usable = findUsableOutputCandidate();
+            if (usable != null) {
+                lastOutputFile = usable.getAbsolutePath();
+                status = "Conversion completed successfully.";
+                // Do not emit "ERROR: yt-dlp exited..." to avoid marking the entry as failed in the ConversionService
+                return true;
+            }
+
+            if (outputConsumer != null) {
+                outputConsumer.accept("ERROR: yt-dlp exited with code " + exitCode + ". See log for details.");
+            }
             return false;
         }
+
         boolean isVideoFormat = audioFormat.equals("mp4") || audioFormat.equals("mkv") || 
                                 audioFormat.equals("avi") || audioFormat.equals("mov");
         if (isVideoFormat && outputConsumer != null) {
@@ -410,6 +435,52 @@ public class  ConversionTask {
         }
 
         return true;
+    }
+
+    /**
+     * Finds a usable output file candidate in case yt-dlp exited with an error but a valid file exists.
+     * 
+     * @return A usable output file if found, null otherwise.
+     */
+    private File findUsableOutputCandidate() {
+        try {
+            // Prefer lastOutputFile if it exists.
+            if (lastOutputFile != null && !lastOutputFile.isBlank()) {
+                File f = new File(lastOutputFile);
+                if (isUsableOutputFile(f)) return f;
+            }
+
+            // Search for recent files matching expected format in output directory
+            String ext = (audioFormat != null) ? audioFormat.trim().toLowerCase() : null;
+            if (ext == null || ext.isBlank()) return null;
+
+            File dir = new File(outputPath);
+            if (!dir.exists() || !dir.isDirectory()) return null;
+
+            File[] files = dir.listFiles((d, name) -> name != null && name.toLowerCase().endsWith("." + ext));
+            if (files == null || files.length == 0) return null;
+
+            return Arrays.stream(files)
+                .filter(this::isUsableOutputFile)
+                .max((a, b) -> Long.compare(a.lastModified(), b.lastModified()))
+                .orElse(null);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Checks if a file is a usable output file.
+     *
+     * @param f - The file to check.
+     * @return true if the file is usable, false otherwise.
+     */
+    private boolean isUsableOutputFile(File f) {
+        try {
+            return f != null && f.exists() && f.isFile() && f.length() > 20 * 1024;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /**
@@ -508,6 +579,20 @@ public class  ConversionTask {
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Cleans files produced by a failed conversion attempt.
+     *
+     * This reuses the same deletion strategy from cancellation to remove
+     * temporary and associated recent artifacts (.info.json, partial media, etc).
+     */
+    public void cleanupArtifactsAfterFailure() {
+        deleteArtifactsOnCancel();
+        new Thread(() -> {
+            try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+            deleteArtifactsOnCancel();
+        }).start();
     }
 
     /**

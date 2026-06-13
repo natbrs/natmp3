@@ -73,7 +73,6 @@ public class ConversionDuplicator {
         v = v.replaceAll("(\\d{3,4})p\\s*\\+$", "$1p");
 
         // Normalize whitespace
-
         v = v.replaceAll("\\s+", " ");
 
         // If "default", return "default"

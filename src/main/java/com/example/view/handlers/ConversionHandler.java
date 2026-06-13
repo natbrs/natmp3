@@ -107,6 +107,7 @@ public class ConversionHandler {
         String normalizedUrl = urlValidator.normalizeUrl(url);
         String wantedQ = normalizeQuality(quality);
 
+        // Check conversion history for matching entries with failed status
         for (ConversionEntry e : converterController.getConversionHistory()) { 
             String entryUrl = urlValidator.normalizeUrl(e.getYoutubeUrl());
             if (entryUrl == null || !entryUrl.equalsIgnoreCase(normalizedUrl)) continue;

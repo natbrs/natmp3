@@ -88,7 +88,7 @@ public class UrlValidator {
         if (url == null || url.trim().isEmpty()) {
             return false;
         }
-        // Bloqueia URLs que apontam diretamente para imagens
+        // Block direct image URLs to prevent confusion with thumbnail URLs
         if (isImageUrl(url)) {
             return false;
         }
@@ -166,6 +166,8 @@ public class UrlValidator {
 
     /**
      * Extracts normalized host (lowercase, sem www./m.).
+     * 
+     * @param url - URL to extract host from
      */
     private String extractHost(String url) {
         try {
@@ -208,15 +210,6 @@ public class UrlValidator {
     }
 
     /**
-     * Platforms that should show instability warning before conversion.
-     * Add more hosts here as needed.
-     */
-    private static final java.util.Set<String> WARNING_HOSTS = java.util.Set.of(
-        "tiktok.com"
-    );
-
-
-    /**
      * Determines if a stability warning should be shown for the given URL based on its host.
      * 
      * @param url - URL to check for stability warning
@@ -231,6 +224,12 @@ public class UrlValidator {
         return false;
     }
 
+    /**
+     * Extracts a user-friendly platform name from the URL for display purposes.
+     * 
+     * @param url - URL to extract platform name from
+     * @return Platform name (e.g., "YouTube", "SoundCloud") or "Platform" if unknown
+     */
     public String extractPlatformName(String url) {
         String host = extractHost(url);
         if (host == null || host.isBlank()) return "Platform";
@@ -244,4 +243,12 @@ public class UrlValidator {
         if (host.contains("vimeo.com")) return "Vimeo";
         return host;
     }
+
+    /**
+     * Platforms that should show instability warning before conversion.
+     * Add more hosts here as needed.
+     */
+    private static final java.util.Set<String> WARNING_HOSTS = java.util.Set.of(
+        "tiktok.com"
+    );
 }

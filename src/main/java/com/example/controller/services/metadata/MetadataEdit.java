@@ -7,8 +7,17 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * MetadataEdit handles writing metadata tags to media files using ffmpeg.
+ */
 public class MetadataEdit {
 
+    /**
+     * Writes metadata tags to the specified media file based on the provided ConversionEntry.
+     * 
+     * @param mediaPath - The path to the media file to update
+     * @param entry - The ConversionEntry containing metadata information to write
+     */
     public void writeTagsOnly(String mediaPath, ConversionEntry entry) {
         if (mediaPath == null || entry == null) return;
         File in = new File(mediaPath);
@@ -85,6 +94,12 @@ public class MetadataEdit {
         }
     }
 
+    /**
+     * Builds the list of ffmpeg metadata arguments based on the ConversionEntry fields.
+     * 
+     * @param entry - The ConversionEntry containing metadata information
+     * @return List of ffmpeg arguments for metadata
+     */
     private List<String> buildMetadataArgs(ConversionEntry entry) {
         List<String> args = new ArrayList<>();
         put(args, "title",    MetadataProcessor.escapeMetadata(entry.getTitle()));
@@ -96,6 +111,13 @@ public class MetadataEdit {
         return args;
     }
 
+    /**
+     * Helper method to add metadata arguments to the list if the value is not null or blank.
+     * 
+     * @param list - The list to add arguments to
+     * @param key - The metadata key (e.g., "title", "artist")
+     * @param value - The metadata value to set for the key
+     */
     private void put(List<String> list, String key, String value) {
         if (value != null && !value.isBlank()) {
             list.add("-metadata"); list.add(key + "=" + value);

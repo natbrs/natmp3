@@ -228,14 +228,6 @@ public class ConverterController {
     }
 
     /**
-     * Shutdown the controller services
-     */
-    public void shutdown() {
-        conversionService.shutdown();
-    }
-
-
-    /**
      * Get the ConversionService instance
      * 
      * @return ConversionService instance
@@ -252,5 +244,12 @@ public class ConverterController {
      */
     public boolean canConvertUrl(String url) {
         return conversionService.canConvertUrl(url);
+    }
+
+    /**
+     * Shutdown the controller services
+     */
+    public void shutdown() {
+        conversionService.shutdown();
     }
 }

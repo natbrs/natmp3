@@ -14,6 +14,7 @@
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/conversion/ConversionDuplicator.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/storage/HistoryService.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/components/FooterBar.java
+/home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/validation/CookiesFileService.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/cells/metadata/CellMetadataCommitter.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/utils/AppInitial.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/cells/error/CellErrorView.java
@@ -27,12 +28,12 @@
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/dialogs/EditMetadataDialog.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/model/ConversionTask.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/dialogs/PlaylistDialog.java
-/home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/dialogs/TiktokWarningDialog.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/handlers/ConversionHandler.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/build/LayoutBuilder.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/media/CoverArtService.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/cells/support/CellTextFormat.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/cells/ConversionCell.java
+/home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/components/CookiesStatusRow.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/components/InputArea.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/view/utils/OsActions.java
 /home/nat/Documents/workspace/natmp3/src/main/java/com/example/controller/services/validation/ToolStatus.java
