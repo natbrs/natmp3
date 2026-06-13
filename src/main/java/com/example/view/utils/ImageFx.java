@@ -45,7 +45,6 @@ public final class ImageFx {
             int size = Math.min(width, height);
             int x = (width - size) / 2;
             int y = (height - size) / 2;
-
             BufferedImage croppedImage = originalImg.getSubimage(x, y, size, size);
             WritableImage fxImage = new WritableImage(size, size);
             for (int i = 0; i < size; i++) {

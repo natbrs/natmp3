@@ -1,3 +1,4 @@
+com/example/controller/services/validation/CookiesFileService$ParsedCookies.class
 com/example/view/cells/support/CellTextFormat.class
 com/example/view/components/InputArea$1.class
 com/example/view/cells/build/CellPartsFactory.class
@@ -7,20 +8,22 @@ com/example/view/utils/MetadataText.class
 com/example/view/handlers/ConversionHandler.class
 com/example/view/utils/FileSize.class
 com/example/controller/storage/HistoryService.class
+com/example/controller/services/validation/CookiesFileService$CookieLine.class
 com/example/controller/services/conversion/ConversionService.class
+com/example/controller/services/validation/CookiesFileService$CookiesStatus.class
 com/example/view/components/InputArea.class
 com/example/controller/models/AudioMetadata.class
 com/example/view/components/CropperPane$Corner.class
 com/example/view/utils/ImageFx.class
 com/example/controller/services/validation/QualityService.class
 com/example/view/dialogs/PlaylistDialog.class
-com/example/view/dialogs/TiktokWarningDialog.class
 com/example/controller/services/metadata/MetadataProcessor.class
 com/example/controller/storage/HistoryManager.class
 com/example/config/AppConfig.class
 com/example/view/dialogs/ConfirmationDialog.class
 com/example/controller/services/metadata/MetadataEdit.class
 com/example/view/components/ToolStatusRow.class
+com/example/controller/services/validation/CookiesFileService$ImportMode.class
 com/example/view/cells/menu/CellContextMenu.class
 com/example/view/cells/bindings/CellI18nBinder.class
 com/example/view/handlers/MainViewHandler.class
@@ -32,6 +35,7 @@ com/example/view/components/ToolStatusRow$ToolKind.class
 com/example/view/cells/build/CellPartsFactory$Parts.class
 com/example/controller/services/conversion/ConversionDuplicator.class
 com/example/view/components/ToolStatusRow$1.class
+com/example/view/components/CookiesStatusRow.class
 com/example/view/components/CropperPane.class
 com/example/view/utils/AppInitial.class
 com/example/controller/services/media/ThumbnailManager.class
@@ -42,8 +46,10 @@ com/example/view/cells/metadata/CellMetadataCommitter$ViewParts.class
 com/example/controller/services/playlist/PlaylistProcessor.class
 com/example/view/components/InputArea$FormatItem.class
 com/example/controller/services/validation/UrlValidator.class
+com/example/view/components/CookiesStatusRow$1.class
 com/example/view/orchestrators/ViewComponent.class
 com/example/view/cells/error/CellErrorView.class
+com/example/controller/services/validation/CookiesFileService.class
 com/example/view/dialogs/LogDialog.class
 com/example/view/cells/render/CellRenderer.class
 com/example/view/utils/MetadataEditor$1.class
@@ -69,6 +75,8 @@ com/example/view/components/FooterBar$1.class
 com/example/view/dialogs/EditCoverDialog.class
 com/example/view/utils/OsActions.class
 com/example/view/dialogs/PreferencesDialog.class
+com/example/controller/services/validation/CookiesFileService$PlatformPresence.class
 com/example/controller/ConverterController.class
 com/example/view/components/CropperPane$1.class
 com/example/view/components/InputArea$2.class
+com/example/controller/services/validation/CookiesFileService$CookiesReport.class

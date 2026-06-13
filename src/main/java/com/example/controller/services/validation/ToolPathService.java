@@ -36,70 +36,6 @@ public class ToolPathService {
     }
 
     /**
-     * Getters and setters for tool paths, along with status check methods.
-     * 
-     * @return the current paths and their validation status for ffmpeg and yt-dlp.
-     */
-    public String getFfmpegPath() {
-        if (ffmpegPath != null && !ffmpegPath.isBlank()) {
-            return ffmpegPath;
-        }
-        String detected = detectExecutablePath("ffmpeg");
-        return detected != null ? detected : "ffmpeg";
-    }
-
-    /**
-     * Returns the path for yt-dlp, either from the property or by detecting it in the system.
-     * 
-     * @return the path to yt-dlp
-     */
-    public String getYtDlpPath() {
-        if (ytDlpPath != null && !ytDlpPath.isBlank()) {
-            return ytDlpPath;
-        }
-        String detected = detectExecutablePath("yt-dlp");
-        return detected != null ? detected : "yt-dlp";
-    }
-
-
-    /**
-     * Sets the path for ffmpeg.
-     * 
-     * @param path - The specific path to ffmpeg, or null/blank to use default detection
-     */
-    public void setFfmpegPath(String path) {
-        this.ffmpegPath = (path != null && !path.isBlank()) ? path.trim() : null;
-    }
-
-
-    /**
-     * Sets the path for yt-dlp.
-     * 
-     * @param path - The specific path to yt-dlp, or null/blank to use default detection
-     */
-    public void setYtDlpPath(String path) {
-        this.ytDlpPath = (path != null && !path.isBlank()) ? path.trim() : null;
-    }
-
-    /**
-     * Checks the status of ffmpeg and yt-dlp based on their paths and versions.
-     * 
-     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
-     */
-    public ToolStatus getFfmpegStatus() {
-        return checkFfmpegStatus(ffmpegPath);
-    }
-
-    /**
-     * Checks the status of yt-dlp based on its path and version.
-     * 
-     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
-     */
-    public ToolStatus getYtDlpStatus() {
-        return checkYtDlpStatus(ytDlpPath);
-    }
-
-    /**
      * Checks the status of ffmpeg by trying to execute it and parsing the version from the output.
      * 
      * @param explicitPath - The specific path
@@ -125,6 +61,13 @@ public class ToolPathService {
         return ToolStatus.OK;
     }
 
+    /**
+     * Resolves the path of a sibling tool located in the same directory as the given ffmpeg command.
+     * 
+     * @param ffmpegCmd - The path to the ffmpeg executable
+     * @param sibling - The name of the sibling tool (e.g., "ffprobe")
+     * @return the absolute path to the sibling tool if found, otherwise the original sibling name
+     */
     private String resolveSiblingTool(String ffmpegCmd, String sibling) {
         try {
             File f = new File(ffmpegCmd);
@@ -206,5 +149,69 @@ public class ToolPathService {
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    /**
+     * Getters and setters for tool paths, along with status check methods.
+     * 
+     * @return the current paths and their validation status for ffmpeg and yt-dlp.
+     */
+    public String getFfmpegPath() {
+        if (ffmpegPath != null && !ffmpegPath.isBlank()) {
+            return ffmpegPath;
+        }
+        String detected = detectExecutablePath("ffmpeg");
+        return detected != null ? detected : "ffmpeg";
+    }
+
+    /**
+     * Returns the path for yt-dlp, either from the property or by detecting it in the system.
+     * 
+     * @return the path to yt-dlp
+     */
+    public String getYtDlpPath() {
+        if (ytDlpPath != null && !ytDlpPath.isBlank()) {
+            return ytDlpPath;
+        }
+        String detected = detectExecutablePath("yt-dlp");
+        return detected != null ? detected : "yt-dlp";
+    }
+
+
+    /**
+     * Sets the path for ffmpeg.
+     * 
+     * @param path - The specific path to ffmpeg, or null/blank to use default detection
+     */
+    public void setFfmpegPath(String path) {
+        this.ffmpegPath = (path != null && !path.isBlank()) ? path.trim() : null;
+    }
+
+
+    /**
+     * Sets the path for yt-dlp.
+     * 
+     * @param path - The specific path to yt-dlp, or null/blank to use default detection
+     */
+    public void setYtDlpPath(String path) {
+        this.ytDlpPath = (path != null && !path.isBlank()) ? path.trim() : null;
+    }
+
+    /**
+     * Checks the status of ffmpeg and yt-dlp based on their paths and versions.
+     * 
+     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
+     */
+    public ToolStatus getFfmpegStatus() {
+        return checkFfmpegStatus(ffmpegPath);
+    }
+
+    /**
+     * Checks the status of yt-dlp based on its path and version.
+     * 
+     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
+     */
+    public ToolStatus getYtDlpStatus() {
+        return checkYtDlpStatus(ytDlpPath);
     }
 }

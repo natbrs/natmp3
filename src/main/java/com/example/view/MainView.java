@@ -231,11 +231,11 @@ public class MainView extends Application {
     /**
      * Sets the status message in the footer bar.
      * 
-     * @param status
+     * @param status - The status message to display.
      */
     public void setStatus(String status) {
         if (viewComponent != null && viewComponent.getFooterBar() != null) {
-           javafx.application.Platform.runLater(() -> viewComponent.getFooterBar().setStatus(status));
+            javafx.application.Platform.runLater(() -> viewComponent.getFooterBar().setStatus(status));
         }
     }
 

@@ -285,7 +285,7 @@ public class CropperPane extends StackPane {
         updateOverlay();
     }
 
-    /*
+    /**
      * Initial layout of the crop rectangle.
      * 
      * @param reset - whether to reset the crop position and size
@@ -342,7 +342,7 @@ public class CropperPane extends StackPane {
         layoutHandle();
     }
 
-    /*
+    /**
      * Move the crop rectangle within the visible area.
      * 
      * @param desiredX - The desired X position

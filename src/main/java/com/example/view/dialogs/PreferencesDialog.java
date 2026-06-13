@@ -18,11 +18,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import com.example.controller.services.validation.ToolPathService;
 import com.example.view.components.ToolStatusRow;
+import com.example.view.components.CookiesStatusRow;
 
 /**
  * PreferencesDialog manages download directory and UI language settings.
  */
 public class PreferencesDialog {
+    private static Stage openStage;
+
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
     private final Consumer<String> onLanguageChanged;
@@ -55,71 +58,7 @@ public class PreferencesDialog {
         this.pendingLanguage = curCode;
     }
 
-    /**
-     * Shows the dialog.
-     */
-    public void show() {
-        Stage settingsStage = new Stage();
-        ResourceBundle messages = LanguageConfig.getInstance().getResources();
-        settingsStage.setTitle(messages.getString("preferences.title"));
-
-        VBox generalBox = createLanguageBox(messages);
-        VBox downloadsBox = createDownloadsBox(messages);
-        VBox setupBox = createSetupBox(messages);
-
-        TabPane tabPane = new TabPane();
-        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-
-        Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
-        Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
-        Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupBox);
-        tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab);
-
-        Button restoreBtn = new Button(messages.containsKey("preferences.restore") ? messages.getString("preferences.restore") : "Restore defaults");
-        Button applyBtn   = new Button(messages.containsKey("preferences.apply")   ? messages.getString("preferences.apply")   : "Apply");
-        Button cancelBtn  = new Button(messages.containsKey("preferences.cancel")  ? messages.getString("preferences.cancel")  : "Cancel");
-        Button okBtn      = new Button(messages.containsKey("preferences.ok")      ? messages.getString("preferences.ok")      : "OK");
-
-        restoreBtn.setOnAction(e -> restoreDefaults());
-        applyBtn.setOnAction(e -> applyChanges());
-        cancelBtn.setOnAction(e -> settingsStage.close());
-        okBtn.setOnAction(e -> { applyChanges(); settingsStage.close(); });
-
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
-        bottomBar.setPadding(new Insets(4, 8, 4, 8));
-
-        VBox root = new VBox(tabPane, bottomBar);
-
-        tabPane.setMaxHeight(Double.MAX_VALUE);
-        VBox.setVgrow(tabPane, Priority.ALWAYS);
-        VBox.setVgrow(bottomBar, Priority.NEVER);
-        bottomBar.setMinHeight(Region.USE_PREF_SIZE);
-        bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
-        bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
-        root.setPadding(Insets.EMPTY);
-
-        Scene settingsScene = new Scene(root, 480, 240);
-        settingsStage.setScene(settingsScene);
-        settingsStage.initOwner(parentStage);
-        centerWindow(parentStage, settingsStage);
-
-        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
-            settingsStage.setTitle(newRes.getString("preferences.title"));
-            generalTab.setText(newRes.getString("preferences.tab.general"));
-            downloadsTab.setText(newRes.getString("preferences.tab.download"));
-            setupTab.setText(newRes.getString("preferences.tab.setup"));
-            restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore") : "Restore defaults");
-            applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
-            cancelBtn.setText(newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
-            okBtn.setText(newRes.containsKey("preferences.ok") ? newRes.getString("preferences.ok") : "OK");
-        });
-
-        settingsStage.show();
-    }
-
-    /**
+     /**
      * Builds language settings box.
      * 
      * @param messages - Resource bundle
@@ -196,7 +135,7 @@ public class PreferencesDialog {
      * @param messages - Resource bundle
      * @return VBox setup section
      */
-    private VBox createSetupBox(ResourceBundle messages) {
+    private ScrollPane createSetupBox(ResourceBundle messages) {
         Label setupLabel = new Label(messages.getString("preferences.tab.setup"));
 
         ToolStatusRow ffmpegRow = new ToolStatusRow(
@@ -206,16 +145,24 @@ public class PreferencesDialog {
             ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage
         );
 
-        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow);
+        CookiesStatusRow cookiesRow = new CookiesStatusRow(parentStage);
+
+        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow, cookiesRow);
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
+
+        ScrollPane scroll = new ScrollPane(setupBox);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setPannable(true);
 
         // Update label text when language changes
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             setupLabel.setText(newRes.getString("preferences.tab.setup"));
         });
 
-        return setupBox;
+        return scroll;
     }
 
     /**
@@ -267,6 +214,7 @@ public class PreferencesDialog {
 
     /**
      * Centers child window.
+     * 
      * @param owner - Owner stage
      * @param child - Child stage
      */
@@ -276,5 +224,83 @@ public class PreferencesDialog {
             child.setX(owner.getX() + (owner.getWidth() - child.getWidth()) / 2);
             child.setY(owner.getY() + (owner.getHeight() - child.getHeight()) / 2);
         });
+    }
+
+    /**
+     * Shows the dialog.
+     */
+    public void show() {
+        if (openStage != null && openStage.isShowing()) {
+            openStage.toFront();
+            openStage.requestFocus();
+            return;
+        }
+
+        Stage settingsStage = new Stage();
+        openStage = settingsStage;
+
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        settingsStage.setTitle(messages.getString("preferences.title"));
+        settingsStage.setResizable(false);
+
+        VBox generalBox = createLanguageBox(messages);
+        VBox downloadsBox = createDownloadsBox(messages);
+        ScrollPane setupScroll = createSetupBox(messages);
+
+        TabPane tabPane = new TabPane();
+        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+
+        Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
+        Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
+        Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupScroll);
+        tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab);
+
+        Button restoreBtn = new Button(messages.containsKey("preferences.restore") ? messages.getString("preferences.restore") : "Restore defaults");
+        Button applyBtn   = new Button(messages.containsKey("preferences.apply")   ? messages.getString("preferences.apply")   : "Apply");
+        Button cancelBtn  = new Button(messages.containsKey("preferences.cancel")  ? messages.getString("preferences.cancel")  : "Cancel");
+        Button okBtn      = new Button(messages.containsKey("preferences.ok")      ? messages.getString("preferences.ok")      : "OK");
+
+        restoreBtn.setOnAction(e -> restoreDefaults());
+        applyBtn.setOnAction(e -> applyChanges());
+        cancelBtn.setOnAction(e -> settingsStage.close());
+        okBtn.setOnAction(e -> { applyChanges(); settingsStage.close(); });
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        ToolBar bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
+        bottomBar.setPadding(new Insets(4, 8, 4, 8));
+
+        VBox root = new VBox(tabPane, bottomBar);
+
+        tabPane.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(tabPane, Priority.ALWAYS);
+        VBox.setVgrow(bottomBar, Priority.NEVER);
+        bottomBar.setMinHeight(Region.USE_PREF_SIZE);
+        bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
+        bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
+        root.setPadding(Insets.EMPTY);
+
+        Scene settingsScene = new Scene(root, 480, 240);
+        settingsStage.setScene(settingsScene);
+        settingsStage.initOwner(parentStage);
+        centerWindow(parentStage, settingsStage);
+        settingsStage.setOnHidden(e -> {
+            if (openStage == settingsStage) {
+                openStage = null;
+            }
+        });
+
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            settingsStage.setTitle(newRes.getString("preferences.title"));
+            generalTab.setText(newRes.getString("preferences.tab.general"));
+            downloadsTab.setText(newRes.getString("preferences.tab.download"));
+            setupTab.setText(newRes.getString("preferences.tab.setup"));
+            restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore") : "Restore defaults");
+            applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
+            cancelBtn.setText(newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
+            okBtn.setText(newRes.containsKey("preferences.ok") ? newRes.getString("preferences.ok") : "OK");
+        });
+
+        settingsStage.show();
     }
 }

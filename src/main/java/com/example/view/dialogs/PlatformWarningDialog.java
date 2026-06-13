@@ -36,13 +36,10 @@ public final class PlatformWarningDialog {
         String p = (platformName == null || platformName.isBlank()) ? "Platform" : platformName.trim();
         String key = p.toLowerCase();
         if (!shownPlatforms.add(key)) return;
-
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
-
         String title = msg.containsKey("alert.platform_warning.title")
             ? msg.getString("alert.platform_warning.title")
             : "Conversion warning";
-
         String headerTpl = msg.containsKey("alert.platform_warning.header")
             ? msg.getString("alert.platform_warning.header")
             : "Instability may occur on {0}";

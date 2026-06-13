@@ -107,15 +107,12 @@ public final class CellErrorView {
                         Runnable onLogDeleted,
                         ResourceBundle messages) {
         String title = entry != null ? entry.getTitle() : null;
+
         fullRaw = title != null ? title : "";
-        fullSingleLine = toSingleLine(fullRaw);
         errorTooltip.setText(fullRaw);
 
-        // label "View logs" (i18n)
-        String viewLogsText = (messages != null && messages.containsKey("label.view_logs"))
-            ? messages.getString("label.view_logs")
-            : "View logs";
-        viewLogsLabel.setText(viewLogsText);
+        String display = shortenForCell(fullRaw, messages);
+        fullSingleLine = toSingleLine(display);
 
         boolean isCancelled = "Error: Conversion cancelled by user.".equals(title);
         boolean hasLog = !isCancelled && entry != null && (
@@ -166,6 +163,40 @@ public final class CellErrorView {
             w = AppConfig.WINDOW_WIDTH;
         }
         return w;
+    }
+
+    /**
+     * Shortens the error message for display in the cell, while keeping the full message in the tooltip and logs.
+     * 
+     * @param raw - The original error message
+     * @param messages - The resource bundle containing localized messages
+     * @return The shortened error message for display in the cell
+     */
+    private static String shortenForCell(String raw, ResourceBundle messages) {
+        if (raw == null) return "";
+
+        String s = raw.trim();
+        if (s.isEmpty()) return "";
+
+        // Detect TikTok 403 errors and return a fixed message instead of the raw log 
+        boolean isTikTok = containsIgnoreCase(s, "[tiktok]") || containsIgnoreCase(s, "tiktok");
+        boolean is403 = containsIgnoreCase(s, "http error 403") || containsIgnoreCase(s, "403: forbidden");
+
+        if (isTikTok && is403) {
+            // optional: small PT/EN adjustment without touching i18n files
+            String lang = (messages != null && messages.getLocale() != null)
+                ? messages.getLocale().getLanguage()
+                : null;
+
+            // Keep it short and stable
+            if ("pt".equalsIgnoreCase(lang)) {
+                return "ERROR: [TikTok] HTTP 403: Acesso negado";
+            }
+            return "ERROR: [TikTok] HTTP 403: Forbidden";
+        }
+
+        // For other cases, keep as is
+        return s;
     }
 
     /**
@@ -278,6 +309,18 @@ public final class CellErrorView {
         if (title == null) return false;
         String v = title.trim().toLowerCase();
         return v.startsWith("error:") || v.startsWith("erro:");
+    }
+
+    /**
+     * Checks if the given error message contains the specified needle, ignoring case.
+     * 
+     * @param s - The string to search within.
+     * @param needle - The substring to search for.
+     * @return True if the needle is found in the string, ignoring case, false otherwise.
+     */
+    private static boolean containsIgnoreCase(String s, String needle) {
+        if (s == null || needle == null) return false;
+        return s.toLowerCase().contains(needle.toLowerCase());
     }
 
     /**

@@ -19,7 +19,8 @@ public class HistoryService {
     private final HistoryManager historyManager;
 
     /**
-     * Constructor
+     * Constructor for HistoryService
+     * 
      * @param history - Observable conversion history
      * @param historyListView - ListView for refresh
      * @param historyManager - Persistence manager
@@ -32,6 +33,11 @@ public class HistoryService {
         this.historyManager = historyManager;
     }
 
+    /**
+     * Utility to run a task on the JavaFX Application Thread and wait for completion.
+     * 
+     * @param action - The Runnable task to execute on the FX thread
+     */
     private void runOnFxAndWait(Runnable action) {
         if (Platform.isFxApplicationThread()) {
             action.run();

@@ -21,7 +21,10 @@ import java.util.Objects;
  * (View-layer helper: uses JavaFX, but does not modify cell layout.)
  */
 public final class CellMetadataCommitter {
-
+    
+    /**
+     * ViewParts holds references to the labels that display metadata values in the cell.
+     */
     public static final class ViewParts {
         public final Label titleValue;
         public final Label artistValue;
@@ -29,6 +32,15 @@ public final class CellMetadataCommitter {
         public final Label yearValue;
         public final Label genreValue;
 
+        /**
+         * Constructs a ViewParts instance with the specified labels.
+         *
+         * @param titleValue - The label for the title
+         * @param artistValue - The label for the artist
+         * @param albumValue - The label for the album
+         * @param yearValue - The label for the year
+         * @param genreValue - The label for the genre
+         */
         public ViewParts(Label titleValue,
                         Label artistValue,
                         Label albumValue,

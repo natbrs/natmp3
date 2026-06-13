@@ -13,13 +13,24 @@ import java.util.function.BiConsumer;
  */
 public final class ImageUrlDialog {
 
+    /**
+     * Private constructor to prevent instantiation.
+     */
     private ImageUrlDialog() {}
 
-    // NOVO: permite usar o dialog sem precisar de Stage/centerFunction
+    /**
+     * Shows the image URL warning dialog.
+     */
     public static void show() {
         show(null, null);
     }
 
+    /**
+     * Shows the image URL warning dialog with an owner stage.
+     * 
+     * @param owner - The owner stage of the dialog
+     * @param centerDialogFunction - Function to center the dialog on the owner stage
+     */
     public static void show(Stage owner, BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
 

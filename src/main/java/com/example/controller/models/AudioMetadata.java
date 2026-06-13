@@ -26,7 +26,7 @@ public class AudioMetadata {
      * @param comment - The comment of the audio track
      */
     public AudioMetadata(String title, String artist, String album, String thumbnailUrl,
-                        String year, String genre, int durationSeconds, String comment) {
+        String year, String genre, int durationSeconds, String comment) {
         this.title = title;
         this.artist = artist;
         this.album = album;

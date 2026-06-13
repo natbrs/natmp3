@@ -143,20 +143,6 @@ public final class CellRenderer {
     }
 
     /**
-     * The UI components for the cell.
-     */
-    private final Parts ui;
-
-    /**
-     * Constructs a CellRenderer with the specified UI parts.
-     * 
-     * @param ui - The UI components for the cell
-     */
-    public CellRenderer(Parts ui) {
-        this.ui = ui;
-    }
-
-    /**
      * Renders the cell in its normal state, showing metadata, thumbnail, format, quality, size, etc.
      * 
      * @param cell - The cell to render
@@ -189,14 +175,14 @@ public final class CellRenderer {
         ui.genreValue.setText(genreText);
         ui.genreValue.setTooltip(!MetadataText.isMissing(item.getGenre()) ? new Tooltip(item.getGenre()) : null);
 
-        // Update icon tooltips with metadata (use empty string when missing to avoid null)
+        // Update icon tooltips with metadata
         Tooltip.install(ui.titleIcon,  new Tooltip(!MetadataText.isMissing(item.getTitle())  ? item.getTitle()  : ""));
         Tooltip.install(ui.artistIcon, new Tooltip(!MetadataText.isMissing(item.getArtist()) ? item.getArtist() : ""));
         Tooltip.install(ui.albumIcon,  new Tooltip(!MetadataText.isMissing(item.getAlbum())  ? item.getAlbum()  : ""));
         Tooltip.install(ui.yearIcon,   new Tooltip(!MetadataText.isMissing(item.getYear())   ? item.getYear()   : ""));
         Tooltip.install(ui.genreIcon,  new Tooltip(!MetadataText.isMissing(item.getGenre())  ? item.getGenre()  : ""));
 
-        // Title value style (mantém como estava)
+        // Title value style
         ui.titleValue.getStyleClass().add("title-value");
         ui.titleValue.setStyle("-fx-font-family: 'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic', 'Meiryo', 'Arial Unicode MS', 'sans-serif';");
 
@@ -249,7 +235,7 @@ public final class CellRenderer {
             ui.durationLabel.setVisible(false);
         }
 
-        // Right block (button + format) - manter o mesmo padrão da cell
+        // Right block (button + format)
         VBox buttonContainer = new VBox(0);
         buttonContainer.setAlignment(javafx.geometry.Pos.TOP_CENTER);
         buttonContainer.setMinHeight(62);
@@ -268,13 +254,15 @@ public final class CellRenderer {
         VBox leftMeta = new VBox(6, ui.titleBox, ui.artistBox, ui.albumBox);
         VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox, ui.sizeBox);
         leftMeta.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        rightMeta.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        rightMeta.setAlignment(javafx.geometry.Pos.TOP_LEFT);
+        VBox.setMargin(ui.sizeBox, new javafx.geometry.Insets(6, 0, 0, 0));
+
         leftMeta.setPrefWidth(180);
         rightMeta.setPrefWidth(100);
         rightMeta.getStyleClass().add("meta-col-right");
 
         HBox metadataBox = new HBox(40, leftMeta, rightMeta);
-        metadataBox.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        metadataBox.setAlignment(javafx.geometry.Pos.TOP_LEFT);
         metadataBox.getStyleClass().add("metadata-box");
 
         Region spacer = new Region();
@@ -337,5 +325,19 @@ public final class CellRenderer {
     public void renderEmpty(ListCell<?> cell) {
         if (cell == null) return;
         cell.setGraphic(null);
+    }
+
+    /**
+     * The UI components for the cell.
+     */
+    private final Parts ui;
+
+    /**
+     * Constructs a CellRenderer with the specified UI parts.
+     * 
+     * @param ui - The UI components for the cell
+     */
+    public CellRenderer(Parts ui) {
+        this.ui = ui;
     }
 }

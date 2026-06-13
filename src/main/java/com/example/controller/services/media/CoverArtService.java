@@ -31,6 +31,18 @@ public class CoverArtService {
     private final ExecutorService executor;
     private final HistoryManager historyManager;
 
+    /**
+     * Constructor for CoverArtService
+     * 
+     * @param thumbnailManager - Service to manage thumbnail fetching and processing
+     * @param metadataProcessor - Service to process audio metadata
+     * @param urlValidator - Service to validate and extract information from URLs
+     * @param historyListView - ListView to display conversion history
+     * @param conversionHistory - ObservableList to manage conversion history
+     * @param executor - ExecutorService for asynchronous tasks
+     * @param historyManager - Service to manage conversion history
+     * @param metadataEdit - Service to edit metadata
+     */
     public CoverArtService(ThumbnailManager thumbnailManager,
         MetadataProcessor metadataProcessor,
         UrlValidator urlValidator,
@@ -78,7 +90,7 @@ public class CoverArtService {
      */
     public String fetchAndCropThumbnail(ConversionEntry entry) {
         try {
-            // Se já tem thumbnail, não gere outra
+            // If entry already has a thumbnail, return it
             if (entry.getThumbnail() != null && !entry.getThumbnail().isBlank()) {
                 return entry.getThumbnail();
             }
