@@ -53,12 +53,23 @@ public class PreferencesDialog {
         this.toolPathService = toolPathService;                   
 
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
-        String curCode = "pt".equalsIgnoreCase(msg.getLocale().getLanguage()) ? "pt" : "en";
+        String curCode = msg.getLocale().getLanguage().toLowerCase();
+        // Support only Portuguese, English, Spanish, French, German, Japanese, Russian, and Chinese, default to English for others
+        if (!curCode.equals("pt") && 
+            !curCode.equals("de") &&
+            !curCode.equals("en") && 
+            !curCode.equals("es") && 
+            !curCode.equals("fr") && 
+            !curCode.equals("ja") && 
+            !curCode.equals("ru") && 
+            !curCode.equals("zh")) {
+            curCode = "en"; 
+        }
         this.pendingDirectory = initialDirectory;
         this.pendingLanguage = curCode;
     }
 
-     /**
+    /**
      * Builds language settings box.
      * 
      * @param messages - Resource bundle
@@ -71,14 +82,29 @@ public class PreferencesDialog {
         rebuildLanguageItems(messages);
 
         languageComboBox.setOnAction(e -> {
-            String sel = languageComboBox.getValue();
-            if (sel == null) return;
+        String sel = languageComboBox.getValue();
+        if (sel == null) return;
 
-            ResourceBundle msg = LanguageConfig.getInstance().getResources();
-            String ptLabel = msg.getString("preferences.language.pt");
-
-            pendingLanguage = sel.equals(ptLabel) ? "pt" : "en";
-        });
+        ResourceBundle msg = LanguageConfig.getInstance().getResources();
+    
+        if (sel.equals(msg.getString("preferences.language.pt"))) {
+            pendingLanguage = "pt";
+        } else if (sel.equals(msg.getString("preferences.language.es"))) {
+            pendingLanguage = "es";
+        } else if (sel.equals(msg.getString("preferences.language.fr"))) {
+            pendingLanguage = "fr";
+        } else if (sel.equals(msg.getString("preferences.language.de"))) {
+            pendingLanguage = "de";
+        } else if (sel.equals(msg.getString("preferences.language.ja"))) {
+            pendingLanguage = "ja";
+        } else if (sel.equals(msg.getString("preferences.language.ru"))) {
+            pendingLanguage = "ru";
+        } else if (sel.equals(msg.getString("preferences.language.zh"))) {
+            pendingLanguage = "zh";
+        } else {
+            pendingLanguage = "en";
+        }
+    });
 
         HBox languageBox = new HBox(2, languageComboBox);
         VBox container = new VBox(10, languageLabel, languageBox);
@@ -171,31 +197,88 @@ public class PreferencesDialog {
      * @param messages - Resource bundle for labels
      */
     private void rebuildLanguageItems(ResourceBundle messages) {
+        String deLabel = messages.getString("preferences.language.de");
         String enLabel = messages.getString("preferences.language.en");
+        String esLabel = messages.getString("preferences.language.es");
+        String frLabel = messages.getString("preferences.language.fr");
+        String jaLabel = messages.getString("preferences.language.ja");
         String ptLabel = messages.getString("preferences.language.pt");
-        languageComboBox.getItems().setAll(enLabel, ptLabel);
+        String ruLabel = messages.getString("preferences.language.ru");
+        String zhLabel = messages.getString("preferences.language.zh");
+        languageComboBox.getItems().setAll(enLabel, ptLabel, esLabel, frLabel, deLabel, jaLabel, ruLabel, zhLabel);
 
-        // Select according to pending language code
+        // Select based on pending language code
         if ("pt".equalsIgnoreCase(pendingLanguage)) {
             languageComboBox.setValue(ptLabel);
+        } else if ("de".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(deLabel);
+        } else if ("es".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(esLabel);
+        } else if ("fr".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(frLabel);
+        } else if ("ja".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(jaLabel);
+        } else if ("ru".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(ruLabel);
+        } else if ("zh".equalsIgnoreCase(pendingLanguage)) {
+            languageComboBox.setValue(zhLabel);
         } else {
             languageComboBox.setValue(enLabel);
         }
     }
-
+    
     /**
      * Restores default pending values.
      */
     private void restoreDefaults() {
         pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
+        
+        // Detect system language and set pendingLanguage accordingly, defaulting to English if unsupported
         Locale sys = Locale.getDefault();
-        pendingLanguage = "pt".equalsIgnoreCase(sys.getLanguage()) ? "pt" : "en";
-        if (directoryField != null) directoryField.setText(pendingDirectory);
+        String sysLang = sys.getLanguage().toLowerCase();
+        
+        // Support only Portuguese, English, Spanish, French, German, Japanese, Russian, and Chinese, default to English for others
+        if (sysLang.equals("pt") || 
+        sysLang.equals("de") ||
+        sysLang.equals("en") || 
+        sysLang.equals("es") || 
+        sysLang.equals("fr") || 
+        sysLang.equals("ja") || 
+        sysLang.equals("ru") || 
+        sysLang.equals("zh"))  {
+            pendingLanguage = sysLang;
+        } else {
+            pendingLanguage = "en"; 
+        }
+        
+        // Update UI components to reflect restored defaults
+        if (directoryField != null) {
+            directoryField.setText(pendingDirectory);
+        }
+        
+        // Update language combo box selection based on pendingLanguage
         if (languageComboBox != null) {
             ResourceBundle msg = LanguageConfig.getInstance().getResources();
-            String label = "pt".equalsIgnoreCase(pendingLanguage)
-                ? msg.getString("preferences.language.pt")
-                : msg.getString("preferences.language.en");
+            String label;
+            
+            if ("pt".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.pt");
+            } else if ("de".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.de");
+            } else if ("es".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.es");
+            } else if ("fr".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.fr");
+            } else if ("ja".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.ja");
+            } else if ("ru".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.ru");
+            } else if ("zh".equalsIgnoreCase(pendingLanguage)) {
+                label = msg.getString("preferences.language.zh");
+            } else {
+                label = msg.getString("preferences.language.en");
+            }
+            
             languageComboBox.setValue(label);
         }
     }
