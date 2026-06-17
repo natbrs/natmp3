@@ -143,6 +143,18 @@ public class MainView extends Application {
             languageCode -> {
                 if ("pt".equalsIgnoreCase(languageCode)) {
                     LanguageConfig.getInstance().setLanguage(new Locale("pt", "BR"));
+                } else if ("de".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("de", "DE"));
+                } else if ("es".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("es", "ES"));
+                } else if ("fr".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("fr", "FR"));
+                } else if ("ja".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("ja", "JP"));
+                } else if ("ru".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("ru", "RU"));
+                } else if ("zh".equalsIgnoreCase(languageCode)) {
+                    LanguageConfig.getInstance().setLanguage(new Locale("zh", "CN"));
                 } else {
                     LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
                 }
