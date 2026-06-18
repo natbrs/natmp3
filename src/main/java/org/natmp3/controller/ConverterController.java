@@ -1,0 +1,255 @@
+package org.natmp3.controller;
+
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.scene.control.ListView;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.conversion.ConversionService;
+import org.natmp3.controller.services.playlist.PlaylistProcessor;
+import org.natmp3.controller.storage.HistoryManager;
+
+/*
+ * ConverterController manages the conversion of videos to audio or media formats.
+ */
+public class ConverterController {
+    private final ObservableList<ConversionEntry> conversionHistory = FXCollections.observableArrayList();
+    private final ListView<ConversionEntry> historyListView;
+    private final HistoryManager historyManager;
+    private final ConversionService conversionService;
+
+    /**
+     * Constructor for ConverterController
+     * 
+     * @param historyListView - ListView to display conversion history
+     * @param statusCallback - Callback to update status messages
+     */
+    public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback) {
+        this.historyListView = historyListView;
+        this.historyManager = new HistoryManager();
+        
+        // Initialize conversion service
+        this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback);
+        
+        loadConversionHistory();
+        
+        if (historyListView != null) {
+            historyListView.setOnKeyPressed(event -> {
+                if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.A) {
+                    historyListView.getSelectionModel().selectAll();
+                    event.consume();
+                }
+            });
+        }
+    }
+    
+    /**
+     * Convert video/playlist to audio
+     * 
+     * @param url - Video or playlist URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param audioFormat - Desired audio format
+     */
+    public void convertToAudio(String url, String downloadDirectory, String audioFormat) {
+        conversionService.convertToAudio(url, downloadDirectory, audioFormat);
+    }
+
+    /**
+     * Convert video/playlist to media (audio/video)
+     * 
+     * @param url - Video or playlist URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param format - Desired media format
+     */
+    public void convertToMedia(String url, String downloadDirectory, String format) {
+        conversionService.convertToMedia(url, downloadDirectory, format);
+    }
+
+    /**
+     * Convert video/playlist to audio with quality
+     * 
+     * @param url - Video or playlist URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param audioFormat - Desired audio format
+     * @param quality - Desired audio quality
+     */
+    public void convertToAudio(String url, String downloadDirectory, String audioFormat, String quality) {
+        conversionService.convertToAudio(url, downloadDirectory, audioFormat, quality);
+    }
+
+    /**
+     * Convert video/playlist to media (audio/video) with quality
+     * 
+     * @param url - Video or playlist URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param format - Desired media format
+     * @param quality - Desired media quality
+     */
+    public void convertToMedia(String url, String downloadDirectory, String format, String quality) {
+        conversionService.convertToMedia(url, downloadDirectory, format, quality);
+    }
+
+    /**
+     * Convert a single video to audio
+     * 
+     * @param url - Video URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param audioFormat - Desired audio format
+     * @param quality - Desired audio quality
+     */
+    public void convertToAudioSingle(String url, String downloadDirectory, String audioFormat, String quality) {
+        conversionService.convertSingleToAudio(url, downloadDirectory, audioFormat, quality);
+    }
+
+    /**
+    * Convert a single video to media format
+    *
+    * @param url - Video URL
+    * @param downloadDirectory - Directory to save the converted file
+    * @param format - Desired media format
+    * @param quality - Desired media quality
+    */
+    public void convertToMediaSingle(String url, String downloadDirectory, String format, String quality) {
+        conversionService.convertSingleToMedia(url, downloadDirectory, format, quality);
+    }
+
+    /**
+     * Check if the URL is a playlist or set
+     * 
+     * @param url - Source URL to check
+     * @return true if it's a playlist, false otherwise
+     */
+    public boolean isPlaylistUrl(String url) {
+        return conversionService.isPlaylistUrl(url);
+    }
+
+    /**
+     * Gets the playlist processor instance
+     * 
+     * @return PlaylistProcessor instance
+     */
+    public PlaylistProcessor getPlaylistProcessor() {
+        return conversionService.getPlaylistProcessor();
+    }
+
+    /**
+     * Cancels a conversion
+     */
+    public void cancelConversion(ConversionEntry entry) {
+        conversionService.cancelConversion(entry);
+    }
+
+    /**
+     * Save conversion history to disk
+     */
+    public void saveConversionHistory() {
+        conversionService.saveHistory();
+    }
+
+    /**
+     * Load conversion history from disk
+     */
+    private void loadConversionHistory() {
+        List<ConversionEntry> loadedHistory = historyManager.loadConversionHistory();
+        conversionHistory.setAll(loadedHistory);
+    }
+
+    /**
+     * Delete selected conversion entries and associated files
+     * 
+     * @param entries - List of ConversionEntry objects to delete
+     */
+    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+        conversionService.deleteEntries(entries);
+    }
+
+    /*
+     * Delete all files and clear conversion history
+     */
+    public void deleteAllFilesAndClearHistory() {
+        conversionService.deleteAllFilesAndClearHistory();
+    }
+
+    /**
+     * Retry a failed conversion
+     * 
+     * @param entry - ConversionEntry to retry
+     * @param downloadDirectory - Directory to save the converted file
+     */
+    public void retryConversion(ConversionEntry entry, String downloadDirectory) {
+        conversionService.retryConversion(entry, downloadDirectory);
+    }
+
+    /**
+     * Remove entries from conversion history without deleting files
+     * 
+     * @param entries - List of ConversionEntry objects to remove
+     */
+    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+        conversionService.removeFromHistory(entries);
+    }
+
+    /**
+     * Update metadata field for a conversion entry
+     * 
+     * @param entry - ConversionEntry to update
+     * @param field - Metadata field to update
+     * @param value - New value for the metadata field
+     * @param writeToFile - Whether to write the changes to the media file  
+     */
+    public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
+        conversionService.updateMetadataField(entry, field, value, writeToFile);
+    }
+
+    /**
+     * Update cover art for a conversion entry
+     * 
+     * @param entry - ConversionEntry to update
+     * @param newImagePath - Path to the new cover art image
+     * @param embed - Whether to embed the cover art into the media file
+     */
+    public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
+        conversionService.updateCoverArt(entry, newImagePath, embed);
+        if (historyListView != null) {
+            javafx.application.Platform.runLater(historyListView::refresh);
+        }
+    }
+
+    /**
+     * Get conversion history
+     * 
+     * @return ObservableList of ConversionEntry objects
+     */
+    public ObservableList<ConversionEntry> getConversionHistory() {
+        return conversionHistory;
+    }
+
+    /**
+     * Get the ConversionService instance
+     * 
+     * @return ConversionService instance
+     */
+    public ConversionService getConversionService() {
+        return conversionService;
+    }
+
+    /**
+     * Check if the given URL can be converted
+     * 
+     * @param url - The URL to check
+     * @return true if the URL can be converted, false otherwise
+     */
+    public boolean canConvertUrl(String url) {
+        return conversionService.canConvertUrl(url);
+    }
+
+    /**
+     * Shutdown the controller services
+     */
+    public void shutdown() {
+        conversionService.shutdown();
+    }
+}

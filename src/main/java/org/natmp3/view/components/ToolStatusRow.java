@@ -1,0 +1,188 @@
+package org.natmp3.view.components;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+
+import org.kordamp.ikonli.javafx.FontIcon;
+import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.validation.ToolPathService;
+import org.natmp3.controller.services.validation.ToolStatus;
+
+import java.io.File;
+import java.util.ResourceBundle;
+
+/**
+ * Row component to display status of an external tool (ffmpeg/yt-dlp).
+ */
+public class ToolStatusRow extends HBox {
+
+    public enum ToolKind { FFMPEG, YTDLP }
+
+    private final ToolKind kind;
+    private final ToolPathService toolPathService;
+    private final Stage parentStage;
+
+    private final Label label;
+    private final TextField pathField;
+    private final Button actionBtn;
+    private final FontIcon icon;
+    private final Label statusLabel;
+
+    /**
+     * Constructor for ToolStatusRow.
+     * 
+     * @param kind - The kind of tool (FFMPEG or YTDLP)
+     * @param toolPathService - Service to check tool paths and statuses
+     * @param parentStage - The parent stage for file chooser dialogs
+     */
+    public ToolStatusRow(ToolKind kind, ToolPathService toolPathService, Stage parentStage) {
+        super(8);
+        this.kind = kind;
+        this.toolPathService = toolPathService;
+        this.parentStage = parentStage;
+
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+
+        String labelKey = switch (kind) {
+            case FFMPEG -> "setup.ffmpeg.label";
+            case YTDLP -> "setup.ytdlp.label";
+        };
+
+        label = new Label(messages.getString(labelKey) + ":");
+        label.setMinWidth(60);
+        label.setPrefWidth(60);
+        label.setMaxWidth(60);
+
+        String path = switch (kind) {
+            case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
+            case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
+        };
+        // Path field is not editable and styled as a status display
+        pathField = new TextField(path);
+        pathField.setEditable(false);
+        pathField.getStyleClass().add("setup-status-path");
+        pathField.setFocusTraversable(false);
+
+        // Action button and status icon/label
+        actionBtn = new Button();
+        icon = new FontIcon();
+        statusLabel = new Label();
+
+        // Layout setup
+        getChildren().addAll(label, pathField, actionBtn, icon, statusLabel);
+        getStyleClass().add("setup-status-row");
+        setPadding(Insets.EMPTY);
+        setAlignment(Pos.CENTER_LEFT);
+        setFillHeight(false);
+
+        HBox.setHgrow(pathField, Priority.ALWAYS);
+
+        actionBtn.setOnAction(e -> handleAction(messages));
+
+        refresh(messages);
+
+        LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
+            label.setText(newRes.getString(labelKey) + ":");
+            refresh(newRes);
+        });
+    }
+
+    /**
+     * Handles action button clicks based on the current status of the tool.
+     * 
+     * @param messages - Resource bundle for localized strings
+     */
+    private void handleAction(ResourceBundle messages) {
+        if (toolPathService == null) return;
+        ToolStatus status = getStatus();
+        switch (status) {
+            case NOT_FOUND -> {
+                FileChooser chooser = new FileChooser();
+                String titleKey = switch (kind) {
+                    case FFMPEG -> "setup.select.ffmpeg";
+                    case YTDLP  -> "setup.select.ytdlp";
+                };
+                chooser.setTitle(messages.getString(titleKey));
+                File sel = chooser.showOpenDialog(parentStage);
+                if (sel != null) {
+                    String newPath = sel.getAbsolutePath();
+                    switch (kind) {
+                        case FFMPEG -> toolPathService.setFfmpegPath(newPath);
+                        case YTDLP  -> toolPathService.setYtDlpPath(newPath);
+                    }
+                    pathField.setText(newPath);
+                    refresh(messages);
+                }
+            }
+            case OUTDATED -> {
+                // Future "Update" flow
+            }
+            default -> { /* OK: nothing */ }
+        }
+    }
+
+    /**
+     * Gets the current status of the tool based on the tool path service.
+     * 
+     * @return the current status of the tool
+     */
+    private ToolStatus getStatus() {
+        if (toolPathService == null) return ToolStatus.NOT_FOUND;
+        return switch (kind) {
+            case FFMPEG -> toolPathService.getFfmpegStatus();
+            case YTDLP  -> toolPathService.getYtDlpStatus();
+        };
+    }
+
+    /**
+     * Refreshes the UI elements based on the current status of the tool.
+     * 
+     * @param messages - Resource bundle for localized strings
+     */
+    private void refresh(ResourceBundle messages) {
+        ToolStatus status = getStatus();
+
+        String baseKey = switch (kind) {
+            case FFMPEG -> "setup.ffmpeg";
+            case YTDLP  -> "setup.ytdlp";
+        };
+
+        actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
+        icon.getStyleClass().removeIf(s -> s.startsWith("status-"));
+        statusLabel.getStyleClass().removeIf(s -> s.startsWith("setup-status-"));
+
+        switch (status) {
+            case OK -> {
+                actionBtn.setVisible(false);
+                actionBtn.setManaged(false);
+                icon.setIconLiteral("fas-check-circle");
+                icon.getStyleClass().add("status-ok-icon");
+                statusLabel.setText(messages.getString("setup.status.ok"));
+            }
+            case NOT_FOUND -> {
+                actionBtn.setVisible(true);
+                actionBtn.setManaged(true);
+                actionBtn.setText(messages.getString(baseKey + ".browse"));
+                icon.setIconLiteral("fas-times-circle");
+                icon.getStyleClass().add("status-error-icon");
+                statusLabel.setText(messages.getString("setup.status.not_found"));
+            }
+            case OUTDATED -> {
+                actionBtn.setVisible(true);
+                actionBtn.setManaged(true);
+                actionBtn.setText(messages.getString(baseKey + ".update"));
+                icon.setIconLiteral("fas-exclamation-triangle");
+                icon.getStyleClass().add("status-warn-icon");
+                statusLabel.setText(messages.getString("setup.status.outdated"));
+            }
+        }
+        statusLabel.getStyleClass().add("setup-status-text");
+    }
+}
