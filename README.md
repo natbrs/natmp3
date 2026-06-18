@@ -1,8 +1,6 @@
 # NatMP3: Multimedia Converter
 
-**NatMP3** is a simple JavaFX desktop application to download and convert audio and video from streaming platforms into various multimedia formats.
-
-Powered by yt-dlp and FFmpeg for the heavy lifting, it packs a simple interface for easy use. Built it so users don't have to mess with lines of code and can easily clean up their music library.
+A simple JavaFX desktop application that uses yt-dlp and FFmpeg to easily download and convert streaming audio and video to various formats, eliminating the need for command-line tools.
 
 ## Features 
 - **Simple Conversion:** Just paste a link and get your file.
