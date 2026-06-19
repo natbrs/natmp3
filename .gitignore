@@ -15,6 +15,3 @@ cookies.txt
 # system files
 .DS_Store
 Thumbs.db
-
-# jar local
-jaudiotagger-2.2.3.jar
