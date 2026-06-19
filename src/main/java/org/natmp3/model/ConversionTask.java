@@ -8,6 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.Consumer;
+
+import org.natmp3.config.BinaryExtractor;
+
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Arrays;
@@ -124,6 +127,16 @@ public class  ConversionTask {
     private boolean downloadWithYtDlp() throws IOException, InterruptedException {
         ProcessBuilder processBuilder;
 
+        String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+        String ffmpegPath = BinaryExtractor.getExtractedBinaryPath("ffmpeg");
+
+        if (ytDlpPath == null || ffmpegPath == null) {
+            if (outputConsumer != null) {
+                outputConsumer.accept("ERROR: Não foi possível carregar as dependências internas (yt-dlp/ffmpeg).");
+            }
+            return false;
+        }
+
         boolean isVideoFormat = audioFormat.equalsIgnoreCase("mp4")
                 || audioFormat.equalsIgnoreCase("mkv")
                 || audioFormat.equalsIgnoreCase("avi")
@@ -145,7 +158,8 @@ public class  ConversionTask {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
             java.util.List<String> args = new java.util.ArrayList<>();
             args.addAll(java.util.List.of(
-                "yt-dlp",
+                ytDlpPath,                           
+                "--ffmpeg-location", ffmpegPath,     
                 "--no-check-certificate",
                 "--no-playlist",
                 "--format", formatSelector,
@@ -178,7 +192,8 @@ public class  ConversionTask {
             if (!success && !cancelled) {
                 java.util.List<String> argsFallback = new java.util.ArrayList<>();
                 argsFallback.addAll(java.util.List.of(
-                    "yt-dlp",
+                    ytDlpPath,                       
+                    "--ffmpeg-location", ffmpegPath, 
                     "--no-check-certificate",
                     "--no-playlist",
                     "--format", getVideoFormatSelector(audioFormat),
@@ -212,7 +227,8 @@ public class  ConversionTask {
         } else {
             java.util.List<String> args = new java.util.ArrayList<>();
             args.addAll(java.util.List.of(
-                "yt-dlp",
+                ytDlpPath,                          
+                "--ffmpeg-location", ffmpegPath,     
                 "--no-check-certificate",
                 "--no-playlist",
                 "-x",
@@ -230,7 +246,8 @@ public class  ConversionTask {
             if (!success && !cancelled) {
                 java.util.List<String> argsFallback = new java.util.ArrayList<>();
                 argsFallback.addAll(java.util.List.of(
-                    "yt-dlp",
+                    ytDlpPath,                     
+                    "--ffmpeg-location", ffmpegPath, 
                     "--no-check-certificate",
                     "--no-playlist",
                     "-x",
