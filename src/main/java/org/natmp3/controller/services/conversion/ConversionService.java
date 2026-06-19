@@ -1,5 +1,6 @@
 package org.natmp3.controller.services.conversion;
 
+import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.CoverArtService;
@@ -719,7 +720,10 @@ public class ConversionService {
         if (url == null || url.trim().isEmpty()) return false;
 
         try {
-            ProcessBuilder pb = new ProcessBuilder("yt-dlp", "--skip-download", "-j", url);
+            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            if (ytDlpPath == null) return false;
+
+            ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "--skip-download", "-j", url);
             pb.redirectErrorStream(true);
             Process p = pb.start();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {

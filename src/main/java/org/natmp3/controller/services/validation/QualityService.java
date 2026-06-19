@@ -3,6 +3,8 @@ package org.natmp3.controller.services.validation;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
+import org.natmp3.config.BinaryExtractor;
+
 /**
  * QualityService provides utilities for handling video quality selections.
  */
@@ -38,7 +40,11 @@ public class QualityService {
     public java.util.List<Integer> probeAvailableHeights(String url) {
         java.util.List<Integer> heights = new java.util.ArrayList<>();
         try {
-            ProcessBuilder pb = new ProcessBuilder("yt-dlp", "-F", url);
+            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            if (ytDlpPath == null) {
+                return heights;
+            }
+            ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "-F", url);
             pb.redirectErrorStream(true);
             Process p = pb.start();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
