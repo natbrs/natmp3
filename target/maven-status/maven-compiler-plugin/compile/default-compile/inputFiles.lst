@@ -1,4 +1,6 @@
+/home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/Launcher.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/config/AppConfig.java
+/home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/config/BinaryExtractor.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/config/LanguageConfig.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/controller/ConverterController.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/controller/models/AudioMetadata.java
@@ -53,7 +55,6 @@
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/handlers/MainViewHandler.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/orchestrators/ViewComponent.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/utils/AppInitial.java
-/home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/utils/BinaryExtractor.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/utils/FileSize.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/utils/ImageFx.java
 /home/nat/Documents/workspace/natmp3/src/main/java/org/natmp3/view/utils/MetadataEditor.java

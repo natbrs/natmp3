@@ -30,6 +30,7 @@ org/natmp3/view/dialogs/PreferencesDialog.class
 org/natmp3/controller/services/conversion/ConversionDuplicator.class
 org/natmp3/view/cells/build/CellPartsFactory$Parts.class
 org/natmp3/controller/services/validation/CookiesFileService$ParsedCookies.class
+org/natmp3/Launcher.class
 org/natmp3/view/components/ToolStatusRow$1.class
 org/natmp3/view/utils/MetadataEditor$1.class
 org/natmp3/controller/ConverterController.class
@@ -55,6 +56,7 @@ org/natmp3/controller/storage/HistoryService.class
 org/natmp3/view/handlers/ConversionHandler.class
 org/natmp3/view/dialogs/EditMetadataDialog.class
 org/natmp3/view/build/MenuBarBuilder.class
+org/natmp3/config/BinaryExtractor.class
 org/natmp3/view/cells/metadata/CellMetadataCommitter.class
 org/natmp3/view/utils/OsActions.class
 org/natmp3/view/build/LayoutBuilder.class
@@ -72,7 +74,6 @@ org/natmp3/view/cells/build/CellPartsFactory.class
 org/natmp3/controller/services/metadata/MetadataProcessor.class
 org/natmp3/view/cells/support/CellTextFormat.class
 org/natmp3/view/components/CookiesStatusRow.class
-org/natmp3/view/utils/BinaryExtractor.class
 org/natmp3/view/dialogs/EditMetadataDialog$Result.class
 org/natmp3/view/cells/menu/CellContextMenu.class
 org/natmp3/controller/services/media/ThumbnailManager.class
