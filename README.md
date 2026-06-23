@@ -1,11 +1,11 @@
-# NatMP3: Multimedia Converter
+# NatMP3
 
-A simple JavaFX desktop application that uses yt-dlp and FFmpeg to easily download and convert streaming audio and video to various formats, eliminating the need for command-line tools.
+A simple multimedia conversion application that uses yt-dlp and FFmpeg to easily download and convert streaming audio and video to various formats, eliminating the need for command-line tools.
 
 ## Features 
 - **Simple Conversion:** Just paste a link and get your file.
-- **Tag & Cover Editor:** You can edit audio metadata (Title, Artist, Album, etc.) and even customize the cover art directly in the app.
-- **Playlist Compatible:** If you provide a link to a playlist, you will have the option to convert a single track or the entire playlist.
+- **Edit Metadata:** You can edit the audio metadata (Title, Artist, Album, etc.) and customize the cover art.
+- **Playlist Compatible:** Option to convert a single track or the entire playlist via a link.
 - **Platform Support:** It supports YouTube, TikTok, Vimeo, SoundCloud, Instagram, Facebook, and Twitter.
 - **Multi-language:** It supports English, Portuguese, Spanish, French, Russian, Chinese, Japanese, and German.
 
