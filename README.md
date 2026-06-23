@@ -5,7 +5,7 @@ A simple multimedia conversion application that uses yt-dlp and FFmpeg to easily
 ## Features 
 - **Simple Conversion:** Just paste a link and get your file.
 - **Edit Metadata:** You can edit the audio metadata (Title, Artist, Album, etc.) and customize the cover art.
-- **Playlist Compatible:** Option to convert a single track or the entire playlist via a link.
+- **Playlist Compatible:** Option to convert a single track or the entire playlist.
 - **Platform Support:** It supports YouTube, TikTok, Vimeo, SoundCloud, Instagram, Facebook, and Twitter.
 - **Multi-language:** It supports English, Portuguese, Spanish, French, Russian, Chinese, Japanese, and German.
 
