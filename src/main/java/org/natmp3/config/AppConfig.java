@@ -1,10 +1,12 @@
 package org.natmp3.config;
 
+import java.io.File;
+
 /*
  * AppConfig class to hold application-wide constants.
  */
 public class AppConfig {
-    public static final String DEFAULT_DOWNLOAD_DIR = "downloads";
+    public static final String DEFAULT_DOWNLOAD_DIR = getDownloadDir();
     public static final int WINDOW_WIDTH = 480;
     public static final int WINDOW_HEIGHT = 400;
     public static final String APP_TITLE = "NatMP3";
@@ -26,4 +28,29 @@ public class AppConfig {
         "/styles/dialogs.css",
         "/styles/combo-popup.css"
     };
+
+    /**
+     * Defines the initial download directory for the application.
+     * 
+     * @return The absolute path to the initial download directory.
+     */
+    private static String getDownloadDir() {
+        // Get the user's home directory
+        String userHome = System.getProperty("user.home");
+        
+        if (userHome != null && !userHome.isEmpty()) {
+            File systemDownloads = new File(userHome, "Downloads");
+            
+            // Create a subfolder named "NatMP3" inside the user's official Downloads folder
+            File natMp3Dir = new File(systemDownloads, "NatMP3");
+            
+            // Ensure the folder physically exists on the computer
+            if (!natMp3Dir.exists()) {
+                natMp3Dir.mkdirs();
+            }
+            
+            return natMp3Dir.getAbsolutePath();
+        }
+        return "downloads";
+    }
 }
