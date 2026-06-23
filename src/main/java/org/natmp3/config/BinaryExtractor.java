@@ -19,8 +19,27 @@ public class BinaryExtractor {
      */
     public static String getExtractedBinaryPath(String binaryName) {
         try {
+            // Detect OS and Architecture
+            String os = System.getProperty("os.name").toLowerCase();
+            String arch = System.getProperty("os.arch").toLowerCase();
+            String osFolder = "linux/x86_64";
+
+            if (os.contains("linux")) {
+                if (arch.contains("aarch64") || arch.contains("arm64")) {
+                    osFolder = "linux/aarch64";
+                } else {
+                    osFolder = "linux/x86_64";
+                }
+            } else if (os.contains("mac")) {
+                if (arch.contains("aarch64") || arch.contains("arm64")) {
+                    osFolder = "macos/arm64";
+                } else {
+                    osFolder = "macos/x86_64";
+                }
+            }
+
             // Path to the binary inside the JAR
-            String resourcePath = "/bin/linux/" + binaryName;
+            String resourcePath = "/bin/" + osFolder + "/" + binaryName;
 
             // Define the temporary file path in the system's temp directory
             File tempFile = new File(System.getProperty("java.io.tmpdir"), binaryName);
@@ -39,12 +58,23 @@ public class BinaryExtractor {
                 Files.copy(in, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
 
-            // IMPORTANT FOR LINUX: Set executable permission (chmod +x)
+            // Set executable permission (chmod +x) -- IMPORTANT FOR LINUX!!
             tempFile.setExecutable(true);
+
+            // Remove from quarantine and sign if ARM -- IMPORTANT FOR MACOS!!
+            if (os.contains("mac")) {
+                // Remove from Apple Gatekeeper Quarantine
+                Runtime.getRuntime().exec(new String[]{"xattr", "-dr", "com.apple.quarantine", tempFile.getAbsolutePath()}).waitFor();
+                
+                // Ad-hoc sign if running on Apple Silicon ARM
+                if (arch.contains("aarch64") || arch.contains("arm64")) {
+                    Runtime.getRuntime().exec(new String[]{"codesign", "-s", "-", tempFile.getAbsolutePath()}).waitFor();
+                }
+            }
 
             return tempFile.getAbsolutePath();
 
-        } catch (IOException e) {
+        } catch (IOException | InterruptedException e) {
             System.err.println("Error extracting binary " + binaryName + ": " + e.getMessage());
             return null;
         }
