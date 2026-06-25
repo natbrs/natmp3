@@ -5,6 +5,9 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 
 import java.io.File;
+import java.nio.file.Paths;
+import java.text.Normalizer;
+import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 
 import org.natmp3.controller.models.AudioMetadata;
@@ -75,7 +78,7 @@ public class MetadataService {
         }
     }
 
-    /**
+   /**
      * Extracts metadata from info JSON, updates entry and processes thumbnail.
      * 
      * @param filePath - Final media file path
@@ -90,18 +93,44 @@ public class MetadataService {
             if (entry.getFilePath() != null && !entry.getFilePath().equals(filePath)) {
                 return; 
             }
-            String jsonPath = filePath.substring(0, filePath.lastIndexOf('.')) + ".info.json";
-            File jf = new File(jsonPath);
-            if (!jf.exists() && entry.isCompleted() && entry.getTitle() != null) {
-                return;
+
+            Path path = Paths.get(filePath);
+            Path parentDir = path.getParent();
+            String fileName = path.getFileName().toString();
+            String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+            
+            // Attempt to locate the corresponding .info.json file in the same directory
+            Path jsonAbsolutePath = parentDir.resolve(baseName + ".info.json");
+            File jf = jsonAbsolutePath.toFile();
+            
+            // Find the JSON file in the same directory if it doesn't exist directly
+            if (!jf.exists() && parentDir.toFile().exists()) {
+                String cleanBase = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                
+                File[] matches = parentDir.toFile().listFiles((dir, name) -> {
+                    if (!name.endsWith(".info.json")) return false;
+                    String cleanName = name.replace(".info.json", "").replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                    return cleanName.contains(cleanBase) || cleanBase.contains(cleanName);
+                });
+
+                if (matches != null && matches.length > 0) {
+                    jf = matches[0];
+                }
             }
-            AudioMetadata metadata = jf.exists() ? metadataProcessor.extractMetadataFromJson(jsonPath) : null;
+            
+            System.out.println("[NatMP3 Debug] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
+
+            AudioMetadata metadata = null;
+            if (jf.exists()) {
+                metadata = metadataProcessor.extractMetadataFromJson(jf.getAbsolutePath());
+            }
+            
             if (metadata != null) {
                 if (entry.getFilePath() != null && !entry.getFilePath().equals(filePath)) {
                     return;
                 }
                 metadataProcessor.updateEntryWithMetadata(entry, metadata);
-                if (entry.getTitle() == null || entry.getTitle().isBlank()) {
+                if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().equals("Loading...")) {
                     entry.setTitle(MediaFileHelper.extractTitleFromFilename(filePath));
                 }
                 String thumb = coverArtService.processThumbnailForEntry(metadata, downloadDirectory, entry);
@@ -111,19 +140,40 @@ public class MetadataService {
                         coverArtService.embedThumbnailIntoAudio(entry.getFilePath(), thumb, entry);
                     }
                 }
+                
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
+
+                // Delete the JSON file after processing to clean up
+                try { jf.delete(); } catch (Exception ignored) {}
+
                 Platform.runLater(() -> {
                     refreshEntry(entry);
                     saveHistory();
                 });
-                try { jf.delete(); } catch (Exception ignored) {}
+                
             } else {
-                if (entry.getTitle() == null || entry.getArtist() == null) {
-                    handleMetadataExtractionFailure(entry);
-                }
+                System.out.println("[NatMP3 Warning] JSON could not be read. Applying fallback with the physical file name.");
+                
+                String cleanTitle = baseName.replaceAll("_320_kbps", "").replace("_", " ").trim();
+                entry.setTitle(cleanTitle);
+                entry.setProgress(100.0);
+                entry.setCompleted(true);
+                
+                Platform.runLater(() -> {
+                    refreshEntry(entry);
+                    saveHistory();
+                });
             }
         } catch (Exception e) {
+            if (entry != null) {
+                entry.setProgress(100.0);
+                entry.setCompleted(true);
+                if (entry.getTitle() == null || entry.getTitle().equals("Loading...")) {
+                    entry.setTitle("Converted Media");
+                }
+                Platform.runLater(() -> refreshEntry(entry));
+            }
             handleMetadataProcessingError(entry, e);
         }
     }

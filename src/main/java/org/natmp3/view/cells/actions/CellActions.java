@@ -69,14 +69,72 @@ public final class CellActions {
      * @param entry - The conversion entry whose file should be revealed
      */
     public void openFolder(ConversionEntry entry) {
-        if (entry == null || !entry.isCompleted()) return;
+    if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+        System.out.println("[CellActions Warning] Caminho do arquivo está nulo ou vazio.");
+        return;
+    }
+
+    String filePath = entry.getFilePath();
+    File file = new File(filePath);
+
+    // IF THE FILE IS NOT FOUND (Possible Encoding/Special Characters Bug)
+    if (!file.exists()) {
         try {
-            String path = entry.getFilePath();
-            if (path == null) return;
-            File file = new File(path);
-            if (file.exists()) OsActions.revealInFileManager(file);
+            // Get the parent directory of the file
+            File parentDir = file.getParentFile();
+            
+            if (parentDir != null && parentDir.exists()) {
+                String fileName = file.getName();
+                // Remove the extension to compare only the title
+                String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+                
+                // Remove all non-alphanumeric characters and normalize to lower case for comparison
+                String cleanTarget = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+
+                if (!cleanTarget.isBlank()) {
+                    // List the actual files saved in the NatMP3 folder
+                    File[] filesInDir = parentDir.listFiles();
+                    if (filesInDir != null) {
+                        for (File f : filesInDir) {
+                            String cleanFileInDir = f.getName().replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                            // If the file on disk contains the name of the converted song, use it!
+                            if (cleanFileInDir.contains(cleanTarget) && f.getName().endsWith(".mp3")) {
+                                file = f;
+                                System.out.println("[CellActions Debug] Mapped real file from disk: " + file.getAbsolutePath());
+                                break;
+                            }
+                        }
+                    }
+                }
+                
+                // If the file still doesn't exist, fallback to the parent directory
+                if (!file.exists()) {
+                    file = parentDir;
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[CellActions Error] Falha ao escanear diretório: " + e.getMessage());
+            file = file.getParentFile();
+        }
+    }
+
+    if (file == null || !file.exists()) {
+        System.err.println("[CellActions Error] O caminho especificado não existe.");
+        return;
+    }
+
+    try {
+        OsActions.revealInFileManager(file);
+    } catch (Exception e) {
+        System.err.println("[CellActions Error] Error to reveal in file manager: " + e.getMessage());
+        try {
+            if (java.awt.Desktop.isDesktopSupported()) {
+                File targetDir = file.isDirectory() ? file : file.getParentFile();
+                java.awt.Desktop.getDesktop().open(targetDir);
+            }
         } catch (Exception ignored) {}
     }
+}
 
     /**
      * Copies the YouTube URL of the given entry to the system clipboard.
