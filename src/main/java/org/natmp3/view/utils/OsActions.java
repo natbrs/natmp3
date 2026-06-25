@@ -18,9 +18,15 @@ public final class OsActions {
      * @throws Exception If an error occurs while trying to reveal the file.
      */
     public static void revealInFileManager(File file) throws Exception {
+        if (file == null) return;
         String os = System.getProperty("os.name").toLowerCase();
         if (os.contains("win")) {
-            new ProcessBuilder("explorer.exe", "/select,", file.getAbsolutePath()).start();
+            if (file.isDirectory()) {
+                new ProcessBuilder("explorer.exe", file.getAbsolutePath()).start();
+            } else {
+                String canonicalPath = file.getCanonicalFile().getAbsolutePath();
+                new ProcessBuilder("explorer.exe", "/select,", canonicalPath).start();
+            }
         } else if (os.contains("mac")) {
             new ProcessBuilder("open", "-R", file.getAbsolutePath()).start();
         } else if (os.contains("nix") || os.contains("nux")) {
@@ -37,9 +43,11 @@ public final class OsActions {
      * @throws Exception If an error occurs while trying to open the file.
      */
     public static void openFile(File file) throws Exception {
+        if (file == null) return;
         String os = System.getProperty("os.name").toLowerCase();
         if (os.contains("win")) {
-            new ProcessBuilder("explorer.exe", file.getAbsolutePath()).start();
+            String winPath = file.getAbsolutePath().replace("/", "\\");
+            new ProcessBuilder("cmd.exe", "/c", "start", "", winPath).start();
         } else if (os.contains("mac")) {
             new ProcessBuilder("open", file.getAbsolutePath()).start();
         } else if (os.contains("nix") || os.contains("nux")) {
@@ -61,7 +69,8 @@ public final class OsActions {
         if (!folder.isDirectory()) folder = folder.getParentFile();
         String os = System.getProperty("os.name").toLowerCase();
         if (os.contains("win")) {
-            new ProcessBuilder("explorer.exe", folder.getAbsolutePath()).start();
+            String winPath = folder.getAbsolutePath().replace("/", "\\");
+            new ProcessBuilder("explorer.exe", "\"" + winPath + "\"").start();
         } else if (os.contains("mac")) {
             new ProcessBuilder("open", folder.getAbsolutePath()).start();
         } else if (os.contains("nix") || os.contains("nux")) {
