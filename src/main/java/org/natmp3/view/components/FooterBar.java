@@ -15,7 +15,14 @@ import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.view.dialogs.ConfirmationDialog;
+import org.natmp3.view.dialogs.FileLockedDialog;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileLock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 
@@ -200,7 +207,77 @@ public class FooterBar {
     private void handleDeleteAllFiles() {
         var items = converterController.getConversionHistory();
         if (items.isEmpty()) return;
-        if (ConfirmationDialog.confirmDelete(primaryStage, items.size(), centerDialogFunction)) {
+
+        // Filter out only completed entries that actually need file deletion
+        List<ConversionEntry> completedEntries = new ArrayList<>();
+        for (ConversionEntry e : items) {
+            if (e.isCompleted()) {
+                completedEntries.add(e);
+            }
+        }
+        if (completedEntries.isEmpty()) return;
+
+        // Check for file locks before confirmation (Windows Exclusive Flow)
+        if (System.getProperty("os.name").toLowerCase().contains("win")) {
+            List<String> lockedFilesNames = new ArrayList<>();
+            
+            // Clear JVM handles before test to avoid false-positives
+            System.gc();
+            
+            for (ConversionEntry entry : completedEntries) {
+                if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
+                    java.io.File f = new java.io.File(entry.getFilePath());
+                    
+                    // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG 
+                    if (!f.exists()) {
+                        f = converterController.resolveRealFileFallback(f);
+                    }
+                    
+                    // Now check if the actual resolved file exists and is locked
+                    if (f.exists() && f.isFile()) {
+                        boolean lockDetected = false;
+                        
+                        // Request exclusive OS-level Channel Lock using rw mode
+                        try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
+                             java.nio.channels.FileChannel channel = raf.getChannel()) {
+                            
+                            try (FileLock lock = channel.tryLock()) {
+                                if (lock == null) {
+                                    lockDetected = true;
+                                }
+                            }
+                        } catch (IOException ioEx) {
+                            lockDetected = true;
+                        } catch (Exception ex) {
+                            lockDetected = true;
+                        }
+                        
+                        // Rename test (NTFS strict rule validation)
+                        if (!lockDetected) {
+                            File testBak = new File(f.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + f.getName());
+                            if (f.renameTo(testBak)) {
+                                testBak.renameTo(f);
+                            } else {
+                                lockDetected = true;
+                            }
+                        }
+                        
+                        if (lockDetected) {
+                            lockedFilesNames.add(f.getName());
+                        }
+                    }
+                }
+            }
+
+            // If any active file is locked, abort flow and show warning dialog using the correct method
+            if (!lockedFilesNames.isEmpty()) {
+                FileLockedDialog.showLockedWarning(primaryStage, lockedFilesNames, centerDialogFunction);
+                return; 
+            }
+        }
+
+        // Standard flow for Linux/Mac (or Windows if files are unlocked)
+        if (ConfirmationDialog.confirmDelete(primaryStage, completedEntries.size(), centerDialogFunction)) {
             converterController.deleteAllFilesAndClearHistory();
         }
     }

@@ -58,22 +58,29 @@ public class HistoryService {
      * 
      * @param entries - Entries to delete
      */
-    public void deleteEntries(List<ConversionEntry> entries) {
+   public void deleteEntries(List<ConversionEntry> entries) {
         if (entries == null || entries.isEmpty()) return;
 
-        // I/O fora da FX thread
         for (ConversionEntry e : entries) {
             try {
                 String fp = e.getFilePath();
                 if (fp != null && !fp.isBlank()) {
                     File f = new File(fp);
+                    
+                    if (!f.exists()) {
+                        f = resolveRealFileFallback(f);
+                    }
+                    
                     if (f.exists() && f.isFile()) {
-                        if (!f.delete()) {
-                            File bak = new File(f.getParentFile(), f.getName() + ".bak");
-                            f.renameTo(bak);
+                        boolean deleted = f.delete();
+                        if (!deleted) {
+                            try {
+                                java.nio.file.Files.delete(f.toPath());
+                            } catch (Exception ignore) {}
                         }
                     }
                 }
+                
                 String thumb = e.getThumbnail();
                 if (thumb != null && thumb.contains("_thumb.jpg")) {
                     File t = new File(thumb);
@@ -98,13 +105,23 @@ public class HistoryService {
             if (e.isCompleted()) completed.add(e);
         }
 
-        // I/O fora da FX thread
+        // I/O outside of FX thread
         for (ConversionEntry e : history) {
             try {
                 String fp = e.getFilePath();
                 if (fp != null && !fp.isBlank()) {
                     File f = new File(fp);
-                    if (f.exists() && f.isFile()) f.delete();
+                    
+                    if (!f.exists()) {
+                        f = resolveRealFileFallback(f);
+                    }
+                    
+                    if (f.exists() && f.isFile()) {
+                        boolean deleted = f.delete();
+                        if (!deleted) {
+                            try { java.nio.file.Files.delete(f.toPath()); } catch (Exception ignore) {}
+                        }
+                    }
                 }
                 String thumb = e.getThumbnail();
                 if (thumb != null && thumb.contains("_thumb.jpg")) {
@@ -137,6 +154,72 @@ public class HistoryService {
             if (historyListView != null) historyListView.refresh();
             saveHistory();
         });
+    }
+
+    /**
+     * Scans the parent directory to find the actual file on disk if encoding is broken
+     * 
+     * @param brokenFile - The File object with the suspected broken name mapping
+     * @return The real mapped File if found, or the original file reference if not found
+     */
+    public File resolveRealFileFallback(File brokenFile){
+        try {
+            File parentDir = brokenFile.getParentFile();
+            if (parentDir != null && parentDir.exists()) {
+                String fileName = brokenFile.getName();
+                
+                // Remove extension and clean the original title
+                String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+                String cleanTarget = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                
+                if (cleanTarget.isBlank()) return brokenFile;
+
+                File[] filesInDir = parentDir.listFiles();
+                if (filesInDir != null) {
+                    for (File diskFile : filesInDir) {
+                        if (!diskFile.isFile() || !diskFile.getName().toLowerCase().endsWith(".mp3")) {
+                            continue;
+                        }
+                        // Clean the name of the file physically present on the disk
+                        String diskNameLower = diskFile.getName().toLowerCase();
+                        String cleanDiskName = diskNameLower.replaceAll("[^a-zA-Z0-9]", "");
+                        
+                        // Verify if one name contains the other or if they share a high similarity score
+                        if (cleanDiskName.contains(cleanTarget) || cleanTarget.contains(cleanDiskName) || 
+                            calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.7) {
+                            
+                            System.out.println("[HistoryService] Real file matched by similarity: " + diskFile.getName());
+                            return diskFile;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[HistoryService] Error while trying to resolve encoding fallback: " + e.getMessage());
+        }
+        return brokenFile;
+    }
+
+    /**
+     * Helper method to calculate the similarity ratio between two strings based on matching positions
+     * 
+     * @param str1 - First cleaned string
+     * @param str2 - Second cleaned string
+     * @return A similarity score between 0.0 and 1.0
+     */
+    private double calculateJaccardSimilarity(String str1, String str2) {
+        if (str1.equals(str2)) return 1.0;
+        int matchingChars = 0;
+        
+        int minLength = Math.min(str1.length(), str2.length());
+        if (minLength == 0) return 0.0;
+        
+        for (int i = 0; i < minLength; i++) {
+            if (str1.charAt(i) == str2.charAt(i)) {
+                matchingChars++;
+            }
+        }
+        return (double) matchingChars / minLength;
     }
 
     /**

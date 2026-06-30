@@ -6,6 +6,10 @@ import javafx.scene.input.ClipboardContent;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +20,7 @@ import org.natmp3.config.AppConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.view.dialogs.ConfirmationDialog;
+import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.utils.OsActions;
 
 /**
@@ -58,9 +63,39 @@ public final class CellActions {
      */
     public void playFile(ConversionEntry entry) {
         if (entry == null || entry.getFilePath() == null) return;
+        
         File file = new File(entry.getFilePath());
-        if (!file.exists()) return;
-        try { OsActions.openFile(file); } catch (Exception ignored) {}
+        
+        // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG
+        if (!file.exists()) {
+            try {
+                File parentDir = file.getParentFile();
+                if (parentDir != null && parentDir.exists()) {
+                    String fileName = file.getName();
+                    String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+                    String cleanTarget = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+
+                    if (!cleanTarget.isBlank()) {
+                        File[] filesInDir = parentDir.listFiles();
+                        if (filesInDir != null) {
+                            for (File f : filesInDir) {
+                                String cleanFileInDir = f.getName().replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                                if (cleanFileInDir.contains(cleanTarget) && f.getName().endsWith(".mp3")) {
+                                    file = f; // Found the real mapped file on disk!
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        if (!file.exists() || file.isDirectory()) return;
+
+        try { 
+            OsActions.openFile(file); 
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -69,26 +104,22 @@ public final class CellActions {
      * @param entry - The conversion entry whose file should be revealed
      */
     public void openFolder(ConversionEntry entry) {
-    if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
-        System.out.println("[CellActions Warning] Caminho do arquivo está nulo ou vazio.");
-        return;
-    }
+        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+            System.out.println("[CellActions Warning] Path is null or empty.");
+            return;
+        }
+        String filePath = entry.getFilePath();
+        File file = new File(filePath);
 
-    String filePath = entry.getFilePath();
-    File file = new File(filePath);
-
-    // IF THE FILE IS NOT FOUND (Possible Encoding/Special Characters Bug)
-    if (!file.exists()) {
-        try {
+        // IF THE FILE IS NOT FOUND (Possible Encoding/Special Characters Bug)
+        if (!file.exists()) {
+            try {
             // Get the parent directory of the file
             File parentDir = file.getParentFile();
-            
             if (parentDir != null && parentDir.exists()) {
                 String fileName = file.getName();
                 // Remove the extension to compare only the title
                 String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
-                
-                // Remove all non-alphanumeric characters and normalize to lower case for comparison
                 String cleanTarget = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
 
                 if (!cleanTarget.isBlank()) {
@@ -113,13 +144,13 @@ public final class CellActions {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[CellActions Error] Falha ao escanear diretório: " + e.getMessage());
+            System.err.println("[CellActions Error] Failed to scan directory: " + e.getMessage());
             file = file.getParentFile();
         }
     }
 
     if (file == null || !file.exists()) {
-        System.err.println("[CellActions Error] O caminho especificado não existe.");
+        System.err.println("[CellActions Error] The specified path does not exist.");
         return;
     }
 
@@ -182,8 +213,88 @@ public final class CellActions {
         if (controller == null || selectedItems == null || selectedItems.isEmpty()) return;
 
         Stage owner = resolveOwner();
-        int safeCount = count > 0 ? count : selectedItems.size();
+        
+        // Check for file locks before confirmation (Windows Exclusive)
+        if (System.getProperty("os.name").toLowerCase().contains("win")) {
+            List<String> lockedFilesNames = new ArrayList<>();
+            
+            // Clear JVM handles before test to avoid false-positives
+            System.gc();
+            
+            for (ConversionEntry entry : selectedItems) {
+                if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
+                    File f = new File(entry.getFilePath());
+                    
+                    // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG 
+                    if (!f.exists()) {
+                        try {
+                            File parentDir = f.getParentFile();
+                            if (parentDir != null && parentDir.exists()) {
+                                String fileName = f.getName();
+                                String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+                                String cleanTarget = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
 
+                                if (!cleanTarget.isBlank()) {
+                                    File[] filesInDir = parentDir.listFiles();
+                                    if (filesInDir != null) {
+                                        for (File fileOnDisk : filesInDir) {
+                                            String cleanFileInDir = fileOnDisk.getName().replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                                            if (cleanFileInDir.contains(cleanTarget) && fileOnDisk.getName().endsWith(".mp3")) {
+                                                f = fileOnDisk;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    
+                    // Now check if the actual resolved file exists and is locked
+                    if (f.exists() && f.isFile()) {
+                        boolean lockDetected = false;
+                        
+                        // Request exclusive OS-level Channel Lock using rw mode
+                        try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
+                             FileChannel channel = raf.getChannel()) {
+                            
+                            try (FileLock lock = channel.tryLock()) {
+                                if (lock == null) {
+                                    lockDetected = true;
+                                }
+                            }
+                        } catch (java.io.IOException ioEx) {
+                            lockDetected = true;
+                        } catch (Exception ex) {
+                            lockDetected = true;
+                        }
+                        
+                        // Rename test (NTFS strict rule validation)
+                        if (!lockDetected) {
+                            File testBak = new File(f.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + f.getName());
+                            if (f.renameTo(testBak)) {
+                                testBak.renameTo(f);
+                            } else {
+                                lockDetected = true;
+                            }
+                        }
+                        
+                        if (lockDetected) {
+                            lockedFilesNames.add(f.getName());
+                        }
+                    }
+                }
+            }
+
+            // If any active file is locked, abort flow and show warning dialog
+            if (!lockedFilesNames.isEmpty()) {
+                FileLockedDialog.showLockedWarning(owner, lockedFilesNames, centerDialogFunction);
+                return; 
+            }
+        }
+
+        // Standard flow for Linux/Mac (or Windows if files are unlocked)
+        int safeCount = count > 0 ? count : selectedItems.size();
         if (ConfirmationDialog.confirmDelete(owner, safeCount, centerDialogFunction)) {
             controller.deleteEntries(new ArrayList<>(selectedItems));
         }
