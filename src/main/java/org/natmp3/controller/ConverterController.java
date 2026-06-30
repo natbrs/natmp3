@@ -4,6 +4,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 
+import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -11,6 +12,7 @@ import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
+import org.natmp3.controller.storage.HistoryService;
 
 /*
  * ConverterController manages the conversion of videos to audio or media formats.
@@ -19,6 +21,7 @@ public class ConverterController {
     private final ObservableList<ConversionEntry> conversionHistory = FXCollections.observableArrayList();
     private final ListView<ConversionEntry> historyListView;
     private final HistoryManager historyManager;
+    private final HistoryService historyService;
     private final ConversionService conversionService;
 
     /**
@@ -30,7 +33,7 @@ public class ConverterController {
     public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback) {
         this.historyListView = historyListView;
         this.historyManager = new HistoryManager();
-        
+        this.historyService = new HistoryService(this.conversionHistory, this.historyListView, this.historyManager);
         // Initialize conversion service
         this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback);
         
@@ -244,6 +247,19 @@ public class ConverterController {
      */
     public boolean canConvertUrl(String url) {
         return conversionService.canConvertUrl(url);
+    }
+
+    /**
+     * Resolve the real file path for a potentially broken file reference
+     * 
+     * @param brokenFile - The File object with the suspected broken name mapping
+     * @return The real mapped File if found, or the original file reference if not found
+     */
+    public File resolveRealFileFallback(File brokenFile) {
+        if (this.historyService != null) {
+            return this.historyService.resolveRealFileFallback(brokenFile);
+        }
+        return brokenFile;
     }
 
     /**
