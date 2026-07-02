@@ -6,6 +6,7 @@ import javafx.scene.input.ClipboardContent;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public final class CellActions {
      * 
      * @param entry - The conversion entry whose file should be revealed
      */
-   public void openFolder(ConversionEntry entry) {
+    public void openFolder(ConversionEntry entry) {
         if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
             return;
         }
