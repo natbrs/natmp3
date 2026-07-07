@@ -230,7 +230,7 @@ public class FooterBar {
                     
                     // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG 
                     if (!f.exists()) {
-                        f = converterController.resolveRealFileFallback(f);
+                        f = converterController.resolveRealFileFallback(f, entry.getTitle());
                     }
                     
                     // Now check if the actual resolved file exists and is locked
@@ -275,7 +275,6 @@ public class FooterBar {
                 return; 
             }
         }
-
         // Standard flow for Linux/Mac (or Windows if files are unlocked)
         if (ConfirmationDialog.confirmDelete(primaryStage, completedEntries.size(), centerDialogFunction)) {
             converterController.deleteAllFilesAndClearHistory();

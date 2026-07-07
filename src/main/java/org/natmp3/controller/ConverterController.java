@@ -255,13 +255,24 @@ public class ConverterController {
      * @param brokenFile - The File object with the suspected broken name mapping
      * @return The real mapped File if found, or the original file reference if not found
      */
-    public File resolveRealFileFallback(File brokenFile) {
+    public File resolveRealFileFallback(File brokenFile, String expectedTitle) {
         if (this.historyService != null) {
-            return this.historyService.resolveRealFileFallback(brokenFile);
+            return this.historyService.resolveRealFileFallback(brokenFile, expectedTitle);
         }
         return brokenFile;
     }
 
+    /**
+     * Calculates the Jaccard similarity between two strings, typically used for comparing file names or titles.
+     * 
+     * @param standardName - The standard or reference name
+     * @param diskName - The name from disk or the name to compare against the standard
+     * @return A double value representing the Jaccard similarity (0.0 to 1.0) between the two names
+     */
+    public static double calculateJaccardSimilarity(String standardName, String diskName) {
+        return HistoryService.calculateJaccardSimilarity(standardName, diskName);
+    }
+    
     /**
      * Shutdown the controller services
      */

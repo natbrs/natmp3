@@ -1,6 +1,7 @@
 package org.natmp3.controller.services.playlist;
 
 import org.json.JSONObject;
+import org.natmp3.config.BinaryExtractor;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
@@ -19,8 +20,12 @@ public class PlaylistProcessor {
      * @throws Exception if processing fails
      */
     public List<String> extractPlaylistUrls(String playlistUrl) throws Exception {
+        String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+        if (ytDlpPath == null || ytDlpPath.isBlank()) {
+            throw new IllegalStateException("yt-dlp binary not found.");
+        }
         ProcessBuilder pb = new ProcessBuilder(
-            "yt-dlp", "--flat-playlist", "--dump-json", playlistUrl
+            ytDlpPath, "--flat-playlist", "--dump-json", playlistUrl
         );
         pb.redirectErrorStream(true);
         Process process = pb.start();
@@ -54,8 +59,12 @@ public class PlaylistProcessor {
      */
     public String extractPlaylistTitle(String playlistUrl) {
         try {
+            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            if (ytDlpPath == null || ytDlpPath.isBlank()) {
+                throw new IllegalStateException("yt-dlp binary not found.");
+            }
             ProcessBuilder pb = new ProcessBuilder(
-                "yt-dlp", "--flat-playlist", "--print", "%(playlist_title)s", playlistUrl
+                ytDlpPath, "--flat-playlist", "--print", "%(playlist_title)s", playlistUrl
             );
             pb.redirectErrorStream(true);
             Process process = pb.start();

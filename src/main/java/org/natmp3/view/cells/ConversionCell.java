@@ -211,6 +211,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      */
     private void handleRetryConversion(ConversionEntry entry) {
         if (entry == null) return;
+        if (!actions.canRetryConversion(entry)) return;
 
         String loading = LanguageConfig.getInstance().getString("status.loading");
         String dir = actions.resolveRetryDirectory(entry, AppConfig.DEFAULT_DOWNLOAD_DIR);
