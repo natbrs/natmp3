@@ -65,10 +65,10 @@ public final class CellActions {
         
         File file = new File(entry.getFilePath());
         
-        // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG (Windows Exclusive Flow)
+        // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG (Windows Exclusive)
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             if (!file.exists() && controller != null) {
-                file = controller.resolveRealFileFallback(file);
+                file = controller.resolveRealFileFallback(file, entry.getTitle());
             }
         }
 
@@ -96,7 +96,7 @@ public final class CellActions {
         // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG (Windows Exclusive)
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             if (!file.exists() && controller != null) {
-                file = controller.resolveRealFileFallback(file);
+                file = controller.resolveRealFileFallback(file, entry.getTitle());
             }
         }
 
@@ -170,8 +170,8 @@ public final class CellActions {
         if (controller == null || selectedItems == null || selectedItems.isEmpty()) return;
 
         Stage owner = resolveOwner();
+        List<ConversionEntry> safeItemsToDelete = new ArrayList<>();
         
-        // Check for file locks before confirmation (Windows Exclusive)
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             List<String> lockedFilesNames = new ArrayList<>();
             
@@ -182,12 +182,11 @@ public final class CellActions {
                 if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
                     File f = new File(entry.getFilePath());
                     
-                    // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG
+                    // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG based on the title
                     if (!f.exists()) {
-                        f = controller.resolveRealFileFallback(f);
+                        f = controller.resolveRealFileFallback(f, entry.getTitle());
                     }
                     
-                    // Now check if the actual resolved file exists and is locked
                     if (f.exists() && f.isFile()) {
                         boolean lockDetected = false;
                         
@@ -219,6 +218,7 @@ public final class CellActions {
                         }
                     }
                 }
+                safeItemsToDelete.add(entry);
             }
 
             // If any active file is locked, abort flow and show warning dialog
@@ -226,12 +226,14 @@ public final class CellActions {
                 FileLockedDialog.showLockedWarning(owner, lockedFilesNames, centerDialogFunction);
                 return; 
             }
+        } else {
+            safeItemsToDelete.addAll(selectedItems);
         }
 
         // Standard sequence
-        int safeCount = count > 0 ? count : selectedItems.size();
+        int safeCount = count > 0 ? count : safeItemsToDelete.size();
         if (ConfirmationDialog.confirmDelete(owner, safeCount, centerDialogFunction)) {
-            controller.deleteEntries(new ArrayList<>(selectedItems));
+            controller.deleteEntries(new ArrayList<>(safeItemsToDelete));
         }
     }
 
@@ -299,8 +301,55 @@ public final class CellActions {
         entry.setProgress(0.0);
         entry.setCompleted(false);
         entry.setTitle(loadingTitle != null ? loadingTitle : "Loading...");
-        entry.setFilePath(null);
         entry.setThumbnail(null);
+    }
+
+    /**
+     * Validates if retry can proceed or if target file is currently locked by another process.
+     * 
+     * @param entry - The conversion entry to check for retry eligibility
+     * @return true if retry can proceed, false if the file is locked or entry is invalid
+     */
+    public boolean canRetryConversion(ConversionEntry entry) {
+        if (entry == null) return false;
+        if (!System.getProperty("os.name").toLowerCase().contains("win")) return true;
+
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return true;
+
+        File f = new File(path);
+        if (!f.exists() && controller != null) {
+            f = controller.resolveRealFileFallback(f, entry.getTitle());
+        }
+        if (!f.exists() || !f.isFile()) return true;
+
+        boolean lockDetected = false;
+        try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
+             FileChannel channel = raf.getChannel()) {
+            try (FileLock lock = channel.tryLock()) {
+                if (lock == null) {
+                    lockDetected = true;
+                }
+            }
+        } catch (Exception ex) {
+            lockDetected = true;
+        }
+
+        if (!lockDetected) {
+            File testBak = new File(f.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + f.getName());
+            if (f.renameTo(testBak)) {
+                testBak.renameTo(f);
+            } else {
+                lockDetected = true;
+            }
+        }
+
+        if (lockDetected) {
+            Stage owner = resolveOwner();
+            FileLockedDialog.showLockedWarning(owner, java.util.List.of(f.getName()), centerDialogFunction);
+            return false;
+        }
+        return true;
     }
 
     /**

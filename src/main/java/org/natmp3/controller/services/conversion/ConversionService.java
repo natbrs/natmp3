@@ -23,7 +23,11 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -348,7 +352,11 @@ public class ConversionService {
             String path = outputLine.substring("Destination: ".length()).trim();
             entry.setFilePath(path);
         }
-        if (outputLine.startsWith("Deleting original file") || lower.contains("100%")) {
+        if (outputLine.startsWith("[ExtractAudio] Destination: ")) {
+            String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
+            entry.setFilePath(path);
+        }
+        if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[Metadata] Adding metadata to ")) {
             try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
@@ -456,6 +464,23 @@ public class ConversionService {
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
         if (entry == null) return;
         if (runningTasks.containsKey(entry)) return;
+
+        RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
+        if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
+            handleConversionError("Error: Could not resolve retry target file.", entry);
+            return;
+        }
+
+        entry.setFilePath(retryTarget.filePath);
+
+        if (retryTarget.existingFile.exists() && retryTarget.existingFile.isFile()) {
+            try {
+                Files.delete(retryTarget.existingFile.toPath());
+            } catch (Exception ex) {
+                handleConversionError("Error: Target file is locked or cannot be replaced.", entry);
+                return;
+            }
+        }
 
         String url = entry.getYoutubeUrl();
         String format = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
@@ -574,6 +599,7 @@ public class ConversionService {
     private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format, String quality) {
         boolean isVideoFormat = "mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
                 || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
+        String retryTemplate = buildRetryOutputTemplate(entry, downloadDirectory);
 
         ConversionTask task = new ConversionTask(
             entry.getYoutubeUrl(), downloadDirectory, format, quality,
@@ -584,9 +610,133 @@ public class ConversionService {
                     processAudioConversionOutput(outputLine, entry, downloadDirectory, format);
                 }
             },
-            null
+            null,
+            retryTemplate
         );
         executeConversionTask(entry, task);
+    }
+
+    /**
+     * For retries, keep writing to the same base filename to replace the original file.
+     */
+    private String buildRetryOutputTemplate(ConversionEntry entry, String downloadDirectory) {
+        if (entry == null) {
+            return null;
+        }
+        try {
+            RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
+            if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
+                return null;
+            }
+            File existing = new File(retryTarget.filePath);
+            String parent = existing.getParent();
+            if (parent == null || parent.isBlank()) {
+                parent = downloadDirectory;
+            }
+            String fileName = existing.getName();
+            int dot = fileName.lastIndexOf('.');
+            String stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+            return new File(parent, stem + ".%(ext)s").getAbsolutePath();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolves the retry target file path and existing file for a given conversion entry. 
+     * 
+     * @param entry - Conversion entry to resolve
+     * @param downloadDirectory - Download directory to use if the entry's file path is invalid
+     * @return RetryTarget containing the resolved file path and existing file
+     */
+    private RetryTarget resolveRetryTarget(ConversionEntry entry, String downloadDirectory) {
+        String fp = entry != null ? entry.getFilePath() : null;
+        if (fp == null || fp.isBlank()) {
+            return new RetryTarget(null, new File(""));
+        }
+
+        File raw = new File(fp);
+        File parent = raw.getParentFile();
+        if (parent == null || !parent.exists()) {
+            parent = (downloadDirectory != null && !downloadDirectory.isBlank()) ? new File(downloadDirectory) : raw.getParentFile();
+        }
+
+        File resolved = raw;
+        if ((resolved == null || !resolved.exists()) && parent != null && parent.exists()) {
+            File candidate = findExistingRetryFileBySuffix(raw, parent);
+            if (candidate != null) {
+                resolved = candidate;
+            }
+        }
+
+        if (resolved == null) {
+            return new RetryTarget(null, new File(""));
+        }
+        return new RetryTarget(resolved.getAbsolutePath(), resolved);
+    }
+
+    /**
+     * Finds an existing file in the parent directory that matches the suffix of the raw target file.
+     * 
+     * @param rawTarget - The raw target file to match against
+     * @param parentDir - The parent directory to search for existing files
+     * @return The existing file that matches the suffix, or null if none found
+     */
+    private File findExistingRetryFileBySuffix(File rawTarget, File parentDir) {
+        try {
+            String rawName = rawTarget.getName();
+            int dot = rawName.lastIndexOf('.');
+            if (dot <= 0) return null;
+
+            String stem = rawName.substring(0, dot);
+            String ext = rawName.substring(dot + 1).toLowerCase();
+
+            Pattern p = Pattern.compile("_(\\d+_kbps|best|\\d{3,4}p)_([A-Za-z0-9_-]{6,20})_(\\d{10,20})$", Pattern.CASE_INSENSITIVE);
+            Matcher m = p.matcher(stem);
+            if (!m.find()) return null;
+
+            String suffix = stem.substring(m.start());
+            File[] files = parentDir.listFiles((dir, name) -> {
+                if (name == null) return false;
+                String lower = name.toLowerCase();
+                if (!lower.endsWith("." + ext)) return false;
+                int nameDot = name.lastIndexOf('.');
+                if (nameDot <= 0) return false;
+                String nameStem = name.substring(0, nameDot);
+                return nameStem.endsWith(suffix);
+            });
+
+            if (files == null || files.length == 0) return null;
+
+            File best = files[0];
+            for (int i = 1; i < files.length; i++) {
+                if (files[i].lastModified() > best.lastModified()) {
+                    best = files[i];
+                }
+            }
+            return best;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Represents the target file for a retry operation, including the resolved file path and any existing file.
+     */
+    private static final class RetryTarget {
+        private final String filePath;
+        private final File existingFile;
+
+        /**
+         * Constructor for RetryTarget
+         *  
+         * @param filePath - Resolved file path for retry
+         * @param existingFile - Existing file that may be replaced during retry
+         */
+        private RetryTarget(String filePath, File existingFile) {
+            this.filePath = filePath;
+            this.existingFile = existingFile;
+        }
     }
 
     /**
@@ -665,8 +815,8 @@ public class ConversionService {
      * @param entry - Conversion entry
      */
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
-        java.util.regex.Pattern PROGRESS_PATTERN = java.util.regex.Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
-        java.util.regex.Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
+        Pattern PROGRESS_PATTERN = java.util.regex.Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
+        Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
         if (progressMatcher.find()) {
             double progress = Double.parseDouble(progressMatcher.group(1));
             double last = entry.getProgress();

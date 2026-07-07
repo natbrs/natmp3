@@ -6,7 +6,6 @@ import javafx.scene.control.ListView;
 
 import java.io.File;
 import java.nio.file.Paths;
-import java.text.Normalizer;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 
@@ -106,19 +105,51 @@ public class MetadataService {
             // Find the JSON file in the same directory if it doesn't exist directly
             if (!jf.exists() && parentDir.toFile().exists()) {
                 String cleanBase = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
-                
-                File[] matches = parentDir.toFile().listFiles((dir, name) -> {
-                    if (!name.endsWith(".info.json")) return false;
-                    String cleanName = name.replace(".info.json", "").replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
-                    return cleanName.contains(cleanBase) || cleanBase.contains(cleanName);
-                });
+                String expectedVideoId = extractVideoIdFromBase(baseName);
+                String expectedRunToken = extractRunTokenFromBase(baseName);
+    
+                File[] matches;
+                if (cleanBase.trim().isEmpty()) {
+                    System.out.println("[MetadataService] Name is empty after cleaning. Skipping JSON search.");
+                    matches = new File[0]; 
+                } else {
+                    matches = parentDir.toFile().listFiles((dir, name) -> {
+                        if (!name.endsWith(".info.json")) return false;
+                        String candidateBase = name.substring(0, name.length() - ".info.json".length());
+
+                        // Strongest rule: exact base match when available
+                        if (candidateBase.equalsIgnoreCase(baseName)) {
+                            return true;
+                        }
+
+                        // When output template has video id and run token, keep matches in the same run only
+                        if (expectedVideoId != null && expectedRunToken != null) {
+                            return candidateBase.contains("_" + expectedVideoId + "_")
+                                && candidateBase.endsWith("_" + expectedRunToken);
+                        }
+
+                        // If we only have video id, at least keep same video
+                        if (expectedVideoId != null) {
+                            return candidateBase.contains("_" + expectedVideoId + "_");
+                        }
+
+                        String cleanName = candidateBase.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+                        return cleanName.contains(cleanBase) || cleanBase.contains(cleanName);
+                    });
+                }
 
                 if (matches != null && matches.length > 0) {
-                    jf = matches[0];
+                    File best = matches[0];
+                    for (int i = 1; i < matches.length; i++) {
+                        if (matches[i].lastModified() > best.lastModified()) {
+                            best = matches[i];
+                        }
+                    }
+                    jf = best;
                 }
             }
             
-            System.out.println("[NatMP3 Debug] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
+            System.out.println("[MetadataService] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
 
             AudioMetadata metadata = null;
             if (jf.exists()) {
@@ -153,10 +184,18 @@ public class MetadataService {
                 });
                 
             } else {
-                System.out.println("[NatMP3 Warning] JSON could not be read. Applying fallback with the physical file name.");
+                System.out.println("[MetadataService] JSON could not be read. Applying fallback with the physical file name.");
                 
                 String cleanTitle = baseName.replaceAll("_320_kbps", "").replace("_", " ").trim();
                 entry.setTitle(cleanTitle);
+                
+                String thumb = coverArtService.fetchAndCropThumbnail(entry);
+                if (thumb != null && !thumb.isBlank()) {
+                    entry.setThumbnail(thumb);
+                    if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
+                        coverArtService.embedThumbnailIntoAudio(entry.getFilePath(), thumb, entry);
+                    }
+                }
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
                 
@@ -237,6 +276,34 @@ public class MetadataService {
                 try { metadataEdit.writeTagsOnly(entry.getFilePath(), entry); } catch (Exception ignored) {}
             });
         }
+    }
+
+    /**
+     * Extracts an 11-char YouTube ID from generated base names, when present.
+     * 
+     * @param baseName - The base name of the file
+     * @return The YouTube ID if present, otherwise null
+     */
+    private String extractVideoIdFromBase(String baseName) {
+        if (baseName == null || baseName.isBlank()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile(".*_([A-Za-z0-9_-]{11})_\\d{10,}$")
+            .matcher(baseName);
+        return m.matches() ? m.group(1) : null;
+    }
+
+    /**
+     * Extracts the run token (timestamp suffix) from generated base names, when present.
+     * 
+     * @param baseName - The base name of the file
+     * @return The run token if present, otherwise null
+     */
+    private String extractRunTokenFromBase(String baseName) {
+        if (baseName == null || baseName.isBlank()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile(".*_[A-Za-z0-9_-]{11}_(\\d{10,})$")
+            .matcher(baseName);
+        return m.matches() ? m.group(1) : null;
     }
 
     /**

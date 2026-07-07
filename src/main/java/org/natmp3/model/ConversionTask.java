@@ -34,6 +34,7 @@ public class  ConversionTask {
     private String quality;
     private long startedAtMs = 0L;
     private String sanitizedQualityToken;
+    private String fixedOutputTemplate;
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
     private volatile Process ytDlpProcess = null;
@@ -50,6 +51,14 @@ public class  ConversionTask {
      */
     public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
         Consumer<String> outputConsumer, String croppedThumbnailPath) {
+        this(youtubeUrl, outputPath, audioFormat, quality, outputConsumer, croppedThumbnailPath, null);
+    }
+
+    /**
+     * ConversionTask constructor with optional fixed output template.
+     */
+    public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
+        Consumer<String> outputConsumer, String croppedThumbnailPath, String fixedOutputTemplate) {
         this.youtubeUrl = youtubeUrl;
         this.outputPath = Paths.get(outputPath).toString();
         this.audioFormat = audioFormat;
@@ -57,6 +66,7 @@ public class  ConversionTask {
         this.status = "Pending";
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
+        this.fixedOutputTemplate = fixedOutputTemplate;
         this.sanitizedQualityToken = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
@@ -149,14 +159,18 @@ public class  ConversionTask {
         String sanitizedQuality = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
+        String runToken = String.valueOf(startedAtMs > 0 ? startedAtMs : System.currentTimeMillis());
 
         // avoids collision between mp4 vs mkv etc (same URL + same quality)
         String fmtTag = (audioFormat != null && !audioFormat.isBlank())
             ? audioFormat.trim().toLowerCase()
             : "out";
         String outTemplate = isVideoFormat
-            ? (outputPath + "/%(title)s_" + sanitizedQuality + "_" + fmtTag + ".%(ext)s")
-            : (outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s");
+            ? (outputPath + "/%(title)s_" + sanitizedQuality + "_%(id)s_" + fmtTag + "_" + runToken + ".%(ext)s")
+            : (outputPath + "/%(title)s_" + sanitizedQuality + "_%(id)s_" + runToken + ".%(ext)s");
+        if (fixedOutputTemplate != null && !fixedOutputTemplate.isBlank()) {
+            outTemplate = fixedOutputTemplate;
+        }
 
         if (isVideoFormat) {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
@@ -241,7 +255,7 @@ public class  ConversionTask {
                 "--add-metadata",
                 "--force-overwrites",
                 "--cookies", "cookies.txt",
-                "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                "-o", outTemplate,
                 youtubeUrl
             ));
             addAudioQualityArgs(args, audioFormat, quality);
@@ -260,7 +274,7 @@ public class  ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
-                    "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                    "-o", outTemplate,
                     youtubeUrl
                 ));
                 addAudioQualityArgs(argsFallback, audioFormat, quality);

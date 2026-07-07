@@ -2,6 +2,7 @@ package org.natmp3.view.utils;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Pane;
 
 import java.util.function.Consumer;
@@ -13,6 +14,14 @@ import java.util.function.Supplier;
 public final class MetadataEditor {
     private MetadataEditor() {}
 
+    /**
+     * Makes a Label editable by transforming it into a TextField on double-click.
+     * The new value is committed when the user presses Enter or when the TextField loses focus.
+     * 
+     * @param label - The Label to make editable
+     * @param currentValue - Supplier providing the current value of the Label
+     * @param onCommit - Consumer to handle the committed value
+     */
     public static void makeEditable(Label label, Supplier<String> currentValue, Consumer<String> onCommit) {
         label.setOnMouseClicked(ev -> {
             if (ev.getClickCount() == 2 && label.getParent() instanceof Pane parent) {
@@ -35,9 +44,8 @@ public final class MetadataEditor {
                 tf.setOnAction(e -> commit.run());
                 tf.focusedProperty().addListener((o, oldV, newV) -> { if (!newV) commit.run(); });
                 tf.setOnKeyPressed(e -> {
-                    switch (e.getCode()) {
-                        case ESCAPE -> cancel.run();
-                        default -> {}
+                    if (e.getCode() == KeyCode.ESCAPE) {
+                        cancel.run();
                     }
                 });
             }
