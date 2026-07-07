@@ -39,10 +39,10 @@ public final class PlaylistDialog {
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
                 String title   = msg.containsKey("playlist.dialog.title")
                         ? msg.getString("playlist.dialog.title")
-                        : "Playlist detected";
+                        : msg.getString("playlist.dialog.fallback.title");
                 String header  = msg.containsKey("playlist.dialog.header")
                         ? msg.getString("playlist.dialog.header")
-                        : "This is a playlist.";
+                        : msg.getString("playlist.dialog.fallback.header");
                 String content = msg.containsKey(
                         isVideoFormat ? "playlist.dialog.content.video"
                                 : "playlist.dialog.content.audio")
@@ -50,8 +50,8 @@ public final class PlaylistDialog {
                         ? "playlist.dialog.content.video"
                         : "playlist.dialog.content.audio")
                 : (isVideoFormat
-                        ? "Do you want to convert ALL videos in the playlist or just the current one?"
-                        : "Do you want to convert ALL tracks in the playlist or just the current one?");
+                        ? msg.getString("playlist.dialog.fallback.content.video")
+                        : msg.getString("playlist.dialog.fallback.content.audio"));
 
                 String allText = msg.containsKey(
                         isVideoFormat ? "playlist.dialog.all_videos"
@@ -59,7 +59,9 @@ public final class PlaylistDialog {
                 ? msg.getString(isVideoFormat
                         ? "playlist.dialog.all_videos"
                         : "playlist.dialog.all_tracks")
-                : (isVideoFormat ? "All videos" : "All tracks");
+                : (isVideoFormat
+                        ? msg.getString("playlist.dialog.fallback.all_videos")
+                        : msg.getString("playlist.dialog.fallback.all_tracks"));
 
                 String oneText = msg.containsKey(
                         isVideoFormat ? "playlist.dialog.one_video"
@@ -67,11 +69,13 @@ public final class PlaylistDialog {
                 ? msg.getString(isVideoFormat
                         ? "playlist.dialog.one_video"
                         : "playlist.dialog.one_track")
-                : (isVideoFormat ? "Just this video" : "Just this track");
+                : (isVideoFormat
+                        ? msg.getString("playlist.dialog.fallback.one_video")
+                        : msg.getString("playlist.dialog.fallback.one_track"));
 
                 String cancelText = msg.containsKey("playlist.dialog.cancel")
                         ? msg.getString("playlist.dialog.cancel")
-                        : "Cancel";
+                        : msg.getString("playlist.dialog.fallback.cancel");
 
                 Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
                 confirm.setTitle(title);
