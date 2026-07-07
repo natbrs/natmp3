@@ -1,9 +1,12 @@
 package org.natmp3.view.dialogs;
 
+import org.natmp3.config.LanguageConfig;
+
 import javafx.scene.control.Alert;
 import javafx.scene.control.Dialog;
 import javafx.stage.Stage;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 
 /**
@@ -21,15 +24,16 @@ public final class FileLockedDialog {
      * @param centerDialogFunction - Function to center the dialog
      */
     public static void showLockedWarning(Stage owner, List<String> lockedFiles, BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
         Alert alert = new Alert(Alert.AlertType.WARNING);
-        alert.setTitle("File in Use");
-        alert.setHeaderText("Cannot delete active conversion(s)");
+        alert.setTitle(messages.getString("dialog.file_locked.title"));
+        alert.setHeaderText(messages.getString("dialog.file_locked.header"));
 
-        StringBuilder sb = new StringBuilder("The following file(s) are currently open or playing in another program :\n\n");
+        StringBuilder sb = new StringBuilder(messages.getString("dialog.file_locked.body.prefix")).append("\n\n");
         for (String name : lockedFiles) {
             sb.append(name).append("\n");
         }
-        sb.append("\nPlease close the player or application using them and try again.");
+        sb.append("\n").append(messages.getString("dialog.file_locked.body.suffix"));
         alert.setContentText(sb.toString());
 
         if (centerDialogFunction != null && owner != null) {
