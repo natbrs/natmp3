@@ -278,76 +278,73 @@ public class CoverArtService {
             System.out.println("[CoverArtService] Target file is missing or still locked by Windows. Aborting embed for: " + audioPath);
             return;
         }
+        synchronized (MediaFileHelper.getMediaMutationLock(audioFile.getAbsolutePath())) {
+            String ext = MediaFileHelper.getFileExtension(audioFile.getAbsolutePath());
+            if (ext == null) return;
 
-        String ext = MediaFileHelper.getFileExtension(audioFile.getAbsolutePath());
-        if (ext == null) return;
-        
-        File outTmp = new File(audioFile.getParentFile(), audioFile.getName() + ".tmp_embed." + ext);
-        List<String> meta = buildMetadataArgs(entry);
-        List<String> cmd = new ArrayList<>();
+            File outTmp = new File(audioFile.getParentFile(), audioFile.getName() + ".tmp_embed." + ext);
+            List<String> meta = buildMetadataArgs(entry);
+            List<String> cmd = new ArrayList<>();
 
-        // Build FFmpeg command arguments
-        cmd.add("ffmpeg"); cmd.add("-y");
-        cmd.add("-i"); cmd.add(audioFile.getAbsolutePath());
-        cmd.add("-i"); cmd.add(coverFile.getAbsolutePath());
+            cmd.add(org.natmp3.config.BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
+            cmd.add("-y");
+            cmd.add("-i"); cmd.add(audioFile.getAbsolutePath());
+            cmd.add("-i"); cmd.add(coverFile.getAbsolutePath());
+            cmd.add("-map"); cmd.add("0:a");
+            cmd.add("-map"); cmd.add("1:v");
 
-        // Map audio and video streams correctly
-        cmd.add("-map"); cmd.add("0:a");
-        cmd.add("-map"); cmd.add("1:v");
-
-        switch (ext) {
-            case "mp3" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-                cmd.add("-id3v2_version"); cmd.add("3");
-                cmd.add("-write_id3v1"); cmd.add("1");
-                cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
-                cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
+            switch (ext) {
+                case "mp3" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                    cmd.add("-id3v2_version"); cmd.add("3");
+                    cmd.add("-write_id3v1"); cmd.add("1");
+                    cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
+                    cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
+                }
+                case "flac" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("mjpeg");
+                    cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
+                    cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
+                }
+                case "m4a", "aac", "wav" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                }
+                default -> { return; }
             }
-            case "flac" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("mjpeg");
-                cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
-                cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
-            }
-            case "m4a", "aac", "wav" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-            }
-            default -> { return; }
-        }
-        
-        cmd.add("-disposition:v"); cmd.add("attached_pic");
-        cmd.addAll(meta);
-        cmd.add(outTmp.getAbsolutePath());
-        
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            
-            try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                while (r.readLine() != null) {}
-            }
-            
-            int code = p.waitFor(); 
-            if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
-                System.gc();
-                
-                Path tempPath = outTmp.toPath();
-                Path targetPath = audioFile.toPath();
 
-                moveWithRetry(tempPath, targetPath);
-        
-                entry.setThumbnail(coverPath);
-                System.out.println("[CoverArtService] Cover successfully embedded in: " + audioFile.getName());
-            } else {
+            cmd.add("-disposition:v"); cmd.add("attached_pic");
+            cmd.addAll(meta);
+            cmd.add(outTmp.getAbsolutePath());
+
+            try {
+                ProcessBuilder pb = new ProcessBuilder(cmd);
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+
+                try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                    while (r.readLine() != null) {}
+                }
+
+                int code = p.waitFor();
+                if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
+                    Path tempPath = outTmp.toPath();
+                    Path targetPath = audioFile.toPath();
+
+                    moveWithRetry(tempPath, targetPath);
+
+                    entry.setThumbnail(coverPath);
+                    System.out.println("[CoverArtService] Cover successfully embedded in: " + audioFile.getName());
+                } else {
+                    if (outTmp.exists()) outTmp.delete();
+                }
+            } catch (Exception e) {
                 if (outTmp.exists()) outTmp.delete();
+                System.out.println("[CoverArtService] Embed cover error on Windows: " + e.getMessage());
+                e.printStackTrace();
             }
-        } catch (Exception e) {
-            if (outTmp.exists()) outTmp.delete();
-            System.out.println("[CoverArtService] Embed cover error on Windows: " + e.getMessage());
-            e.printStackTrace();
         }
     }
 
@@ -360,19 +357,7 @@ public class CoverArtService {
      * @throws InterruptedException - If the thread is interrupted during sleep
      */
     private void moveWithRetry(Path source, Path target) throws IOException, InterruptedException {
-        IOException last = null;
-        for (int i = 0; i < 10; i++) {
-            try {
-                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-                return;
-            } catch (IOException e) {
-                last = e;
-                Thread.sleep(150);
-            }
-        }
-        if (last != null) {
-            throw last;
-        }
+        MediaFileHelper.replaceFileWithRetry(source, target, 20, 200);
     }
 
     /**
@@ -429,9 +414,9 @@ public class CoverArtService {
                 }
 
                 if ((cleanTarget.length() >= 5 && cleanDiskName.length() >= 5
-                        && ConverterController.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82)
+                        && MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82)
                     || (titleTarget.length() >= 5 && cleanDiskName.length() >= 5
-                        && ConverterController.calculateJaccardSimilarity(titleTarget, cleanDiskName) > 0.82)) {
+                        && MediaFileHelper.calculateJaccardSimilarity(titleTarget, cleanDiskName) > 0.82)) {
                     return diskFile;
                 }
             }

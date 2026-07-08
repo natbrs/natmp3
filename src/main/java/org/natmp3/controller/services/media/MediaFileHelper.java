@@ -1,13 +1,29 @@
 package org.natmp3.controller.services.media;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /*
  * MediaFileHelper provides utility methods for handling media files.
  */
 public final class MediaFileHelper {
-    public MediaFileHelper() {}
+    private static final ConcurrentHashMap<String, Object> MEDIA_MUTATION_LOCKS = new ConcurrentHashMap<>();
+
+    /**
+     * Private constructor to prevent instantiation of this utility class.
+     */
+    private MediaFileHelper() {}
 
     /**
      * Finds the most recently modified file with the given extension in the specified directory
@@ -60,5 +76,206 @@ public final class MediaFileHelper {
         if (filePath == null) return null;
         int dot = filePath.lastIndexOf('.');
         return (dot > 0 && dot < filePath.length() - 1) ? filePath.substring(dot + 1).toLowerCase() : null;
+    }
+
+    /**
+     * Returns a stable lock object for serializing ffmpeg-based writes to the same media file.
+     * 
+     * @param filePath - The path of the media file to lock
+     * @return A lock object for synchronizing access to the media file
+     */
+    public static Object getMediaMutationLock(String filePath) {
+        String key = filePath != null ? new File(filePath).getAbsolutePath().toLowerCase() : "";
+        return MEDIA_MUTATION_LOCKS.computeIfAbsent(key, ignored -> new Object());
+    }
+
+    /**
+     * Waits until the file exists, has content, and can be opened for read/write.
+     * 
+     * @param file - The file to check
+     * @param attempts - Number of attempts to check
+     * @param delayMs - Delay between attempts in milliseconds
+     * @return true if the file is writable, false otherwise
+     */
+    public static boolean waitUntilWritable(File file, int attempts, long delayMs) {
+        if (file == null) return false;
+        for (int i = 0; i < attempts; i++) {
+            if (file.exists() && file.isFile() && file.length() > 0) {
+                try (RandomAccessFile raf = new RandomAccessFile(file, "rw")) {
+                    return true;
+                } catch (IOException ignored) {
+                }
+            }
+
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Replaces the target file with the source file, retrying to survive transient Windows locks.
+     * 
+     * @param source - The source file path
+     * @param target - The target file path
+     * @param attempts - Number of attempts to try
+     * @param delayMs - Delay between attempts in milliseconds
+     * @throws IOException - If the operation fails after all attempts
+     * @throws InterruptedException - If the thread is interrupted during sleep
+     */
+    public static void replaceFileWithRetry(Path source, Path target, int attempts, long delayMs)
+        throws IOException, InterruptedException {
+        IOException last = null;
+        for (int i = 0; i < attempts; i++) {
+            try {
+                File targetFile = target != null ? target.toFile() : null;
+                if (targetFile != null && targetFile.exists() && !waitUntilWritable(targetFile, 1, 0)) {
+                    Thread.sleep(delayMs);
+                    continue;
+                }
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException e) {
+                last = e;
+                Thread.sleep(delayMs);
+            }
+        }
+        if (last != null) {
+            throw last;
+        }
+    }
+
+    /**
+     * Resolves a possibly broken file path by scanning sibling files using id/token and safe title matching.
+     * 
+     * @param brokenFile - The potentially broken file path
+     * @param expectedTitle - The expected title of the media file
+     * @return The resolved file if found, otherwise the original broken file
+     */
+    public static File resolveRealFileFallback(File brokenFile, String expectedTitle) {
+        if (brokenFile == null) return null;
+        try {
+            File parentDir = brokenFile.getParentFile();
+            if (parentDir == null || !parentDir.exists()) return brokenFile;
+
+            String brokenName = brokenFile.getName();
+            String brokenLower = brokenName.toLowerCase(Locale.ROOT);
+            String targetExt = brokenLower.contains(".")
+                ? brokenLower.substring(brokenLower.lastIndexOf('.'))
+                : ".mp3";
+
+            String targetBase = brokenLower.contains(".")
+                ? brokenLower.substring(0, brokenLower.lastIndexOf('.'))
+                : brokenLower;
+
+            Matcher idRun = Pattern.compile(".*_([A-Za-z0-9_-]{11})_(\\d{10,})$").matcher(targetBase);
+            String targetVideoId = idRun.matches() ? idRun.group(1).toLowerCase(Locale.ROOT) : null;
+            String targetRunToken = idRun.matches() ? idRun.group(2) : null;
+
+            String cleanTarget = expectedTitle != null
+                ? expectedTitle.replaceAll("(?i)[_-]?\\d+\\s*kbps", "")
+                    .replaceAll("[^\\p{L}\\p{N}]", "")
+                    .toLowerCase(Locale.ROOT)
+                : "";
+
+            File[] filesInDir = parentDir.listFiles();
+            if (filesInDir == null) return brokenFile;
+
+            for (File diskFile : filesInDir) {
+                if (!diskFile.isFile()) continue;
+
+                String diskNameLower = diskFile.getName().toLowerCase(Locale.ROOT);
+                if (!diskNameLower.endsWith(targetExt)) continue;
+
+                if (targetVideoId != null
+                    && targetRunToken != null
+                    && diskNameLower.contains("_" + targetVideoId + "_")
+                    && diskNameLower.endsWith("_" + targetRunToken + targetExt)) {
+                    return diskFile;
+                }
+
+                String diskBaseName = diskNameLower.contains(".")
+                    ? diskNameLower.substring(0, diskNameLower.lastIndexOf('.'))
+                    : diskNameLower;
+                String diskWithoutQuality = diskBaseName.replaceAll("(?i)[_-]?\\d+\\s*kbps", "");
+                String cleanDiskName = diskWithoutQuality.replaceAll("[^\\p{L}\\p{N}]", "");
+
+                if (cleanTarget.isBlank() || cleanTarget.length() <= 2 || cleanDiskName.isBlank()) {
+                    continue;
+                }
+
+                boolean isMatch = cleanTarget.length() > 4
+                    ? cleanDiskName.contains(cleanTarget) || cleanTarget.contains(cleanDiskName)
+                    : cleanDiskName.equals(cleanTarget);
+
+                if (isMatch || calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
+                    return diskFile;
+                }
+            }
+        } catch (Exception ignored) {
+            // Keep original path if fallback fails.
+        }
+        return brokenFile;
+    }
+
+    /**
+     * Returns true when a file is currently locked by another process on Windows.
+     * 
+     * @param file - The file to check
+     * @return true if the file is locked, false otherwise
+     */
+    public static boolean isLockedOnWindows(File file) {
+        if (file == null || !file.exists() || !file.isFile()) return false;
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("win")) return false;
+
+        boolean lockDetected = false;
+        try (RandomAccessFile raf = new RandomAccessFile(file, "rw");
+             FileChannel channel = raf.getChannel()) {
+            try (FileLock lock = channel.tryLock()) {
+                if (lock == null) {
+                    lockDetected = true;
+                }
+            }
+        } catch (Exception ex) {
+            lockDetected = true;
+        }
+
+        if (!lockDetected) {
+            File testBak = new File(file.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + file.getName());
+            if (file.renameTo(testBak)) {
+                testBak.renameTo(file);
+            } else {
+                lockDetected = true;
+            }
+        }
+        return lockDetected;
+    }
+
+    /**
+     * Calculates the Jaccard similarity between two strings based on character sets.
+     * 
+     * @param str1 - The first string to compare
+     * @param str2 - The second string to compare
+     * @return A double value representing the Jaccard similarity between the two strings
+     */
+    public static double calculateJaccardSimilarity(String str1, String str2) {
+        if (str1 == null || str2 == null) return 0.0;
+        if (str1.equals(str2)) return 1.0;
+
+        int matchingChars = 0;
+        int minLength = Math.min(str1.length(), str2.length());
+        if (minLength == 0) return 0.0;
+
+        for (int i = 0; i < minLength; i++) {
+            if (str1.charAt(i) == str2.charAt(i)) {
+                matchingChars++;
+            }
+        }
+        return (double) matchingChars / minLength;
     }
 }

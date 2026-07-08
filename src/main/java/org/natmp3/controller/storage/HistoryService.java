@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.MediaFileHelper;
 
 /**
  * HistoryService handles add/remove/delete operations and persistence for conversion history.
@@ -228,7 +229,7 @@ public class HistoryService {
                             isMatch = cleanDiskName.equals(cleanTarget);
                         }
                         
-                        if (isMatch || calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
+                        if (isMatch || MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
                             System.out.println("[HistoryService] Real file matched by similarity safely: " + diskFile.getName());
                             return diskFile;
                         }
@@ -239,29 +240,6 @@ public class HistoryService {
             System.err.println("[HistoryService] Error while trying to resolve encoding fallback: " + e.getMessage());
         }
         return brokenFile;
-    }
-
-    /**
-     * Helper method to calculate the similarity ratio between two strings based on matching positions
-     * 
-     * @param str1 - First cleaned string
-     * @param str2 - Second cleaned string
-     * @return A similarity score between 0.0 and 1.0
-     */
-    public static double calculateJaccardSimilarity(String str1, String str2) {
-        if (str1 == null || str2 == null) return 0.0;
-        if (str1.equals(str2)) return 1.0;
-        
-        int matchingChars = 0;
-        int minLength = Math.min(str1.length(), str2.length());
-        if (minLength == 0) return 0.0;
-        
-        for (int i = 0; i < minLength; i++) {
-            if (str1.charAt(i) == str2.charAt(i)) {
-                matchingChars++;
-            }
-        }
-        return (double) matchingChars / minLength;
     }
 
     /**

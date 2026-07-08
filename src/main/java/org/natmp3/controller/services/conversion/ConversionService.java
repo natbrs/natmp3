@@ -24,7 +24,6 @@ import javafx.scene.control.ListView;
 
 import java.io.File;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1097,6 +1096,25 @@ public class ConversionService {
      */
     public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
         metadataService.updateMetadataField(entry, field, value, writeToFile);
+    }
+
+    /**
+     * Persists all current metadata fields of an entry in one write pass.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     */
+    public void persistMetadata(ConversionEntry entry) {
+        metadataService.persistMetadata(entry);
+    }
+
+    /**
+     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     * @param coverPath - Optional cover art path to embed
+     */
+    public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
+        metadataService.persistMetadataWithCover(entry, coverPath);
     }
 
     /**

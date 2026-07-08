@@ -272,10 +272,51 @@ public class MetadataService {
         saveHistory();
 
         if (writeToFile && entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
-            executor.submit(() -> {
-                try { metadataEdit.writeTagsOnly(entry.getFilePath(), entry); } catch (Exception ignored) {}
-            });
+            persistMetadata(entry);
         }
+    }
+
+    /**
+     * Persists the current in-memory metadata state of the entry to disk.
+     */
+    public void persistMetadata(ConversionEntry entry) {
+        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+            return;
+        }
+        executor.submit(() -> {
+            try {
+                metadataEdit.writeTagsOnly(entry.getFilePath(), entry);
+            } catch (Exception e) {
+                System.out.println("[MetadataService] Failed to persist metadata: " + e.getMessage());
+            }
+            Platform.runLater(this::refreshListOnly);
+            saveHistory();
+        });
+    }
+
+    /**
+     * Persists metadata and optional cover art in a single background operation.
+     * 
+     * @param entry - Conversion entry
+     * @param coverPath - Optional cover art path to embed
+     */
+    public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
+        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+            return;
+        }
+        executor.submit(() -> {
+            try {
+                if (coverPath != null && !coverPath.isBlank()) {
+                    coverArtService.updateCoverArt(entry, coverPath, true);
+                } else {
+                    metadataEdit.writeTagsOnly(entry.getFilePath(), entry);
+                }
+            } catch (Exception e) {
+                System.out.println("[MetadataService] Failed to persist metadata/cover: " + e.getMessage());
+            }
+            Platform.runLater(this::refreshListOnly);
+            saveHistory();
+        });
     }
 
     /**
