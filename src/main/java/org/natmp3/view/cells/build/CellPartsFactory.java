@@ -4,6 +4,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
@@ -284,6 +285,10 @@ public final class CellPartsFactory {
         Label sizeLabel = new Label();
         sizeLabel.getStyleClass().add("format-label");
         sizeLabel.setAlignment(Pos.CENTER_LEFT);
+        sizeLabel.setMinWidth(Region.USE_PREF_SIZE);
+        sizeLabel.setTextOverrun(OverrunStyle.CLIP);
+        sizeLabel.setEllipsisString("");
+        sizeLabel.setWrapText(false);
 
         Label qualityLabel = new Label();
         qualityLabel.getStyleClass().add("format-label");
@@ -300,6 +305,7 @@ public final class CellPartsFactory {
         HBox yearBox = new HBox(6, yearIcon, yearValue);
         HBox genreBox = new HBox(6, genreIcon, genreValue);
         HBox sizeBox = new HBox(8, qualityLabel, sizeSpacer, sizeLabel);
+        HBox.setHgrow(sizeLabel, Priority.NEVER);
 
         titleBox.getStyleClass().add("meta-box");
         artistBox.getStyleClass().add("meta-box");
