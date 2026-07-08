@@ -1,5 +1,6 @@
 package org.natmp3.controller;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
@@ -10,6 +11,7 @@ import java.util.function.Consumer;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
+import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
@@ -208,6 +210,25 @@ public class ConverterController {
     }
 
     /**
+     * Persists all current metadata fields of an entry in one write pass.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     */
+    public void persistMetadata(ConversionEntry entry) {
+        conversionService.persistMetadata(entry);
+    }
+
+    /**
+     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     * @param coverPath - Optional cover art path to embed  
+     */
+    public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
+        conversionService.persistMetadataWithCover(entry, coverPath);
+    }
+
+    /**
      * Update cover art for a conversion entry
      * 
      * @param entry - ConversionEntry to update
@@ -217,7 +238,7 @@ public class ConverterController {
     public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
         conversionService.updateCoverArt(entry, newImagePath, embed);
         if (historyListView != null) {
-            javafx.application.Platform.runLater(historyListView::refresh);
+            Platform.runLater(historyListView::refresh);
         }
     }
 
@@ -262,17 +283,6 @@ public class ConverterController {
         return brokenFile;
     }
 
-    /**
-     * Calculates the Jaccard similarity between two strings, typically used for comparing file names or titles.
-     * 
-     * @param standardName - The standard or reference name
-     * @param diskName - The name from disk or the name to compare against the standard
-     * @return A double value representing the Jaccard similarity (0.0 to 1.0) between the two names
-     */
-    public static double calculateJaccardSimilarity(String standardName, String diskName) {
-        return HistoryService.calculateJaccardSimilarity(standardName, diskName);
-    }
-    
     /**
      * Shutdown the controller services
      */

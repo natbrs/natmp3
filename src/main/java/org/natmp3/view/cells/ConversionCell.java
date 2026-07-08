@@ -91,6 +91,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             this::handleCopyUrl,
             entry -> {
                 if (entry == null) return;
+                if (!actions.canEditMetadata(entry)) return;
                 EditMetadataDialog.show(primaryStage, entry, this.converterController);
                 ListView<ConversionEntry> lv = getListView();
                 if (lv != null) Platform.runLater(lv::refresh);
@@ -134,7 +135,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             () -> { ConversionEntry e = getItem(); return e != null ? e.getAlbum() : null; },
             newVal -> metadataCommitter.commit(getItem(), "album", newVal, metadataViewParts, getListView())
         );
-        MetadataEditor.makeEditable(ui.yearValue,
+        MetadataEditor.makeEditableNumeric(ui.yearValue,
             () -> { ConversionEntry e = getItem(); return e != null ? e.getYear() : null; },
             newVal -> metadataCommitter.commit(getItem(), "year", newVal, metadataViewParts, getListView())
         );

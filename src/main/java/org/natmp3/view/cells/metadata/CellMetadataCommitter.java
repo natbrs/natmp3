@@ -4,10 +4,16 @@ import javafx.application.Platform;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tooltip;
+import javafx.stage.Stage;
+
+import java.io.File;
 import java.util.Objects;
+import java.util.List;
 
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.MediaFileHelper;
+import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.cells.support.CellTextFormat;
 import org.natmp3.view.utils.MetadataText;
 
@@ -85,14 +91,29 @@ public final class CellMetadataCommitter {
         if (entry == null || controller == null || field == null || view == null) return;
 
         String normalized = CellTextFormat.normalizeBlankToNull(newVal);
+        if ("year".equals(field) && normalized != null) {
+            normalized = normalized.replaceAll("\\D", "");
+            if (normalized.isBlank()) {
+                normalized = null;
+            }
+        }
+        final String normalizedFinal = normalized;
         String oldVal = getFieldValue(entry, field);
-        boolean changed = !Objects.equals(oldVal, normalized);
+        boolean changed = !Objects.equals(oldVal, normalizedFinal);
 
-        if (!applyToEntry(entry, field, normalized)) return;
-        Platform.runLater(() -> applyToView(view, field, normalized));
+        if (changed && isWindowsLocked(entry)) {
+            File f = resolveEntryFile(entry);
+            String name = (f != null && f.getName() != null) ? f.getName() : "audio";
+            Stage owner = resolveOwner(listView);
+            FileLockedDialog.showLockedWarning(owner, List.of(name), null);
+            return;
+        }
+
+        if (!applyToEntry(entry, field, normalizedFinal)) return;
+        Platform.runLater(() -> applyToView(view, field, normalizedFinal));
 
         if (changed) {
-            controller.updateMetadataField(entry, field, normalized, true);
+            controller.updateMetadataField(entry, field, normalizedFinal, true);
         }
 
         if (listView != null) {
@@ -158,5 +179,52 @@ public final class CellMetadataCommitter {
 
         target.setText(CellTextFormat.safeGet(normalized));
         target.setTooltip(!MetadataText.isMissing(normalized) ? new Tooltip(normalized) : null);
+    }
+
+    /**
+     * Checks if the file associated with the ConversionEntry is locked on Windows.
+     *  
+     * @param entry - The ConversionEntry to check
+     * @return true if the file is locked on Windows, false otherwise
+     */
+    private boolean isWindowsLocked(ConversionEntry entry) {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (!os.contains("win")) return false;
+        File f = resolveEntryFile(entry);
+        return MediaFileHelper.isLockedOnWindows(f);
+    }
+
+    /**
+     * Resolves the real file for a ConversionEntry, using fallback if necessary.
+     * 
+     * @param entry - The ConversionEntry to resolve the file for
+     * @return The resolved File object, or null if it cannot be resolved
+     */
+    private File resolveEntryFile(ConversionEntry entry) {
+        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+            return null;
+        }
+        File f = new File(entry.getFilePath());
+        if (!f.exists() && controller != null) {
+            f = controller.resolveRealFileFallback(f, entry.getTitle());
+            if (f != null && f.exists()) {
+                entry.setFilePath(f.getAbsolutePath());
+            }
+        }
+        return f;
+    }
+
+    /**
+     * Resolves the owner Stage for the ListView, used for dialog ownership.
+     * 
+     * @param listView - The ListView whose scene's window is to be resolved
+     * @return The Stage that owns the ListView, or null if it cannot be resolved
+     */
+    private Stage resolveOwner(ListView<ConversionEntry> listView) {
+        if (listView == null || listView.getScene() == null) return null;
+        if (listView.getScene().getWindow() instanceof Stage stage) {
+            return stage;
+        }
+        return null;
     }
 }

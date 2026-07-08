@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.natmp3.controller.services.media.MediaFileHelper;
+
 /*
  * Utility class for handling file size formatting and retrieval.
  */
@@ -123,7 +125,7 @@ public final class FileSize {
                     ? cleanDiskName.contains(cleanTarget) || cleanTarget.contains(cleanDiskName)
                     : cleanDiskName.equals(cleanTarget);
 
-                if (isMatch || calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
+                if (isMatch || MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
                     return diskFile;
                 }
             }
@@ -132,30 +134,7 @@ public final class FileSize {
         }
         return brokenFile;
     }
-
-    /**
-     * Calculates the Jaccard similarity between two strings, which is a measure of how similar the two strings are.
-     * 
-     * @param str1 - The first string to compare.
-     * @param str2 - The second string to compare.
-     * @return A double value representing the Jaccard similarity between the two strings.
-     */
-    private static double calculateJaccardSimilarity(String str1, String str2) {
-        if (str1 == null || str2 == null) return 0.0;
-        if (str1.equals(str2)) return 1.0;
-
-        int matchingChars = 0;
-        int minLength = Math.min(str1.length(), str2.length());
-        if (minLength == 0) return 0.0;
-
-        for (int i = 0; i < minLength; i++) {
-            if (str1.charAt(i) == str2.charAt(i)) {
-                matchingChars++;
-            }
-        }
-        return (double) matchingChars / minLength;
-    }
-
+    
     /**
      * Converts a byte size into a human-readable string with appropriate units (B, KB, MB, GB, TB).
      * 

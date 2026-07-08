@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import org.natmp3.config.AppConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.view.dialogs.ConfirmationDialog;
 import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.utils.OsActions;
@@ -75,8 +76,10 @@ public final class CellActions {
         // Abort execution if the file still does not exist or points to a directory
         if (!file.exists() || file.isDirectory()) return;
 
-        try { 
-            OsActions.openFile(file); 
+        try {
+            synchronized (MediaFileHelper.getMediaMutationLock(file.getAbsolutePath())) {
+                OsActions.openFile(file);
+            }
         } catch (Exception ignored) {}
     }
 
@@ -361,5 +364,35 @@ public final class CellActions {
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
         if (controller == null || entry == null) return;
         controller.retryConversion(entry, downloadDirectory);
+    }
+
+    /**
+     * Checks whether metadata editing can start. On Windows, warns if the media file is in use.
+     * 
+     * @param entry - The conversion entry to check for metadata editing eligibility
+     * @return true if metadata editing can proceed, false if the file is locked or entry is invalid
+     */
+    public boolean canEditMetadata(ConversionEntry entry) {
+        if (entry == null) return false;
+        if (!System.getProperty("os.name").toLowerCase().contains("win")) return true;
+
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return true;
+
+        File f = new File(path);
+        if (!f.exists() && controller != null) {
+            f = controller.resolveRealFileFallback(f, entry.getTitle());
+            if (f != null && f.exists()) {
+                entry.setFilePath(f.getAbsolutePath());
+            }
+        }
+        if (!f.exists() || !f.isFile()) return true;
+
+        if (MediaFileHelper.isLockedOnWindows(f)) {
+            Stage owner = resolveOwner();
+            FileLockedDialog.showLockedWarning(owner, java.util.List.of(f.getName()), centerDialogFunction);
+            return false;
+        }
+        return true;
     }
 }
