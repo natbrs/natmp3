@@ -412,15 +412,25 @@ public class ConversionService {
             return;
         }
 
-        // Detect final destination for .avi/.mov
-        if (outputLine.contains("[VideoConvertor] Converting video from mp4 to")) {
-            int idx = outputLine.indexOf("Destination:");
+        // Detect final destination for converted formats (e.g. webm -> avi/mov)
+        if (outputLine.contains("[VideoConvertor]") && outputLine.contains("Destination:")) {
+            int idx = outputLine.lastIndexOf("Destination:");
             if (idx != -1) {
                 String dest = outputLine.substring(idx + "Destination:".length()).trim();
-                entry.setFilePath(dest);
-                Platform.runLater(() -> {
-                    if (historyListView != null) historyListView.refresh();
-                });
+                if (!dest.isBlank()) {
+                    updateEntryOutputState(entry, dest);
+                }
+            }
+        }
+        // Metadata post-processor line points to authoritative final file path
+        else if (outputLine.contains("[Metadata] Adding metadata to \"") && outputLine.endsWith("\"")) {
+            int q1 = outputLine.indexOf('"');
+            int q2 = outputLine.lastIndexOf('"');
+            if (q1 != -1 && q2 != -1 && q2 > q1) {
+                String dest = outputLine.substring(q1 + 1, q2).trim();
+                if (!dest.isBlank()) {
+                    updateEntryOutputState(entry, dest);
+                }
             }
         }
         // Detect final destination for .mp4/.mkv (yt-dlp merge)
@@ -429,29 +439,67 @@ public class ConversionService {
             int q2 = outputLine.lastIndexOf('"');
             if (q1 != -1 && q2 != -1 && q2 > q1) {
                 String dest = outputLine.substring(q1 + 1, q2);
-                entry.setFilePath(dest);
-                Platform.runLater(() -> {
-                    if (historyListView != null) historyListView.refresh();
-                });
+                // For AVI/MOV, merger output is an intermediate WEBM that will be converted later.
+                if (!isAviOrMov(format)) {
+                    updateEntryOutputState(entry, dest);
+                }
             }
         }
         // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp "Destination: ..."
         else if (outputLine.startsWith("Destination: ")) {
             String path = outputLine.substring("Destination: ".length()).trim();
-            entry.setFilePath(path);
-            Platform.runLater(() -> {
-                if (historyListView != null) historyListView.refresh();
-            });
+            if (!isIntermediateDestination(path)) {
+                updateEntryOutputState(entry, path);
+            }
         }
         if (outputLine.startsWith("status: failed")) {
             handleConversionFailure(entry);
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
-        } else if (outputLine.contains("[merger] merging formats into")) {
+        } else if (lower.contains("[merger] merging formats into") && !isAviOrMov(format)) {
             handleVideoMergeComplete(outputLine, entry, downloadDirectory, format);
         } else if (outputLine.startsWith("status: conversion completed successfully.")) {
             handleVideoConversionComplete(entry, downloadDirectory, format);
         }
+    }
+
+    /**
+     * Updates entry output path/format and immediately refreshes UI and persisted history.
+     * 
+     * @param entry - The conversion entry to update.
+     * @param filePath - The new file path to set for the entry.
+     */
+    private void updateEntryOutputState(ConversionEntry entry, String filePath) {
+        if (entry == null || filePath == null || filePath.isBlank()) return;
+        entry.setFilePath(filePath);
+        String ext = MediaFileHelper.getFileExtension(filePath);
+        if (ext != null && !ext.isBlank()) {
+            entry.setFormat(ext);
+        }
+        Platform.runLater(() -> {
+            if (historyListView != null) historyListView.refresh();
+            try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+        });
+    }
+
+    /**
+     * Returns true for containers that use a WEBM intermediate before final conversion.
+     * 
+     * @param format - Media format
+     */
+    private boolean isAviOrMov(String format) {
+        return "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
+    }
+
+    /**
+     * Returns true when destination path points to a fragment/intermediate media file.
+     * 
+     * @param path - Destination path
+     */
+    private boolean isIntermediateDestination(String path) {
+        if (path == null || path.isBlank()) return false;
+        String lower = path.toLowerCase();
+        return lower.matches(".*\\.f\\d+\\..+");
     }
 
     /**

@@ -85,7 +85,7 @@ public final class FileSize {
                 ? brokenLower.substring(0, brokenLower.lastIndexOf('.'))
                 : brokenLower;
 
-            Matcher idRun = Pattern.compile(".*_([A-Za-z0-9_-]{11})_(\\d{10,})$").matcher(targetBase);
+            Matcher idRun = Pattern.compile(".*_([A-Za-z0-9_-]{11})(?:_[a-z0-9]{3,4})?_(\\d{10,})$").matcher(targetBase);
             String targetVideoId = idRun.matches() ? idRun.group(1).toLowerCase(Locale.ROOT) : null;
             String targetRunToken = idRun.matches() ? idRun.group(2) : null;
 
