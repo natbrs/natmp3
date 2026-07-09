@@ -411,8 +411,9 @@ public class  ConversionTask {
                     if (outputConsumer != null) outputConsumer.accept("ERROR: Video unavailable or removed.");
                 }
                 // Capture destinations
-                if (line.contains("] Destination: ")) {
-                    String dest = line.substring(line.indexOf("] Destination: ") + 15).trim();
+                if (line.contains("Destination:")) {
+                    int idx = line.lastIndexOf("Destination:");
+                    String dest = line.substring(idx + "Destination:".length()).trim();
                     lastOutputFile = dest;
                     if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
                 } else if (line.startsWith("Destination: ")) {
