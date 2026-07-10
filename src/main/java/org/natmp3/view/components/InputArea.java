@@ -1,5 +1,6 @@
 package org.natmp3.view.components;
 
+import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
@@ -162,7 +163,7 @@ public class InputArea {
 
         HBox inputBox = new HBox(0, youtubeUrlField, formatComboBox, convertButton);
         inputBox.setSpacing(0);
-        inputBox.setPadding(javafx.geometry.Insets.EMPTY);
+        inputBox.setPadding(Insets.EMPTY);
         HBox.setHgrow(youtubeUrlField, Priority.ALWAYS);
         HBox.setHgrow(formatComboBox, Priority.NEVER);
         HBox.setHgrow(convertButton, Priority.NEVER);
@@ -182,7 +183,7 @@ public class InputArea {
 
         HBox secondRow = new HBox(0, pasteUrlButton, qualityCombo);
         secondRow.setSpacing(0);
-        secondRow.setPadding(javafx.geometry.Insets.EMPTY);
+        secondRow.setPadding(Insets.EMPTY);
         secondRow.setFillHeight(true);
         HBox.setHgrow(pasteUrlButton, Priority.NEVER);
         HBox.setHgrow(qualityCombo, Priority.NEVER);
@@ -194,7 +195,7 @@ public class InputArea {
 
         VBox root = new VBox(0, inputBox, secondRow);
         root.setSpacing(0);
-        root.setPadding(javafx.geometry.Insets.EMPTY);
+        root.setPadding(Insets.EMPTY);
         return root;
     }
     

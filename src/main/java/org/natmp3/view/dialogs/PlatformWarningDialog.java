@@ -34,19 +34,24 @@ public final class PlatformWarningDialog {
     public static void showOnce(Stage owner, String platformName,
         BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
 
-        String p = (platformName == null || platformName.isBlank()) ? "Platform" : platformName.trim();
+        ResourceBundle msg = LanguageConfig.getInstance().getResources();
+        String p = (platformName == null || platformName.isBlank())
+            ? (msg.containsKey("alert.platform_warning.platform_fallback")
+                ? msg.getString("alert.platform_warning.platform_fallback")
+                : "Platform")
+            : platformName.trim();
         String key = p.toLowerCase();
         if (!shownPlatforms.add(key)) return;
-        ResourceBundle msg = LanguageConfig.getInstance().getResources();
+
         String title = msg.containsKey("alert.platform_warning.title")
             ? msg.getString("alert.platform_warning.title")
-            : "Conversion warning";
+            : msg.getString("alert.platform_warning.fallback.title");
         String headerTpl = msg.containsKey("alert.platform_warning.header")
             ? msg.getString("alert.platform_warning.header")
-            : "Instability may occur on {0}";
+            : msg.getString("alert.platform_warning.fallback.header");
         String contentTpl = msg.containsKey("alert.platform_warning.content")
             ? msg.getString("alert.platform_warning.content")
-            : "Some links from {0} may fail intermittently (for example, HTTP 403) due to platform restrictions and anti-bot checks. If it fails, try again after a few moments.";
+            : msg.getString("alert.platform_warning.fallback.content");
 
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle(title);

@@ -3,6 +3,7 @@ package org.natmp3.controller.services.media;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -50,7 +51,7 @@ public class ThumbnailManager {
         File tempFile = null;
         try {
             tempFile = File.createTempFile("ytthumb", ".jpg");
-            try (java.io.InputStream in = new URL(imageUrl).openStream()) {
+            try (InputStream in = new URL(imageUrl).openStream()) {
                 Files.copy(in, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             BufferedImage originalImg = ImageIO.read(tempFile);

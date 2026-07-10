@@ -23,7 +23,12 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -120,7 +125,7 @@ public class ConversionService {
             String videoTitle = conversionDuplicator.extractTitleFromUrl(conversionHistory, normUrl);
             DuplicateDialog.show(videoTitle, audioFormat, () -> {
                 try {
-                    OsActions.openFolder(new java.io.File(downloadDirectory));
+                    OsActions.openFolder(new File(downloadDirectory));
                 } catch (Exception ignored) {}
             });
             return;
@@ -293,10 +298,10 @@ public class ConversionService {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
                         ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
                         : "error_" + System.currentTimeMillis();
-                    java.nio.file.Path dir = java.nio.file.Paths.get("error_logs");
-                    if (!java.nio.file.Files.exists(dir)) java.nio.file.Files.createDirectories(dir);
-                    java.nio.file.Path file = dir.resolve(baseName + ".log");
-                    java.nio.file.Files.write(file, (fullLog != null ? fullLog : "").getBytes());
+                    Path dir = Paths.get("error_logs");
+                    if (!Files.exists(dir)) Files.createDirectories(dir);
+                    Path file = dir.resolve(baseName + ".log");
+                    Files.write(file, (fullLog != null ? fullLog : "").getBytes());
                     entry.setErrorLogPath(file.toString());
                 } catch (Exception ignored) {}
 
@@ -348,7 +353,11 @@ public class ConversionService {
             String path = outputLine.substring("Destination: ".length()).trim();
             entry.setFilePath(path);
         }
-        if (outputLine.startsWith("Deleting original file") || lower.contains("100%")) {
+        if (outputLine.startsWith("[ExtractAudio] Destination: ")) {
+            String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
+            entry.setFilePath(path);
+        }
+        if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[Metadata] Adding metadata to ")) {
             try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
@@ -405,15 +414,25 @@ public class ConversionService {
             return;
         }
 
-        // Detect final destination for .avi/.mov
-        if (outputLine.contains("[VideoConvertor] Converting video from mp4 to")) {
-            int idx = outputLine.indexOf("Destination:");
+        // Detect final destination for converted formats (e.g. webm -> avi/mov)
+        if (outputLine.contains("[VideoConvertor]") && outputLine.contains("Destination:")) {
+            int idx = outputLine.lastIndexOf("Destination:");
             if (idx != -1) {
                 String dest = outputLine.substring(idx + "Destination:".length()).trim();
-                entry.setFilePath(dest);
-                Platform.runLater(() -> {
-                    if (historyListView != null) historyListView.refresh();
-                });
+                if (!dest.isBlank()) {
+                    updateEntryOutputState(entry, dest);
+                }
+            }
+        }
+        // Metadata post-processor line points to authoritative final file path
+        else if (outputLine.contains("[Metadata] Adding metadata to \"") && outputLine.endsWith("\"")) {
+            int q1 = outputLine.indexOf('"');
+            int q2 = outputLine.lastIndexOf('"');
+            if (q1 != -1 && q2 != -1 && q2 > q1) {
+                String dest = outputLine.substring(q1 + 1, q2).trim();
+                if (!dest.isBlank()) {
+                    updateEntryOutputState(entry, dest);
+                }
             }
         }
         // Detect final destination for .mp4/.mkv (yt-dlp merge)
@@ -422,29 +441,67 @@ public class ConversionService {
             int q2 = outputLine.lastIndexOf('"');
             if (q1 != -1 && q2 != -1 && q2 > q1) {
                 String dest = outputLine.substring(q1 + 1, q2);
-                entry.setFilePath(dest);
-                Platform.runLater(() -> {
-                    if (historyListView != null) historyListView.refresh();
-                });
+                // For AVI/MOV, merger output is an intermediate WEBM that will be converted later.
+                if (!isAviOrMov(format)) {
+                    updateEntryOutputState(entry, dest);
+                }
             }
         }
         // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp "Destination: ..."
         else if (outputLine.startsWith("Destination: ")) {
             String path = outputLine.substring("Destination: ".length()).trim();
-            entry.setFilePath(path);
-            Platform.runLater(() -> {
-                if (historyListView != null) historyListView.refresh();
-            });
+            if (!isIntermediateDestination(path)) {
+                updateEntryOutputState(entry, path);
+            }
         }
         if (outputLine.startsWith("status: failed")) {
             handleConversionFailure(entry);
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
-        } else if (outputLine.contains("[merger] merging formats into")) {
+        } else if (lower.contains("[merger] merging formats into") && !isAviOrMov(format)) {
             handleVideoMergeComplete(outputLine, entry, downloadDirectory, format);
         } else if (outputLine.startsWith("status: conversion completed successfully.")) {
             handleVideoConversionComplete(entry, downloadDirectory, format);
         }
+    }
+
+    /**
+     * Updates entry output path/format and immediately refreshes UI and persisted history.
+     * 
+     * @param entry - The conversion entry to update.
+     * @param filePath - The new file path to set for the entry.
+     */
+    private void updateEntryOutputState(ConversionEntry entry, String filePath) {
+        if (entry == null || filePath == null || filePath.isBlank()) return;
+        entry.setFilePath(filePath);
+        String ext = MediaFileHelper.getFileExtension(filePath);
+        if (ext != null && !ext.isBlank()) {
+            entry.setFormat(ext);
+        }
+        Platform.runLater(() -> {
+            if (historyListView != null) historyListView.refresh();
+            try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+        });
+    }
+
+    /**
+     * Returns true for containers that use a WEBM intermediate before final conversion.
+     * 
+     * @param format - Media format
+     */
+    private boolean isAviOrMov(String format) {
+        return "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
+    }
+
+    /**
+     * Returns true when destination path points to a fragment/intermediate media file.
+     * 
+     * @param path - Destination path
+     */
+    private boolean isIntermediateDestination(String path) {
+        if (path == null || path.isBlank()) return false;
+        String lower = path.toLowerCase();
+        return lower.matches(".*\\.f\\d+\\..+");
     }
 
     /**
@@ -456,6 +513,23 @@ public class ConversionService {
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
         if (entry == null) return;
         if (runningTasks.containsKey(entry)) return;
+
+        RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
+        if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
+            handleConversionError("Error: Could not resolve retry target file.", entry);
+            return;
+        }
+
+        entry.setFilePath(retryTarget.filePath);
+
+        if (retryTarget.existingFile.exists() && retryTarget.existingFile.isFile()) {
+            try {
+                Files.delete(retryTarget.existingFile.toPath());
+            } catch (Exception ex) {
+                handleConversionError("Error: Target file is locked or cannot be replaced.", entry);
+                return;
+            }
+        }
 
         String url = entry.getYoutubeUrl();
         String format = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
@@ -511,7 +585,7 @@ public class ConversionService {
         }
 
         Integer wanted = qualityService.targetHeightFromQuality(requestedQuality);
-        java.util.List<Integer> available = qualityService.probeAvailableHeights(url);
+        List<Integer> available = qualityService.probeAvailableHeights(url);
 
         String effective = requestedQuality;
         if (wanted != null && available != null && !available.isEmpty() && !available.contains(wanted)) {
@@ -574,6 +648,7 @@ public class ConversionService {
     private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format, String quality) {
         boolean isVideoFormat = "mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
                 || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
+        String retryTemplate = buildRetryOutputTemplate(entry, downloadDirectory);
 
         ConversionTask task = new ConversionTask(
             entry.getYoutubeUrl(), downloadDirectory, format, quality,
@@ -584,9 +659,133 @@ public class ConversionService {
                     processAudioConversionOutput(outputLine, entry, downloadDirectory, format);
                 }
             },
-            null
+            null,
+            retryTemplate
         );
         executeConversionTask(entry, task);
+    }
+
+    /**
+     * For retries, keep writing to the same base filename to replace the original file.
+     */
+    private String buildRetryOutputTemplate(ConversionEntry entry, String downloadDirectory) {
+        if (entry == null) {
+            return null;
+        }
+        try {
+            RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
+            if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
+                return null;
+            }
+            File existing = new File(retryTarget.filePath);
+            String parent = existing.getParent();
+            if (parent == null || parent.isBlank()) {
+                parent = downloadDirectory;
+            }
+            String fileName = existing.getName();
+            int dot = fileName.lastIndexOf('.');
+            String stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+            return new File(parent, stem + ".%(ext)s").getAbsolutePath();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolves the retry target file path and existing file for a given conversion entry. 
+     * 
+     * @param entry - Conversion entry to resolve
+     * @param downloadDirectory - Download directory to use if the entry's file path is invalid
+     * @return RetryTarget containing the resolved file path and existing file
+     */
+    private RetryTarget resolveRetryTarget(ConversionEntry entry, String downloadDirectory) {
+        String fp = entry != null ? entry.getFilePath() : null;
+        if (fp == null || fp.isBlank()) {
+            return new RetryTarget(null, new File(""));
+        }
+
+        File raw = new File(fp);
+        File parent = raw.getParentFile();
+        if (parent == null || !parent.exists()) {
+            parent = (downloadDirectory != null && !downloadDirectory.isBlank()) ? new File(downloadDirectory) : raw.getParentFile();
+        }
+
+        File resolved = raw;
+        if ((resolved == null || !resolved.exists()) && parent != null && parent.exists()) {
+            File candidate = findExistingRetryFileBySuffix(raw, parent);
+            if (candidate != null) {
+                resolved = candidate;
+            }
+        }
+
+        if (resolved == null) {
+            return new RetryTarget(null, new File(""));
+        }
+        return new RetryTarget(resolved.getAbsolutePath(), resolved);
+    }
+
+    /**
+     * Finds an existing file in the parent directory that matches the suffix of the raw target file.
+     * 
+     * @param rawTarget - The raw target file to match against
+     * @param parentDir - The parent directory to search for existing files
+     * @return The existing file that matches the suffix, or null if none found
+     */
+    private File findExistingRetryFileBySuffix(File rawTarget, File parentDir) {
+        try {
+            String rawName = rawTarget.getName();
+            int dot = rawName.lastIndexOf('.');
+            if (dot <= 0) return null;
+
+            String stem = rawName.substring(0, dot);
+            String ext = rawName.substring(dot + 1).toLowerCase();
+
+            Pattern p = Pattern.compile("_(\\d+_kbps|best|\\d{3,4}p)_([A-Za-z0-9_-]{6,20})_(\\d{10,20})$", Pattern.CASE_INSENSITIVE);
+            Matcher m = p.matcher(stem);
+            if (!m.find()) return null;
+
+            String suffix = stem.substring(m.start());
+            File[] files = parentDir.listFiles((dir, name) -> {
+                if (name == null) return false;
+                String lower = name.toLowerCase();
+                if (!lower.endsWith("." + ext)) return false;
+                int nameDot = name.lastIndexOf('.');
+                if (nameDot <= 0) return false;
+                String nameStem = name.substring(0, nameDot);
+                return nameStem.endsWith(suffix);
+            });
+
+            if (files == null || files.length == 0) return null;
+
+            File best = files[0];
+            for (int i = 1; i < files.length; i++) {
+                if (files[i].lastModified() > best.lastModified()) {
+                    best = files[i];
+                }
+            }
+            return best;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Represents the target file for a retry operation, including the resolved file path and any existing file.
+     */
+    private static final class RetryTarget {
+        private final String filePath;
+        private final File existingFile;
+
+        /**
+         * Constructor for RetryTarget
+         *  
+         * @param filePath - Resolved file path for retry
+         * @param existingFile - Existing file that may be replaced during retry
+         */
+        private RetryTarget(String filePath, File existingFile) {
+            this.filePath = filePath;
+            this.existingFile = existingFile;
+        }
     }
 
     /**
@@ -665,8 +864,8 @@ public class ConversionService {
      * @param entry - Conversion entry
      */
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
-        java.util.regex.Pattern PROGRESS_PATTERN = java.util.regex.Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
-        java.util.regex.Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
+        Pattern PROGRESS_PATTERN = Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
+        Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
         if (progressMatcher.find()) {
             double progress = Double.parseDouble(progressMatcher.group(1));
             double last = entry.getProgress();
@@ -693,7 +892,7 @@ public class ConversionService {
         try {
             String thumb = entry != null ? entry.getThumbnail() : null;
             if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
-                java.io.File t = new java.io.File(thumb);
+                File t = new File(thumb);
                 if (t.exists()) t.delete();
                 entry.setThumbnail(null);
             }
@@ -756,7 +955,7 @@ public class ConversionService {
             ? normalizeDisplayError(errorLine)
             : DEFAULT_FAILURE_MESSAGE;
 
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             entry.setTitle(lineForLog);
             entry.setCompleted(true);
             entry.setProgress(0.0);
@@ -950,10 +1149,29 @@ public class ConversionService {
     }
 
     /**
+     * Persists all current metadata fields of an entry in one write pass.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     */
+    public void persistMetadata(ConversionEntry entry) {
+        metadataService.persistMetadata(entry);
+    }
+
+    /**
+     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     * @param coverPath - Optional cover art path to embed
+     */
+    public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
+        metadataService.persistMetadataWithCover(entry, coverPath);
+    }
+
+    /**
      * Delete selected conversion entries and associated files
      * @param entries - Entries to delete
      */
-    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+    public void deleteEntries(List<ConversionEntry> entries) {
         historyService.deleteEntries(entries);
     }
 
@@ -969,7 +1187,7 @@ public class ConversionService {
      * 
      * @param entries - Entries to remove
      */
-    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+    public void removeFromHistory(List<ConversionEntry> entries) {
         historyService.removeFromHistory(entries);
     }
 

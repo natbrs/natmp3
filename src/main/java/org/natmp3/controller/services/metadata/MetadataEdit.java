@@ -1,9 +1,14 @@
 package org.natmp3.controller.services.metadata;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.natmp3.config.BinaryExtractor;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
 
@@ -21,75 +26,85 @@ public class MetadataEdit {
     public void writeTagsOnly(String mediaPath, ConversionEntry entry) {
         if (mediaPath == null || entry == null) return;
         File in = new File(mediaPath);
+        if (!in.exists() || !in.isFile()) {
+            File resolved = MediaFileHelper.resolveRealFileFallback(in, entry.getTitle());
+            if (resolved != null) {
+                in = resolved;
+            }
+        }
         if (!in.exists() || !in.isFile()) return;
 
         String ext = MediaFileHelper.getFileExtension(mediaPath);
         if (ext == null) return;
 
-        File outTmp = new File(in.getParentFile(), in.getName() + ".tmp_tags." + ext);
+        synchronized (MediaFileHelper.getMediaMutationLock(in.getAbsolutePath())) {
+            File outTmp = new File(in.getParentFile(), in.getName() + ".tmp_tags." + ext);
+            List<String> meta = buildMetadataArgs(entry);
+            List<String> cmd = new ArrayList<>();
+            String ffmpegPath = BinaryExtractor.getExtractedBinaryPath("ffmpeg");
 
-        List<String> meta = buildMetadataArgs(entry);
-        List<String> cmd = new ArrayList<>();
-        cmd.add("ffmpeg"); cmd.add("-y");
-        cmd.add("-i"); cmd.add(in.getAbsolutePath());
-        switch (ext) {
-            case "mp3":
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-                cmd.add("-id3v2_version"); cmd.add("3");
-                cmd.add("-write_id3v1"); cmd.add("1");
-                break;
-            case "m4a":
-            case "mp4":
-                cmd.add("-c"); cmd.add("copy");
-                break;
-            case "flac":
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-                break;
-            case "wav":
-                // WAV with ID3v2 (limited compatibility)
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy"); 
-                cmd.add("-id3v2_version"); cmd.add("3");
-                cmd.add("-write_id3v2"); cmd.add("1");
-                break;
-            default:
-                cmd.add("-c"); cmd.add("copy");
-        }
-        cmd.add("-map_metadata"); cmd.add("0");
-        cmd.addAll(meta);
-        cmd.add(outTmp.getAbsolutePath());
-
-        ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.redirectErrorStream(true);
-        java.lang.Process proc = null;
-        try {
-            proc = pb.start();
-            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(proc.getInputStream()))) {
-                while (r.readLine() != null) { /* consume */ }
+            cmd.add((ffmpegPath != null && !ffmpegPath.isBlank()) ? ffmpegPath : "ffmpeg");
+            cmd.add("-y");
+            cmd.add("-i"); cmd.add(in.getAbsolutePath());
+            switch (ext) {
+                case "mp3":
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                    cmd.add("-id3v2_version"); cmd.add("3");
+                    cmd.add("-write_id3v1"); cmd.add("1");
+                    break;
+                case "m4a":
+                case "mp4":
+                    cmd.add("-c"); cmd.add("copy");
+                    break;
+                case "flac":
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                    break;
+                case "wav":
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                    cmd.add("-id3v2_version"); cmd.add("3");
+                    cmd.add("-write_id3v2"); cmd.add("1");
+                    break;
+                default:
+                    cmd.add("-c"); cmd.add("copy");
             }
-            int code = proc.waitFor();
-            if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
-                java.nio.file.Path src = in.toPath();
-                java.nio.file.Path tmp = outTmp.toPath();
-                java.nio.file.Path backup = new File(in.getParentFile(), in.getName() + ".bak").toPath();
-                try {
-                    java.nio.file.Files.move(src, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    java.nio.file.Files.move(tmp, src, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    java.nio.file.Files.deleteIfExists(backup);
-                } catch (Exception ex) {
-                    try { java.nio.file.Files.move(backup, src, java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignore) {}
+            cmd.add("-map_metadata"); cmd.add("0");
+            cmd.addAll(meta);
+            cmd.add(outTmp.getAbsolutePath());
+
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.redirectErrorStream(true);
+            java.lang.Process proc = null;
+            try {
+                if (!MediaFileHelper.waitUntilWritable(in, 40, 150)) {
+                    System.out.println("[MetadataEdit] Source file is still locked. Skipping tag write for: " + in.getName());
+                    return;
                 }
-            } else {
-                try { outTmp.delete(); } catch (Exception ignored) {}
-            }
-        } catch (Exception ignored) {
-        } finally {
-            if (proc != null) {
-                try { proc.getInputStream().close(); } catch (Exception ignored) {}
-                try { proc.getOutputStream().close(); } catch (Exception ignored) {}
-                try { proc.getErrorStream().close(); } catch (Exception ignored) {}
+
+                proc = pb.start();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+                    while (r.readLine() != null) { /* consume */ }
+                }
+
+                int code = proc.waitFor();
+                if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
+                    Path src = in.toPath();
+                    Path tmp = outTmp.toPath();
+                    MediaFileHelper.replaceFileWithRetry(tmp, src, 20, 200);
+                } else {
+                    try { Files.deleteIfExists(outTmp.toPath()); } catch (Exception ignored) {}
+                }
+            } catch (Exception e) {
+                try { Files.deleteIfExists(outTmp.toPath()); } catch (Exception ignored) {}
+                System.out.println("[MetadataEdit] Failed to persist tags: " + e.getMessage());
+            } finally {
+                if (proc != null) {
+                    try { proc.getInputStream().close(); } catch (Exception ignored) {}
+                    try { proc.getOutputStream().close(); } catch (Exception ignored) {}
+                    try { proc.getErrorStream().close(); } catch (Exception ignored) {}
+                }
             }
         }
     }

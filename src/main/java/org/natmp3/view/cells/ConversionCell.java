@@ -1,6 +1,7 @@
 package org.natmp3.view.cells;
 
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 
@@ -19,6 +20,8 @@ import org.natmp3.view.cells.render.CellRenderer;
 import org.natmp3.view.dialogs.EditMetadataDialog;
 import org.natmp3.view.utils.MetadataEditor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 
@@ -91,6 +94,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             this::handleCopyUrl,
             entry -> {
                 if (entry == null) return;
+                if (!actions.canEditMetadata(entry)) return;
                 EditMetadataDialog.show(primaryStage, entry, this.converterController);
                 ListView<ConversionEntry> lv = getListView();
                 if (lv != null) Platform.runLater(lv::refresh);
@@ -99,7 +103,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             this::handleRemoveFromHistory,
             entries -> {
                 if (this.converterController == null || entries == null || entries.isEmpty()) return;
-                this.converterController.removeFromHistory(new java.util.ArrayList<>(entries));
+                this.converterController.removeFromHistory(new ArrayList<>(entries));
             },
             this::handleDeleteFiles
         );
@@ -134,7 +138,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             () -> { ConversionEntry e = getItem(); return e != null ? e.getAlbum() : null; },
             newVal -> metadataCommitter.commit(getItem(), "album", newVal, metadataViewParts, getListView())
         );
-        MetadataEditor.makeEditable(ui.yearValue,
+        MetadataEditor.makeEditableNumeric(ui.yearValue,
             () -> { ConversionEntry e = getItem(); return e != null ? e.getYear() : null; },
             newVal -> metadataCommitter.commit(getItem(), "year", newVal, metadataViewParts, getListView())
         );
@@ -164,7 +168,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
     @Override 
     protected void updateItem(ConversionEntry item, boolean empty) {
         super.updateItem(item, empty);
-        setPadding(javafx.geometry.Insets.EMPTY);
+        setPadding(Insets.EMPTY);
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
 
@@ -211,6 +215,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      */
     private void handleRetryConversion(ConversionEntry entry) {
         if (entry == null) return;
+        if (!actions.canRetryConversion(entry)) return;
 
         String loading = LanguageConfig.getInstance().getString("status.loading");
         String dir = actions.resolveRetryDirectory(entry, AppConfig.DEFAULT_DOWNLOAD_DIR);
@@ -302,7 +307,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      * @param selectedItems - List of conversion entries to delete files for.
      * @param count - Number of files to delete.
      */
-    private void handleDeleteFiles(java.util.List<ConversionEntry> selectedItems, int count) {
+    private void handleDeleteFiles(List<ConversionEntry> selectedItems, int count) {
         actions.deleteFiles(selectedItems, count);
     }
 

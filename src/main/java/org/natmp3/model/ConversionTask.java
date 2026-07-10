@@ -8,11 +8,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.config.BinaryExtractor;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
 import java.util.Arrays;
 
 /*
@@ -34,6 +37,7 @@ public class  ConversionTask {
     private String quality;
     private long startedAtMs = 0L;
     private String sanitizedQualityToken;
+    private String fixedOutputTemplate;
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
     private volatile Process ytDlpProcess = null;
@@ -50,6 +54,14 @@ public class  ConversionTask {
      */
     public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
         Consumer<String> outputConsumer, String croppedThumbnailPath) {
+        this(youtubeUrl, outputPath, audioFormat, quality, outputConsumer, croppedThumbnailPath, null);
+    }
+
+    /**
+     * ConversionTask constructor with optional fixed output template.
+     */
+    public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
+        Consumer<String> outputConsumer, String croppedThumbnailPath, String fixedOutputTemplate) {
         this.youtubeUrl = youtubeUrl;
         this.outputPath = Paths.get(outputPath).toString();
         this.audioFormat = audioFormat;
@@ -57,6 +69,7 @@ public class  ConversionTask {
         this.status = "Pending";
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
+        this.fixedOutputTemplate = fixedOutputTemplate;
         this.sanitizedQualityToken = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
@@ -129,14 +142,18 @@ public class  ConversionTask {
 
         String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
         String ffmpegPath = BinaryExtractor.getExtractedBinaryPath("ffmpeg");
-
-        if (ytDlpPath == null || ffmpegPath == null) {
+        String ffprobePath = BinaryExtractor.getExtractedBinaryPath("ffprobe");
+         
+        // If any of the binaries are not found, log an error and return false
+        if (ytDlpPath == null || ffmpegPath == null || ffprobePath == null) {
             if (outputConsumer != null) {
-                outputConsumer.accept("ERROR: Não foi possível carregar as dependências internas (yt-dlp/ffmpeg).");
+                outputConsumer.accept("ERROR: Not all dependencies (yt-dlp/ffmpeg/ffprobe) could be loaded.");
             }
             return false;
         }
 
+        String tempBinFolder = new File(ffmpegPath).getParentFile().getAbsolutePath();
+        
         boolean isVideoFormat = audioFormat.equalsIgnoreCase("mp4")
                 || audioFormat.equalsIgnoreCase("mkv")
                 || audioFormat.equalsIgnoreCase("avi")
@@ -145,21 +162,25 @@ public class  ConversionTask {
         String sanitizedQuality = (quality != null && !quality.isBlank())
             ? quality.replaceAll("[^a-zA-Z0-9]", "_")
             : "Best";
+        String runToken = String.valueOf(startedAtMs > 0 ? startedAtMs : System.currentTimeMillis());
 
         // avoids collision between mp4 vs mkv etc (same URL + same quality)
         String fmtTag = (audioFormat != null && !audioFormat.isBlank())
             ? audioFormat.trim().toLowerCase()
             : "out";
         String outTemplate = isVideoFormat
-            ? (outputPath + "/%(title)s_" + sanitizedQuality + "_" + fmtTag + ".%(ext)s")
-            : (outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s");
+            ? (outputPath + "/%(title)s_" + sanitizedQuality + "_%(id)s_" + fmtTag + "_" + runToken + ".%(ext)s")
+            : (outputPath + "/%(title)s_" + sanitizedQuality + "_%(id)s_" + runToken + ".%(ext)s");
+        if (fixedOutputTemplate != null && !fixedOutputTemplate.isBlank()) {
+            outTemplate = fixedOutputTemplate;
+        }
 
         if (isVideoFormat) {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
-            java.util.List<String> args = new java.util.ArrayList<>();
-            args.addAll(java.util.List.of(
+            List<String> args = new ArrayList<>();
+            args.addAll(List.of(
                 ytDlpPath,                           
-                "--ffmpeg-location", ffmpegPath,     
+                "--ffmpeg-location", tempBinFolder,   
                 "--no-check-certificate",
                 "--no-playlist",
                 "--format", formatSelector,
@@ -172,15 +193,15 @@ public class  ConversionTask {
             ));
 
             if (audioFormat.equalsIgnoreCase("mkv")) {
-                args.addAll(java.util.List.of("--merge-output-format", "mkv"));
-                args.addAll(java.util.List.of("--remux-video", "mkv"));
+                args.addAll(List.of("--merge-output-format", "mkv"));
+                args.addAll(List.of("--remux-video", "mkv"));
             }
             if (audioFormat.equalsIgnoreCase("mp4")) {
-                args.addAll(java.util.List.of("--merge-output-format", "mp4"));
+                args.addAll(List.of("--merge-output-format", "mp4"));
             }
             if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
-                args.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
-                args.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+                args.addAll(List.of("--remux-video", audioFormat.toLowerCase()));
+                args.addAll(List.of("--recode-video", audioFormat.toLowerCase()));
                 String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                 args.add("--postprocessor-args");
                 args.add(ppArgs);
@@ -190,10 +211,10 @@ public class  ConversionTask {
             boolean success = executeProcess(processBuilder);
 
             if (!success && !cancelled) {
-                java.util.List<String> argsFallback = new java.util.ArrayList<>();
-                argsFallback.addAll(java.util.List.of(
+                List<String> argsFallback = new ArrayList<>();
+                argsFallback.addAll(List.of(
                     ytDlpPath,                       
-                    "--ffmpeg-location", ffmpegPath, 
+                    "--ffmpeg-location", tempBinFolder, 
                     "--no-check-certificate",
                     "--no-playlist",
                     "--format", getVideoFormatSelector(audioFormat),
@@ -205,15 +226,15 @@ public class  ConversionTask {
                     youtubeUrl
                 ));
                 if (audioFormat.equalsIgnoreCase("mkv")) {
-                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mkv"));
-                    argsFallback.addAll(java.util.List.of("--remux-video", "mkv"));
+                    argsFallback.addAll(List.of("--merge-output-format", "mkv"));
+                    argsFallback.addAll(List.of("--remux-video", "mkv"));
                 }
                 if (audioFormat.equalsIgnoreCase("mp4")) {
-                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mp4"));
+                    argsFallback.addAll(List.of("--merge-output-format", "mp4"));
                 }
                 if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
-                    argsFallback.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
-                    argsFallback.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+                    argsFallback.addAll(List.of("--remux-video", audioFormat.toLowerCase()));
+                    argsFallback.addAll(List.of("--recode-video", audioFormat.toLowerCase()));
                     String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                     argsFallback.add("--postprocessor-args");
                     argsFallback.add(ppArgs);
@@ -225,10 +246,10 @@ public class  ConversionTask {
 
             return success;
         } else {
-            java.util.List<String> args = new java.util.ArrayList<>();
-            args.addAll(java.util.List.of(
+            List<String> args = new ArrayList<>();
+            args.addAll(List.of(
                 ytDlpPath,                          
-                "--ffmpeg-location", ffmpegPath,     
+                "--ffmpeg-location", tempBinFolder,     
                 "--no-check-certificate",
                 "--no-playlist",
                 "-x",
@@ -237,15 +258,15 @@ public class  ConversionTask {
                 "--add-metadata",
                 "--force-overwrites",
                 "--cookies", "cookies.txt",
-                "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                "-o", outTemplate,
                 youtubeUrl
             ));
             addAudioQualityArgs(args, audioFormat, quality);
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
             if (!success && !cancelled) {
-                java.util.List<String> argsFallback = new java.util.ArrayList<>();
-                argsFallback.addAll(java.util.List.of(
+                List<String> argsFallback = new ArrayList<>();
+                argsFallback.addAll(List.of(
                     ytDlpPath,                     
                     "--ffmpeg-location", ffmpegPath, 
                     "--no-check-certificate",
@@ -256,7 +277,7 @@ public class  ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "--cookies", "cookies.txt",
-                    "-o", outputPath + "/%(title)s_" + sanitizedQuality + ".%(ext)s",
+                    "-o", outTemplate,
                     youtubeUrl
                 ));
                 addAudioQualityArgs(argsFallback, audioFormat, quality);
@@ -281,7 +302,7 @@ public class  ConversionTask {
         int maxH = 0;
         if (quality != null) {
             String q = quality.toLowerCase();
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})\\s*p").matcher(q);
+            Matcher m = Pattern.compile("(\\d{3,4})\\s*p").matcher(q);
             if (m.find()) {
                 maxH = Integer.parseInt(m.group(1));
             } else {
@@ -307,7 +328,7 @@ public class  ConversionTask {
      * @param audioFormat - Target audio format
      * @param quality - Requested quality string
      */
-    private void addAudioQualityArgs(java.util.List<String> args, String audioFormat, String quality) {
+    private void addAudioQualityArgs(List<String> args, String audioFormat, String quality) {
         if (quality == null || quality.isBlank()) return;
         String q = quality.trim().toLowerCase();
 
@@ -316,7 +337,7 @@ public class  ConversionTask {
                 || audioFormat.equalsIgnoreCase("aac")
                 || audioFormat.equalsIgnoreCase("m4a")) {
 
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*kbps").matcher(q);
+            Matcher m = Pattern.compile("(\\d+)\\s*kbps").matcher(q);
             if (m.find()) {
                 String kb = m.group(1);
                 args.add("--postprocessor-args");
@@ -393,8 +414,9 @@ public class  ConversionTask {
                     if (outputConsumer != null) outputConsumer.accept("ERROR: Video unavailable or removed.");
                 }
                 // Capture destinations
-                if (line.contains("] Destination: ")) {
-                    String dest = line.substring(line.indexOf("] Destination: ") + 15).trim();
+                if (line.contains("Destination:")) {
+                    int idx = line.lastIndexOf("Destination:");
+                    String dest = line.substring(idx + "Destination:".length()).trim();
                     lastOutputFile = dest;
                     if (outputConsumer != null) outputConsumer.accept("Destination: " + dest);
                 } else if (line.startsWith("Destination: ")) {
@@ -662,6 +684,15 @@ public class  ConversionTask {
      */
     public String getOutputPath() {
         return outputPath;
+    }
+
+    /**
+      * Returns the last output file path generated by yt-dlp.
+      *
+      * @return Path to the last output file, or null if none was generated.
+    */
+    public String getLastOutputFile() {
+        return lastOutputFile;
     }
 
     /**

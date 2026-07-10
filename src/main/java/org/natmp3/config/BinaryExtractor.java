@@ -22,27 +22,42 @@ public class BinaryExtractor {
             // Detect OS and Architecture
             String os = System.getProperty("os.name").toLowerCase();
             String arch = System.getProperty("os.arch").toLowerCase();
-            String osFolder = "linux/x86_64";
+            
+            String osFolder;
+            String archFolder;
+            boolean isWindows = os.contains("win");
 
-            if (os.contains("linux")) {
-                if (arch.contains("aarch64") || arch.contains("arm64")) {
-                    osFolder = "linux/aarch64";
-                } else {
-                    osFolder = "linux/x86_64";
-                }
+            if(isWindows){
+                osFolder = "win"; 
             } else if (os.contains("mac")) {
-                if (arch.contains("aarch64") || arch.contains("arm64")) {
-                    osFolder = "macos/arm64";
-                } else {
-                    osFolder = "macos/x86_64";
-                }
+                osFolder = "macos";
+            } else {
+                osFolder = "linux";
+            }
+            // Determine architecture folder 
+            if(arch.contains("aarch64") || arch.contains("arm64")) {
+                archFolder = "arm64";
+            } else {
+                archFolder = "x86_64";
             }
 
+            String actualBinaryName = binaryName;
+            if(isWindows && !binaryName.toLowerCase().endsWith(".exe")) {
+                actualBinaryName += ".exe";
+            }
             // Path to the binary inside the JAR
-            String resourcePath = "/bin/" + osFolder + "/" + binaryName;
+            String resourcePath = "/bin/" + osFolder + "/" + archFolder + "/" + actualBinaryName;
 
-            // Define the temporary file path in the system's temp directory
-            File tempFile = new File(System.getProperty("java.io.tmpdir"), binaryName);
+            // Create subdirectory in the system's temp folder for this OS/Arch combination
+            String subDirName = "natmp3_" + osFolder + "_" + archFolder;
+            File targetDir = new File(System.getProperty("java.io.tmpdir"), subDirName);
+            
+            if (!targetDir.exists()) {
+                targetDir.mkdirs();
+            }
+
+            // Create the target file path for the extracted binary
+            File tempFile = new File(targetDir, actualBinaryName);
             
             // If the file has already been extracted and is ready, just return the path
             if (tempFile.exists() && tempFile.canExecute()) {
@@ -54,20 +69,19 @@ public class BinaryExtractor {
                 if (in == null) {
                     throw new IOException("Internal binary not found in resource: " + resourcePath);
                 }
-                // Copy the raw data stream to the actual file in /tmp
+                // Copy the raw data stream to the actual file in tmp
                 Files.copy(in, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
 
-            // Set executable permission (chmod +x) -- IMPORTANT FOR LINUX!!
+            // Set executable permission (chmod +x) -- IMPORTANT FOR LINUX/MACOS!!
             tempFile.setExecutable(true);
 
             // Remove from quarantine and sign if ARM -- IMPORTANT FOR MACOS!!
             if (os.contains("mac")) {
-                // Remove from Apple Gatekeeper Quarantine
                 Runtime.getRuntime().exec(new String[]{"xattr", "-dr", "com.apple.quarantine", tempFile.getAbsolutePath()}).waitFor();
                 
                 // Ad-hoc sign if running on Apple Silicon ARM
-                if (arch.contains("aarch64") || arch.contains("arm64")) {
+                if (archFolder.equals("arm64")) {
                     Runtime.getRuntime().exec(new String[]{"codesign", "-s", "-", tempFile.getAbsolutePath()}).waitFor();
                 }
             }

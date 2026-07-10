@@ -1,16 +1,21 @@
 package org.natmp3.controller;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
 
+import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
+import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
+import org.natmp3.controller.storage.HistoryService;
 
 /*
  * ConverterController manages the conversion of videos to audio or media formats.
@@ -19,6 +24,7 @@ public class ConverterController {
     private final ObservableList<ConversionEntry> conversionHistory = FXCollections.observableArrayList();
     private final ListView<ConversionEntry> historyListView;
     private final HistoryManager historyManager;
+    private final HistoryService historyService;
     private final ConversionService conversionService;
 
     /**
@@ -30,7 +36,7 @@ public class ConverterController {
     public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback) {
         this.historyListView = historyListView;
         this.historyManager = new HistoryManager();
-        
+        this.historyService = new HistoryService(this.conversionHistory, this.historyListView, this.historyManager);
         // Initialize conversion service
         this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback);
         
@@ -38,7 +44,7 @@ public class ConverterController {
         
         if (historyListView != null) {
             historyListView.setOnKeyPressed(event -> {
-                if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.A) {
+                if (event.isControlDown() && event.getCode() == KeyCode.A) {
                     historyListView.getSelectionModel().selectAll();
                     event.consume();
                 }
@@ -162,7 +168,7 @@ public class ConverterController {
      * 
      * @param entries - List of ConversionEntry objects to delete
      */
-    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+    public void deleteEntries(List<ConversionEntry> entries) {
         conversionService.deleteEntries(entries);
     }
 
@@ -188,7 +194,7 @@ public class ConverterController {
      * 
      * @param entries - List of ConversionEntry objects to remove
      */
-    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+    public void removeFromHistory(List<ConversionEntry> entries) {
         conversionService.removeFromHistory(entries);
     }
 
@@ -205,6 +211,25 @@ public class ConverterController {
     }
 
     /**
+     * Persists all current metadata fields of an entry in one write pass.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     */
+    public void persistMetadata(ConversionEntry entry) {
+        conversionService.persistMetadata(entry);
+    }
+
+    /**
+     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * 
+     * @param entry - The conversion entry whose metadata should be persisted
+     * @param coverPath - Optional cover art path to embed  
+     */
+    public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
+        conversionService.persistMetadataWithCover(entry, coverPath);
+    }
+
+    /**
      * Update cover art for a conversion entry
      * 
      * @param entry - ConversionEntry to update
@@ -214,7 +239,7 @@ public class ConverterController {
     public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
         conversionService.updateCoverArt(entry, newImagePath, embed);
         if (historyListView != null) {
-            javafx.application.Platform.runLater(historyListView::refresh);
+            Platform.runLater(historyListView::refresh);
         }
     }
 
@@ -244,6 +269,19 @@ public class ConverterController {
      */
     public boolean canConvertUrl(String url) {
         return conversionService.canConvertUrl(url);
+    }
+
+    /**
+     * Resolve the real file path for a potentially broken file reference
+     * 
+     * @param brokenFile - The File object with the suspected broken name mapping
+     * @return The real mapped File if found, or the original file reference if not found
+     */
+    public File resolveRealFileFallback(File brokenFile, String expectedTitle) {
+        if (this.historyService != null) {
+            return this.historyService.resolveRealFileFallback(brokenFile, expectedTitle);
+        }
+        return brokenFile;
     }
 
     /**
