@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
+import java.awt.Desktop;
+
 import org.natmp3.config.AppConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
@@ -117,10 +119,10 @@ public final class CellActions {
         } catch (Exception e) {
             // AWT Desktop integration fallback in case native platform action fails
             try {
-                if (java.awt.Desktop.isDesktopSupported()) {
+                if (Desktop.isDesktopSupported()) {
                     File targetDir = file.isDirectory() ? file : file.getParentFile();
                     if (targetDir != null && targetDir.exists()) {
-                        java.awt.Desktop.getDesktop().open(targetDir);
+                        Desktop.getDesktop().open(targetDir);
                     }
                 }
             } catch (Exception ignored) {}
@@ -349,7 +351,7 @@ public final class CellActions {
 
         if (lockDetected) {
             Stage owner = resolveOwner();
-            FileLockedDialog.showLockedWarning(owner, java.util.List.of(f.getName()), centerDialogFunction);
+            FileLockedDialog.showLockedWarning(owner, List.of(f.getName()), centerDialogFunction);
             return false;
         }
         return true;
@@ -367,14 +369,15 @@ public final class CellActions {
     }
 
     /**
-     * Checks whether metadata editing can start. On Windows, warns if the media file is in use.
+     * Checks whether metadata editing can start. On Windows and macOS, warns if the media file is in use.
      * 
      * @param entry - The conversion entry to check for metadata editing eligibility
      * @return true if metadata editing can proceed, false if the file is locked or entry is invalid
      */
     public boolean canEditMetadata(ConversionEntry entry) {
         if (entry == null) return false;
-        if (!System.getProperty("os.name").toLowerCase().contains("win")) return true;
+        String os = System.getProperty("os.name").toLowerCase();
+        if (!os.contains("win") && !os.contains("mac")) return true;
 
         String path = entry.getFilePath();
         if (path == null || path.isBlank()) return true;
@@ -388,9 +391,9 @@ public final class CellActions {
         }
         if (!f.exists() || !f.isFile()) return true;
 
-        if (MediaFileHelper.isLockedOnWindows(f)) {
+        if (MediaFileHelper.isLockedOnWindowsMac(f)) {
             Stage owner = resolveOwner();
-            FileLockedDialog.showLockedWarning(owner, java.util.List.of(f.getName()), centerDialogFunction);
+            FileLockedDialog.showLockedWarning(owner, List.of(f.getName()), centerDialogFunction);
             return false;
         }
         return true;

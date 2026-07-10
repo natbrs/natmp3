@@ -1,7 +1,12 @@
 package org.natmp3.view.dialogs;
 
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
@@ -74,15 +79,15 @@ public final class LogDialog {
         Button deleteBtn = new Button(messages.getString("log.delete"));
 
         copyBtn.setOnAction(e -> {
-            javafx.scene.input.Clipboard clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            Clipboard clipboard = Clipboard.getSystemClipboard();
+            ClipboardContent content = new ClipboardContent();
             content.putString(logArea.getText());
             clipboard.setContent(content);
             String oldText = copyBtn.getText();
             copyBtn.setText(messages.getString("log.copied"));
             new Thread(() -> {
                 try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
-                javafx.application.Platform.runLater(() -> copyBtn.setText(oldText));
+                Platform.runLater(() -> copyBtn.setText(oldText));
             }).start();
         });
 
@@ -96,15 +101,15 @@ public final class LogDialog {
                 entry.setErrorLog(null);
             }
             if (onDelete != null) {
-                javafx.application.Platform.runLater(onDelete);
+                Platform.runLater(onDelete);
             }
 
             logStage.close();
         });
 
         HBox bottomBar = new HBox(10, copyBtn, deleteBtn);
-        bottomBar.setPadding(new javafx.geometry.Insets(8, 8, 8, 8));
-        bottomBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        bottomBar.setPadding(new Insets(8, 8, 8, 8));
+        bottomBar.setAlignment(Pos.CENTER_LEFT);
 
         VBox root = new VBox(logArea, bottomBar);
         Scene scene = new Scene(root);

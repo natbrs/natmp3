@@ -15,8 +15,11 @@ import org.natmp3.view.orchestrators.ViewComponent;
 import org.natmp3.view.utils.AppInitial;
 
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.ListView;
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
@@ -67,7 +70,7 @@ public class MainView extends Application {
         AppInitial.setupCloseHandler(primaryStage, converterController::saveConversionHistory);
         primaryStage.show();
     }
-    
+
     /**
      * Initializes the main view components.
      * 
@@ -220,7 +223,7 @@ public class MainView extends Application {
      * Handles pasting URL from clipboard into the input area.
      */
     private void handlePasteUrlFromClipboard() {
-        javafx.scene.input.Clipboard clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+        Clipboard clipboard = Clipboard.getSystemClipboard();
         if (clipboard.hasString()) {
             handlePasteUrl(clipboard.getString());
         }
@@ -232,7 +235,7 @@ public class MainView extends Application {
      * @param owner - The owner stage.
      * @param dialog - The dialog to center.
      */
-    private void centerDialog(Stage owner, javafx.scene.control.Dialog<?> dialog) {
+    private void centerDialog(Stage owner, Dialog<?> dialog) {
         dialog.initOwner(owner);
         dialog.setOnShown(ev -> {
             dialog.setX(owner.getX() + (owner.getWidth() - dialog.getWidth()) / 2);
@@ -247,7 +250,7 @@ public class MainView extends Application {
      */
     public void setStatus(String status) {
         if (viewComponent != null && viewComponent.getFooterBar() != null) {
-            javafx.application.Platform.runLater(() -> viewComponent.getFooterBar().setStatus(status));
+            Platform.runLater(() -> viewComponent.getFooterBar().setStatus(status));
         }
     }
 

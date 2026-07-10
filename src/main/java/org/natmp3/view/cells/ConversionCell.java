@@ -1,6 +1,7 @@
 package org.natmp3.view.cells;
 
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 
@@ -19,6 +20,8 @@ import org.natmp3.view.cells.render.CellRenderer;
 import org.natmp3.view.dialogs.EditMetadataDialog;
 import org.natmp3.view.utils.MetadataEditor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 
@@ -100,7 +103,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             this::handleRemoveFromHistory,
             entries -> {
                 if (this.converterController == null || entries == null || entries.isEmpty()) return;
-                this.converterController.removeFromHistory(new java.util.ArrayList<>(entries));
+                this.converterController.removeFromHistory(new ArrayList<>(entries));
             },
             this::handleDeleteFiles
         );
@@ -165,7 +168,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
     @Override 
     protected void updateItem(ConversionEntry item, boolean empty) {
         super.updateItem(item, empty);
-        setPadding(javafx.geometry.Insets.EMPTY);
+        setPadding(Insets.EMPTY);
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
 
@@ -304,7 +307,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      * @param selectedItems - List of conversion entries to delete files for.
      * @param count - Number of files to delete.
      */
-    private void handleDeleteFiles(java.util.List<ConversionEntry> selectedItems, int count) {
+    private void handleDeleteFiles(List<ConversionEntry> selectedItems, int count) {
         actions.deleteFiles(selectedItems, count);
     }
 

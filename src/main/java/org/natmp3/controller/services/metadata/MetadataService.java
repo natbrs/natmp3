@@ -8,6 +8,8 @@ import java.io.File;
 import java.nio.file.Paths;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.controller.models.AudioMetadata;
 import org.natmp3.controller.models.ConversionEntry;
@@ -327,7 +329,7 @@ public class MetadataService {
      */
     private String extractVideoIdFromBase(String baseName) {
         if (baseName == null || baseName.isBlank()) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern
+        Matcher m = Pattern
             .compile(".*_([A-Za-z0-9_-]{11})_\\d{10,}$")
             .matcher(baseName);
         return m.matches() ? m.group(1) : null;
@@ -341,7 +343,7 @@ public class MetadataService {
      */
     private String extractRunTokenFromBase(String baseName) {
         if (baseName == null || baseName.isBlank()) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern
+        Matcher m = Pattern
             .compile(".*_[A-Za-z0-9_-]{11}_(\\d{10,})$")
             .matcher(baseName);
         return m.matches() ? m.group(1) : null;

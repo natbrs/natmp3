@@ -11,8 +11,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.natmp3.controller.models.ConversionEntry;
 
 /*
  * MediaFileHelper provides utility methods for handling media files.
@@ -223,15 +226,15 @@ public final class MediaFileHelper {
     }
 
     /**
-     * Returns true when a file is currently locked by another process on Windows.
+     * Returns true when a file is currently locked by another process on Windows or macOS.
      * 
      * @param file - The file to check
      * @return true if the file is locked, false otherwise
      */
-    public static boolean isLockedOnWindows(File file) {
+    public static boolean isLockedOnWindowsMac(File file) {
         if (file == null || !file.exists() || !file.isFile()) return false;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (!os.contains("win")) return false;
+        if (!os.contains("win") && !os.contains("mac")  ) return false;
 
         boolean lockDetected = false;
         try (RandomAccessFile raf = new RandomAccessFile(file, "rw");
@@ -254,6 +257,48 @@ public final class MediaFileHelper {
             }
         }
         return lockDetected;
+    }
+
+    /**
+     * Resolves the real file for a ConversionEntry, using the supplied fallback resolver when the
+     * stored path does not exist (e.g., special-character encoding issues on Windows).
+     * Updates entry.filePath in-place when a resolved file is found.
+     *
+     * @param entry - The ConversionEntry whose file should be resolved
+     * @param fallbackResolver - Optional BiFunction(brokenFile, title) → resolved file; may be null
+     * @return The resolved File, or the raw File from entry.getFilePath() if resolution fails
+     */
+    public static File resolveEntryFile(
+            ConversionEntry entry,
+            BiFunction<File, String, File> fallbackResolver) {
+        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) return null;
+        File f = new File(entry.getFilePath());
+        if (!f.exists() && fallbackResolver != null) {
+            File resolved = fallbackResolver.apply(f, entry.getTitle());
+            if (resolved != null && resolved.exists()) {
+                entry.setFilePath(resolved.getAbsolutePath());
+                return resolved;
+            }
+        }
+        return f;
+    }
+
+    /**
+     * Returns true when the media file of a ConversionEntry is currently locked on Windows or macOS.
+     * 
+     * No-op on non-Windows and non-macOS platforms (always returns false).
+     *
+     * @param entry - The ConversionEntry to check
+     * @param fallbackResolver - Optional BiFunction(brokenFile, title) → resolved file; may be null
+     * @return true if the file is locked on Windows or macOS, false otherwise
+     */
+    public static boolean isEntryLockedOnWindowsMac(
+            ConversionEntry entry,
+            BiFunction<File, String, File> fallbackResolver) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("win") && !os.contains("mac")) return false;
+        File f = resolveEntryFile(entry, fallbackResolver);
+        return isLockedOnWindowsMac(f);
     }
 
     /**

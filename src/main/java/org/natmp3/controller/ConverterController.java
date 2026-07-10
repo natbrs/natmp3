@@ -4,6 +4,7 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
 
 import java.io.File;
 import java.util.List;
@@ -43,7 +44,7 @@ public class ConverterController {
         
         if (historyListView != null) {
             historyListView.setOnKeyPressed(event -> {
-                if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.A) {
+                if (event.isControlDown() && event.getCode() == KeyCode.A) {
                     historyListView.getSelectionModel().selectAll();
                     event.consume();
                 }
@@ -167,7 +168,7 @@ public class ConverterController {
      * 
      * @param entries - List of ConversionEntry objects to delete
      */
-    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+    public void deleteEntries(List<ConversionEntry> entries) {
         conversionService.deleteEntries(entries);
     }
 
@@ -193,7 +194,7 @@ public class ConverterController {
      * 
      * @param entries - List of ConversionEntry objects to remove
      */
-    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+    public void removeFromHistory(List<ConversionEntry> entries) {
         conversionService.removeFromHistory(entries);
     }
 

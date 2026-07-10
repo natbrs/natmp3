@@ -7,14 +7,13 @@ import javafx.scene.control.ListView;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
-import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.AudioMetadata;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.metadata.MetadataEdit;
@@ -260,7 +259,7 @@ public class CoverArtService {
             // Check if file exists, has content, and is NOT locked by another process
             if (audioFile.exists() && audioFile.length() > 0) {
                 // Try to rename it to itself temporarily to check if Windows released the lock
-                try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(audioFile, "rw")) {
+                try (RandomAccessFile raf = new RandomAccessFile(audioFile, "rw")) {
                     fileReady = true;
                     break;
                 } catch (IOException e) {}
@@ -324,7 +323,7 @@ public class CoverArtService {
                 pb.redirectErrorStream(true);
                 Process p = pb.start();
 
-                try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                     while (r.readLine() != null) {}
                 }
 
