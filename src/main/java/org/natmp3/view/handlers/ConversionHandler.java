@@ -3,8 +3,11 @@ package org.natmp3.view.handlers;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 
+import java.io.File;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
@@ -77,7 +80,7 @@ public class ConversionHandler {
             String normUrl = urlValidator.normalizeUrl(youtubeUrl);
             if (hasExistingFailed(normUrl, format, quality)) {
                 DuplicateDialog.show(null, format, () -> {
-                    try { OsActions.openFolder(new java.io.File(getDownloadDirectory())); } catch (Exception ignored) {}
+                    try { OsActions.openFolder(new File(getDownloadDirectory())); } catch (Exception ignored) {}
                 });
                 return;
             }
@@ -144,8 +147,8 @@ public class ConversionHandler {
         String v = q.trim().toLowerCase();
 
         // "Best ( ... )" -> extract internal
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("^best\\s*\\(([^)]+)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
+        Matcher m = Pattern
+                .compile("^best\\s*\\(([^)]+)\\)\\s*$", Pattern.CASE_INSENSITIVE)
                 .matcher(v);
         if (m.find()) v = m.group(1).trim();
 

@@ -7,6 +7,9 @@ import javafx.scene.control.ListView;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -145,16 +148,25 @@ public class CoverArtService {
      */
     public void postProcessAudioWithCover(ConversionEntry entry) {
         if (entry == null) return;
-        if (entry.getThumbnail() != null && !entry.getThumbnail().isBlank()) return;
+        
         try {
-            String thumbLocal = fetchAndCropThumbnail(entry);
-            if (thumbLocal != null) {
-                entry.setThumbnail(thumbLocal);
+            // First fetch and crop the thumbnail if not already present
+            String thumbLocal = entry.getThumbnail();
+            if (thumbLocal == null || thumbLocal.isBlank()) {
+                thumbLocal = fetchAndCropThumbnail(entry);
+            }
+            
+            // If we have a valid thumbnail and a valid audio file path
+            if (thumbLocal != null && entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
+                embedThumbnailIntoAudio(entry.getFilePath(), thumbLocal, entry);
+                
                 Platform.runLater(() -> {
                     if (historyListView != null) historyListView.refresh();
                 });
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            System.out.println("Error in postProcessAudioWithCover: " + e.getMessage());
+        }
     }
 
     /**
@@ -208,92 +220,242 @@ public class CoverArtService {
         return args;
     }
 
-    /**
-     * Embeds thumbnail into audio file
-     * 
-     * @param audioPath - Path to the audio file
-     * @param coverPath - Path to the cover image
-     * @param entry - ConversionEntry object containing metadata
-     */
+   /**
+    * Embeds thumbnail into audio file
+    * 
+    * @param audioPath - Path to the audio file
+    * @param coverPath - Path to the cover image
+    * @param entry - ConversionEntry object containing metadata
+    */
     public void embedThumbnailIntoAudio(String audioPath, String coverPath, ConversionEntry entry) {
         if (audioPath == null || coverPath == null) return;
+        
+        // If the path points to a webm/part file mistakenly because it was triggered too early
+        if (audioPath.toLowerCase().endsWith(".webm") || audioPath.toLowerCase().endsWith(".part")) {
+            String targetExt = (entry.getFormat() != null) ? entry.getFormat().toLowerCase() : "mp3";
+            audioPath = audioPath.replaceAll("\\.[^.]+$", "." + targetExt);
+        }
+
         File audioFile = new File(audioPath);
         File coverFile = new File(coverPath);
-        if (!audioFile.exists() || !coverFile.exists()) return;
+        String videoId = urlValidator.extractVideoId(entry.getYoutubeUrl());
 
-        String ext = MediaFileHelper.getFileExtension(audioPath);
-        if (ext == null) return;
-        File outTmp = new File(audioFile.getParentFile(), audioFile.getName() + ".tmp_embed." + ext);
-        List<String> meta = buildMetadataArgs(entry);
-        List<String> cmd = new ArrayList<>();
+        // Wait up to 5 seconds for yt-dlp/ffmpeg to finish writing and releasing the file
+        int maxAttempts = 25; 
+        int delayMs = 200;
+        boolean fileReady = false;
 
-        // Build FFmpeg command
-        cmd.add("ffmpeg"); cmd.add("-y");
-        cmd.add("-i"); cmd.add(audioFile.getAbsolutePath());
-        cmd.add("-i"); cmd.add(coverFile.getAbsolutePath());
-        
-        // Map audio and video streams
-        cmd.add("-map"); cmd.add("0:a");
-        cmd.add("-map"); cmd.add("1:v");
+        System.out.println("[CoverArtService] Waiting for audio file stabilization: " + audioFile.getName());
 
-        switch (ext) {
-            case "mp3" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-                cmd.add("-id3v2_version"); cmd.add("3");
-                cmd.add("-write_id3v1"); cmd.add("1");
-            }
-            case "flac" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-            }
-            case "m4a", "aac" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-            }
-            case "wav" -> {
-                cmd.add("-c:a"); cmd.add("copy");
-                cmd.add("-c:v"); cmd.add("copy");
-            }
-            default -> { return; }
-        }
-        // Set cover art metadata
-        cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
-        cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
-        cmd.add("-disposition:v"); cmd.add("attached_pic");
-        cmd.addAll(meta);
-        cmd.add(outTmp.getAbsolutePath());
-
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            try (BufferedReader r = new BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                while (r.readLine() != null) { }
-            }
-            int code = p.waitFor();
-            if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
-                File bak = new File(audioFile.getParentFile(), audioFile.getName() + ".bak");
-                boolean renamed = audioFile.renameTo(bak);
-                if (renamed) {
-                    if (outTmp.renameTo(audioFile)) {
-                        bak.delete();
-                        // update confirmed thumbnail
-                        entry.setThumbnail(coverPath);
-                    } else {
-                        bak.renameTo(audioFile);
-                        outTmp.delete();
-                    }
+        for (int i = 0; i < maxAttempts; i++) {
+            // If direct file doesn't exist, try to locate it using fallbacks/Video ID immediately
+            if (!audioFile.exists()) {
+                File resolved = resolvePhysicalFile(audioFile, videoId, entry);
+                if (resolved != null && resolved.exists()) {
+                    audioFile = resolved;
                 }
-            } else {
-                outTmp.delete();
             }
-        } catch (Exception e) {
-            outTmp.delete();
-            System.out.println("Embed cover error: " + e.getMessage());
+
+            // Check if file exists, has content, and is NOT locked by another process
+            if (audioFile.exists() && audioFile.length() > 0) {
+                // Try to rename it to itself temporarily to check if Windows released the lock
+                try (RandomAccessFile raf = new RandomAccessFile(audioFile, "rw")) {
+                    fileReady = true;
+                    break;
+                } catch (IOException e) {}
+            }
+
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+
+        if (!fileReady || !audioFile.exists() || !coverFile.exists()) {
+            System.out.println("[CoverArtService] Target file is missing or still locked by Windows. Aborting embed for: " + audioPath);
+            return;
+        }
+        synchronized (MediaFileHelper.getMediaMutationLock(audioFile.getAbsolutePath())) {
+            String ext = MediaFileHelper.getFileExtension(audioFile.getAbsolutePath());
+            if (ext == null) return;
+
+            File outTmp = new File(audioFile.getParentFile(), audioFile.getName() + ".tmp_embed." + ext);
+            List<String> meta = buildMetadataArgs(entry);
+            List<String> cmd = new ArrayList<>();
+
+            cmd.add(org.natmp3.config.BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
+            cmd.add("-y");
+            cmd.add("-i"); cmd.add(audioFile.getAbsolutePath());
+            cmd.add("-i"); cmd.add(coverFile.getAbsolutePath());
+            cmd.add("-map"); cmd.add("0:a");
+            cmd.add("-map"); cmd.add("1:v");
+
+            switch (ext) {
+                case "mp3" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                    cmd.add("-id3v2_version"); cmd.add("3");
+                    cmd.add("-write_id3v1"); cmd.add("1");
+                    cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
+                    cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
+                }
+                case "flac" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("mjpeg");
+                    cmd.add("-metadata:s:v"); cmd.add("title=Album cover");
+                    cmd.add("-metadata:s:v"); cmd.add("comment=Cover (front)");
+                }
+                case "m4a", "aac", "wav" -> {
+                    cmd.add("-c:a"); cmd.add("copy");
+                    cmd.add("-c:v"); cmd.add("copy");
+                }
+                default -> { return; }
+            }
+
+            cmd.add("-disposition:v"); cmd.add("attached_pic");
+            cmd.addAll(meta);
+            cmd.add(outTmp.getAbsolutePath());
+
+            try {
+                ProcessBuilder pb = new ProcessBuilder(cmd);
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                    while (r.readLine() != null) {}
+                }
+
+                int code = p.waitFor();
+                if (code == 0 && outTmp.exists() && outTmp.length() > 0) {
+                    Path tempPath = outTmp.toPath();
+                    Path targetPath = audioFile.toPath();
+
+                    moveWithRetry(tempPath, targetPath);
+
+                    entry.setThumbnail(coverPath);
+                    System.out.println("[CoverArtService] Cover successfully embedded in: " + audioFile.getName());
+                } else {
+                    if (outTmp.exists()) outTmp.delete();
+                }
+            } catch (Exception e) {
+                if (outTmp.exists()) outTmp.delete();
+                System.out.println("[CoverArtService] Embed cover error on Windows: " + e.getMessage());
+                e.printStackTrace();
+            }
         }
     }
 
+    /**
+     * Replaces target audio with embed output, retrying to survive transient Windows file locks.
+     * 
+     * @param source - Path to the temporary output file
+     * @param target - Path to the original audio file to replace
+     * @throws IOException - If the move operation fails after retries
+     * @throws InterruptedException - If the thread is interrupted during sleep
+     */
+    private void moveWithRetry(Path source, Path target) throws IOException, InterruptedException {
+        MediaFileHelper.replaceFileWithRetry(source, target, 20, 200);
+    }
+
+    /**
+     * Helper method to search and resolve the actual file on disk when encoding mismatches happen.
+     * 
+     * @param audioFile - The original audio file reference
+     * @param videoId - The YouTube video ID associated with the entry
+     * @param entry - The ConversionEntry object
+     * @return The resolved File if found, otherwise null
+     */
+    private File resolvePhysicalFile(File audioFile, String videoId, ConversionEntry entry) {
+        File parentDir = audioFile.getParentFile();
+        if (parentDir == null || !parentDir.exists()) return null;
+
+        String fileName = audioFile.getName();
+        String brokenExt = fileName.contains(".") ? fileName.substring(fileName.lastIndexOf('.')).toLowerCase() : ".mp3";
+        String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
+        String nameWithoutQuality = baseName.replaceAll("(?i)[_-]?\\d+\\s*kbps", "");
+        String cleanTarget = normalizeForMatch(nameWithoutQuality);
+        String titleTarget = entry != null ? normalizeForMatch(entry.getTitle()) : "";
+
+        if (cleanTarget.isBlank() && !titleTarget.isBlank()) {
+            cleanTarget = titleTarget;
+        }
+
+        boolean hasStrongTarget = cleanTarget.length() >= 3 || titleTarget.length() >= 3;
+        if (!hasStrongTarget && (videoId == null || videoId.isBlank())) {
+            return null;
+        }
+
+        File[] filesInDir = parentDir.listFiles();
+        if (filesInDir != null) {
+            for (File diskFile : filesInDir) {
+                if (!diskFile.isFile() || !diskFile.getName().toLowerCase().endsWith(brokenExt)) continue;
+                
+                String diskNameLower = diskFile.getName().toLowerCase();
+                
+                // Secure Match by Video ID
+                if (videoId != null && !videoId.isBlank() && diskNameLower.contains(videoId.toLowerCase())) {
+                    return diskFile;
+                }
+
+                String baseDiskName = diskNameLower.contains(".") ? diskNameLower.substring(0, diskNameLower.lastIndexOf('.')) : diskNameLower;
+                String diskWithoutQuality = baseDiskName.replaceAll("(?i)[_-]?\\d+\\s*kbps", "");
+                String cleanDiskName = normalizeForMatch(diskWithoutQuality);
+
+                if (matchesFileStem(cleanDiskName, cleanTarget) || matchesFileStem(cleanDiskName, titleTarget)) {
+                    return diskFile;
+                } 
+                else if ((cleanTarget.isBlank() || titleTarget.isBlank()) && (diskWithoutQuality.contains("video") || diskWithoutQuality.trim().equals("-"))) {
+                    String targetTail = nameWithoutQuality.trim().substring(Math.max(0, nameWithoutQuality.length() - 10));
+                    String diskTail = diskWithoutQuality.trim().substring(Math.max(0, diskWithoutQuality.length() - 10));
+                    if (targetTail.equals(diskTail)) return diskFile;
+                }
+
+                if ((cleanTarget.length() >= 5 && cleanDiskName.length() >= 5
+                        && MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82)
+                    || (titleTarget.length() >= 5 && cleanDiskName.length() >= 5
+                        && MediaFileHelper.calculateJaccardSimilarity(titleTarget, cleanDiskName) > 0.82)) {
+                    return diskFile;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Normalizes a filename or title for comparison.
+     *
+     * @param input - Raw text to normalize
+     * @return Normalized comparison key
+     */
+    private String normalizeForMatch(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        return input.replaceAll("(?i)[_-]?\\d+\\s*kbps", "")
+            .replaceAll("[^\\p{L}\\p{N}]", "")
+            .toLowerCase();
+    }
+
+    /**
+     * Checks whether two normalized names are close enough to be considered the same file stem.
+     *
+     * @param candidate - Disk file stem
+     * @param target - Expected stem
+     * @return true when the stems appear to refer to the same track
+     */
+    private boolean matchesFileStem(String candidate, String target) {
+        if (candidate == null || target == null || candidate.isBlank() || target.isBlank()) {
+            return false;
+        }
+
+        if (target.length() > 4) {
+            return candidate.contains(target) || target.contains(candidate);
+        }
+        return candidate.equals(target);
+    }
+    
     /**
      * Updates the cover art for a conversion entry and optionally embeds it into the audio file.
      * 

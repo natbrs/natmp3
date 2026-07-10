@@ -5,6 +5,7 @@ import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.control.ListView;
 import java.util.ResourceBundle;
@@ -78,7 +79,7 @@ public class FilterBar {
         // Prevent deselection of toggle buttons
         ToggleButton[] filterButtons = { allBtn, completeBtn, processingBtn, failedBtn };
         for (ToggleButton btn : filterButtons) {
-            btn.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, event -> {
+            btn.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
                 if (btn.isSelected()) {
                     event.consume();
                 }

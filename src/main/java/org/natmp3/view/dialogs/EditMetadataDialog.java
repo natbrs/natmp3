@@ -13,11 +13,16 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.scene.control.TextFormatter;
 
 import java.io.File;
+import java.util.List;
+import java.util.function.UnaryOperator;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.MediaFileHelper;
 
 /**
  * Dialog to edit metadata of a conversion entry
@@ -51,7 +56,7 @@ public final class EditMetadataDialog {
      * @param entry - ConversionEntry to edit metadata for
      * @return Result object with edited metadata, or null if cancelled
      */
-    public static Result show(Stage owner, ConversionEntry entry, org.natmp3.controller.ConverterController controller) {
+    public static Result show(Stage owner, ConversionEntry entry, ConverterController controller) {
         var msg = LanguageConfig.getInstance().getResources();
         Stage dlg = new Stage();
         dlg.initOwner(owner);
@@ -82,6 +87,9 @@ public final class EditMetadataDialog {
         TextField tfAlbum  = new TextField(s(entry.getAlbum()));
         TextField tfYear   = new TextField(s(entry.getYear()));
         TextField tfGenre  = new TextField(s(entry.getGenre()));
+        UnaryOperator<TextFormatter.Change> onlyDigits = change ->
+            change.getControlNewText().matches("\\d*") ? change : null;
+        tfYear.setTextFormatter(new TextFormatter<>(onlyDigits));
         TextArea  taComment= new TextArea(s(entry.getComment()));
         taComment.setWrapText(true);
         taComment.setPrefRowCount(4);
@@ -170,6 +178,13 @@ public final class EditMetadataDialog {
         });
 
         btnSave.setOnAction(e -> {
+            if (controller != null && isWindowsMacLocked(entry, controller)) {
+                File locked = resolveEntryFile(entry, controller);
+                String name = (locked != null && locked.getName() != null) ? locked.getName() : "audio";
+                FileLockedDialog.showLockedWarning(dlg, List.of(name), null);
+                return;
+            }
+
             Result res = new Result(
                 n(tfTitle.getText()),
                 n(tfArtist.getText()),
@@ -181,16 +196,18 @@ public final class EditMetadataDialog {
             );
 
             if (controller != null) {
-                applyIfChanged(controller, entry, "title",   entry.getTitle(),   res.title);
-                applyIfChanged(controller, entry, "artist",  entry.getArtist(),  res.artist);
-                applyIfChanged(controller, entry, "album",   entry.getAlbum(),   res.album);
-                applyIfChanged(controller, entry, "year",    entry.getYear(),    res.year);
-                applyIfChanged(controller, entry, "genre",   entry.getGenre(),   res.genre);
-                applyIfChanged(controller, entry, "comment", entry.getComment(), res.comment);
+                boolean metadataChanged = false;
+                metadataChanged |= applyIfChanged(controller, entry, "title",   entry.getTitle(),   res.title, false);
+                metadataChanged |= applyIfChanged(controller, entry, "artist",  entry.getArtist(),  res.artist, false);
+                metadataChanged |= applyIfChanged(controller, entry, "album",   entry.getAlbum(),   res.album, false);
+                metadataChanged |= applyIfChanged(controller, entry, "year",    entry.getYear(),    res.year, false);
+                metadataChanged |= applyIfChanged(controller, entry, "genre",   entry.getGenre(),   res.genre, false);
+                metadataChanged |= applyIfChanged(controller, entry, "comment", entry.getComment(), res.comment, false);
 
                 String newThumb = pendingThumb[0];
-                if (newThumb != null && !newThumb.isBlank()) {
-                    controller.updateCoverArt(entry, newThumb, true);
+                boolean thumbChanged = newThumb != null && !newThumb.isBlank();
+                if (thumbChanged || metadataChanged) {
+                    controller.persistMetadataWithCover(entry, thumbChanged ? newThumb : null);
                 }
             } else {
                 entry.setTitle(res.title);
@@ -219,13 +236,15 @@ public final class EditMetadataDialog {
      * @param oldVal - Original value of the field
      * @param newVal - New value entered by the user
      */
-    private static void applyIfChanged(org.natmp3.controller.ConverterController controller,
+    private static boolean applyIfChanged(ConverterController controller,
         ConversionEntry entry,
-        String field, String oldVal, String newVal) {
+        String field, String oldVal, String newVal, boolean writeToFile) {
         if ((oldVal == null && newVal != null) ||
             (oldVal != null && !oldVal.equals(newVal))) {
-            controller.updateMetadataField(entry, field, newVal, true);
+            controller.updateMetadataField(entry, field, newVal, writeToFile);
+            return true;
         }
+        return false;
     }
 
     /**
@@ -262,4 +281,20 @@ public final class EditMetadataDialog {
      */
     private static String s(String v){ return v==null? "" : v; }
     private static String n(String v){ v = v==null? "" : v.trim(); return v.isEmpty()? null : v; }
+
+    /**
+     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
+     */
+    private static boolean isWindowsMacLocked(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
+    }
+
+    /**
+     * Resolves the real file for a ConversionEntry, using fallback if necessary.
+     */
+    private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.resolveEntryFile(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
+    }
 }

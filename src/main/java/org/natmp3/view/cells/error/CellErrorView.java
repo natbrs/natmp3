@@ -23,6 +23,8 @@ import org.natmp3.view.dialogs.LogDialog;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
 import javafx.beans.value.ChangeListener;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.OverrunStyle;
 
 /**
@@ -49,7 +51,7 @@ public final class CellErrorView {
     public CellErrorView() {
         errorIcon = new FontIcon("fas-exclamation-circle");
         errorIcon.getStyleClass().add("error-icon");
-        HBox.setMargin(errorIcon, new javafx.geometry.Insets(0, 0, 0, -10));
+        HBox.setMargin(errorIcon, new Insets(0, 0, 0, -10));
 
         errorLabel = new Label();
         errorLabel.setWrapText(false);
@@ -78,14 +80,14 @@ public final class CellErrorView {
         retrySpacer.setMinWidth(24);
 
         errorBox = new HBox(10, errorIcon, errorLabel, spacer, viewLogsLabel, retrySpacer, retryButton);
-        errorBox.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        errorBox.setPadding(new javafx.geometry.Insets(0, 0, 0, 24));
+        errorBox.setAlignment(Pos.CENTER_LEFT);
+        errorBox.setPadding(new Insets(0, 0, 0, 24));
 
         root.getChildren().add(errorBox);
         root.setMinHeight(62);
         root.setPrefHeight(62);
-        root.setPadding(new javafx.geometry.Insets(8, 10, 8, 10));
-        root.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        root.setPadding(new Insets(8, 10, 8, 10));
+        root.setAlignment(Pos.CENTER_LEFT);
 
         viewLogsLabel.setVisible(false);
         viewLogsLabel.setManaged(false);

@@ -37,6 +37,10 @@ public class PreferencesDialog {
     private ComboBox<String> languageComboBox;
     private TextField directoryField;
 
+    private static final String[] SUPPORTED_LANGUAGE_CODES = {
+        "en", "pt", "es", "fr", "de", "ja", "ru", "zh"
+    };
+
     /**
      * Constructs the Preferences dialog.
      * 
@@ -83,29 +87,9 @@ public class PreferencesDialog {
         rebuildLanguageItems(messages);
 
         languageComboBox.setOnAction(e -> {
-        String sel = languageComboBox.getValue();
-        if (sel == null) return;
-
-        ResourceBundle msg = LanguageConfig.getInstance().getResources();
-    
-        if (sel.equals(msg.getString("preferences.language.pt"))) {
-            pendingLanguage = "pt";
-        } else if (sel.equals(msg.getString("preferences.language.es"))) {
-            pendingLanguage = "es";
-        } else if (sel.equals(msg.getString("preferences.language.fr"))) {
-            pendingLanguage = "fr";
-        } else if (sel.equals(msg.getString("preferences.language.de"))) {
-            pendingLanguage = "de";
-        } else if (sel.equals(msg.getString("preferences.language.ja"))) {
-            pendingLanguage = "ja";
-        } else if (sel.equals(msg.getString("preferences.language.ru"))) {
-            pendingLanguage = "ru";
-        } else if (sel.equals(msg.getString("preferences.language.zh"))) {
-            pendingLanguage = "zh";
-        } else {
-            pendingLanguage = "en";
-        }
-    });
+            int selectedIndex = languageComboBox.getSelectionModel().getSelectedIndex();
+            pendingLanguage = languageCodeFromIndex(selectedIndex);
+        });
 
         HBox languageBox = new HBox(2, languageComboBox);
         VBox container = new VBox(10, languageLabel, languageBox);
@@ -113,7 +97,7 @@ public class PreferencesDialog {
         container.setPadding(new Insets(24, 24, 24, 24));
 
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
-            languageLabel.setText(newRes.getString("preferences.language"));
+            languageLabel.setText(safeGet(newRes, "preferences.language", "Language:"));
             rebuildLanguageItems(newRes);
         });
 
@@ -198,34 +182,16 @@ public class PreferencesDialog {
      * @param messages - Resource bundle for labels
      */
     private void rebuildLanguageItems(ResourceBundle messages) {
-        String deLabel = messages.getString("preferences.language.de");
-        String enLabel = messages.getString("preferences.language.en");
-        String esLabel = messages.getString("preferences.language.es");
-        String frLabel = messages.getString("preferences.language.fr");
-        String jaLabel = messages.getString("preferences.language.ja");
-        String ptLabel = messages.getString("preferences.language.pt");
-        String ruLabel = messages.getString("preferences.language.ru");
-        String zhLabel = messages.getString("preferences.language.zh");
+        String deLabel = safeGet(messages, "preferences.language.de", "German");
+        String enLabel = safeGet(messages, "preferences.language.en", "English");
+        String esLabel = safeGet(messages, "preferences.language.es", "Spanish");
+        String frLabel = safeGet(messages, "preferences.language.fr", "French");
+        String jaLabel = safeGet(messages, "preferences.language.ja", "Japanese");
+        String ptLabel = safeGet(messages, "preferences.language.pt", "Portuguese");
+        String ruLabel = safeGet(messages, "preferences.language.ru", "Russian");
+        String zhLabel = safeGet(messages, "preferences.language.zh", "Chinese");
         languageComboBox.getItems().setAll(enLabel, ptLabel, esLabel, frLabel, deLabel, jaLabel, ruLabel, zhLabel);
-
-        // Select based on pending language code
-        if ("pt".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(ptLabel);
-        } else if ("de".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(deLabel);
-        } else if ("es".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(esLabel);
-        } else if ("fr".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(frLabel);
-        } else if ("ja".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(jaLabel);
-        } else if ("ru".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(ruLabel);
-        } else if ("zh".equalsIgnoreCase(pendingLanguage)) {
-            languageComboBox.setValue(zhLabel);
-        } else {
-            languageComboBox.setValue(enLabel);
-        }
+        selectLanguageByCode(pendingLanguage);
     }
     
     /**
@@ -259,29 +225,73 @@ public class PreferencesDialog {
         
         // Update language combo box selection based on pendingLanguage
         if (languageComboBox != null) {
-            ResourceBundle msg = LanguageConfig.getInstance().getResources();
-            String label;
-            
-            if ("pt".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.pt");
-            } else if ("de".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.de");
-            } else if ("es".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.es");
-            } else if ("fr".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.fr");
-            } else if ("ja".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.ja");
-            } else if ("ru".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.ru");
-            } else if ("zh".equalsIgnoreCase(pendingLanguage)) {
-                label = msg.getString("preferences.language.zh");
-            } else {
-                label = msg.getString("preferences.language.en");
-            }
-            
-            languageComboBox.setValue(label);
+            selectLanguageByCode(pendingLanguage);
         }
+    }
+
+    /**
+     * Safely retrieves a string from the resource bundle, returning a fallback if the key is missing or the value is blank.
+     *  
+     * @param bundle - Resource bundle to query
+     * @param key - Key to look up
+     * @param fallback - Fallback string if key is missing or value is blank
+     * @return The string from the bundle or the fallback
+     */
+    private String safeGet(ResourceBundle bundle, String key, String fallback) {
+        try {
+            if (bundle != null && bundle.containsKey(key)) {
+                String value = bundle.getString(key);
+                if (value != null && !value.isBlank()) {
+                    return value;
+                }
+            }
+        } catch (Exception ignored) {}
+        return fallback;
+    }
+
+    /**
+     * Returns the language code corresponding to the given index in the supported languages array.
+     * 
+     * @param index - Index of the language in the supported languages array
+     * @return Language code (e.g., "en", "pt") or "en" if index is out of bounds
+     */
+    private String languageCodeFromIndex(int index) {
+        if (index >= 0 && index < SUPPORTED_LANGUAGE_CODES.length) {
+            return SUPPORTED_LANGUAGE_CODES[index];
+        }
+        return "en";
+    }
+
+    /**
+     * Returns the index of the given language code in the supported languages array, or 0 if not found.
+     * 
+     * @param code - Language code to look up (e.g., "en", "pt")
+     * @return Index of the language code in the supported languages array, or 0 if not found
+     */
+    private int languageIndexFromCode(String code) {
+        if (code == null) {
+            return 0;
+        }
+        String normalized = code.toLowerCase();
+        for (int i = 0; i < SUPPORTED_LANGUAGE_CODES.length; i++) {
+            if (SUPPORTED_LANGUAGE_CODES[i].equals(normalized)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Selects the language in the combo box based on the given language code.
+     * 
+     * @param code - Language code to select (e.g., "en", "pt")
+     */
+    private void selectLanguageByCode(String code) {
+        if (languageComboBox == null) {
+            return;
+        }
+        int idx = languageIndexFromCode(code);
+        languageComboBox.getSelectionModel().select(idx);
     }
 
     /**
