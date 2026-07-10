@@ -2,6 +2,14 @@ package org.natmp3.controller.services.validation;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.config.BinaryExtractor;
 
@@ -13,7 +21,7 @@ public class QualityService {
     /*
      * Mapping of quality labels to their respective heights
      */
-    private static final java.util.Map<String,Integer> QUALITY_TO_HEIGHT = java.util.Map.of(
+    private static final Map<String,Integer> QUALITY_TO_HEIGHT = Map.of(
         "2160p", 2160, "1440p", 1440, "1080p", 1080,
         "720p", 720, "480p", 480, "360p", 360, "144p", 144
     );
@@ -26,7 +34,7 @@ public class QualityService {
      */
     public Integer targetHeightFromQuality(String q) {
         if (q == null) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})\\s*p").matcher(q.toLowerCase());
+        Matcher m = Pattern.compile("(\\d{3,4})\\s*p").matcher(q.toLowerCase());
         if (m.find()) return Integer.parseInt(m.group(1));
         return QUALITY_TO_HEIGHT.getOrDefault(q.toLowerCase(), null);
     }
@@ -37,8 +45,8 @@ public class QualityService {
      * @param url - Video URL
      * @return List of available heights in pixels
      */
-    public java.util.List<Integer> probeAvailableHeights(String url) {
-        java.util.List<Integer> heights = new java.util.ArrayList<>();
+    public List<Integer> probeAvailableHeights(String url) {
+        List<Integer> heights = new ArrayList<>();
         try {
             String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
             if (ytDlpPath == null) {
@@ -59,16 +67,16 @@ public class QualityService {
                             try { heights.add(Integer.parseInt(tail.substring(0, end))); } catch (NumberFormatException ignored) {}
                         }
                     } else {
-                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})p").matcher(line);
+                        Matcher m = Pattern.compile("(\\d{3,4})p").matcher(line);
                         if (m.find()) heights.add(Integer.parseInt(m.group(1)));
                     }
                 }
             }
             p.waitFor();
         } catch (Exception ignored) {}
-        java.util.Set<Integer> set = new java.util.HashSet<>(heights);
-        java.util.List<Integer> out = new java.util.ArrayList<>(set);
-        out.sort(java.util.Comparator.reverseOrder());
+        Set<Integer> set = new HashSet<>(heights);
+        List<Integer> out = new ArrayList<>(set);
+        out.sort(Comparator.reverseOrder());
         return out;
     }
 
@@ -79,7 +87,7 @@ public class QualityService {
      * @param wanted - Desired height
      * @return Closest available height
      */
-    public int chooseClosestHeight(java.util.List<Integer> available, int wanted) {
+    public int chooseClosestHeight(List<Integer> available, int wanted) {
         if (available == null || available.isEmpty()) return wanted;
         int best = available.get(0);
         int diff = Math.abs(best - wanted);

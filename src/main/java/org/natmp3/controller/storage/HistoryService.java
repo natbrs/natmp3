@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
@@ -179,7 +181,7 @@ public class HistoryService {
                     : brokenLower;
 
                 // Prefer strict matching for generated names: ..._<videoId>_<runToken>.<ext>
-                java.util.regex.Matcher idRun = java.util.regex.Pattern
+                Matcher idRun = Pattern
                     .compile(".*_([A-Za-z0-9_-]{11})_(\\d{10,})$")
                     .matcher(targetBase);
                 String targetVideoId = idRun.matches() ? idRun.group(1).toLowerCase() : null;

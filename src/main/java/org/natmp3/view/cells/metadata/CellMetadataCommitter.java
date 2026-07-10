@@ -101,7 +101,7 @@ public final class CellMetadataCommitter {
         String oldVal = getFieldValue(entry, field);
         boolean changed = !Objects.equals(oldVal, normalizedFinal);
 
-        if (changed && isWindowsLocked(entry)) {
+        if (changed && isWindowsMacLocked(entry)) {
             File f = resolveEntryFile(entry);
             String name = (f != null && f.getName() != null) ? f.getName() : "audio";
             Stage owner = resolveOwner(listView);
@@ -182,36 +182,19 @@ public final class CellMetadataCommitter {
     }
 
     /**
-     * Checks if the file associated with the ConversionEntry is locked on Windows.
-     *  
-     * @param entry - The ConversionEntry to check
-     * @return true if the file is locked on Windows, false otherwise
+     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
      */
-    private boolean isWindowsLocked(ConversionEntry entry) {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        if (!os.contains("win")) return false;
-        File f = resolveEntryFile(entry);
-        return MediaFileHelper.isLockedOnWindows(f);
+    private boolean isWindowsMacLocked(ConversionEntry entry) {
+        return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**
      * Resolves the real file for a ConversionEntry, using fallback if necessary.
-     * 
-     * @param entry - The ConversionEntry to resolve the file for
-     * @return The resolved File object, or null if it cannot be resolved
      */
     private File resolveEntryFile(ConversionEntry entry) {
-        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
-            return null;
-        }
-        File f = new File(entry.getFilePath());
-        if (!f.exists() && controller != null) {
-            f = controller.resolveRealFileFallback(f, entry.getTitle());
-            if (f != null && f.exists()) {
-                entry.setFilePath(f.getAbsolutePath());
-            }
-        }
-        return f;
+        return MediaFileHelper.resolveEntryFile(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**

@@ -20,6 +20,7 @@ import org.natmp3.view.dialogs.FileLockedDialog;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,9 +29,11 @@ import java.util.function.BiConsumer;
 
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.scene.layout.Pane;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 /*
@@ -131,13 +134,13 @@ public class FooterBar {
         MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
         clearHistoryItem.setOnAction(event -> {
             var history = converterController.getConversionHistory();
-            java.util.List<String> thumbs = new java.util.ArrayList<>();
+            List<String> thumbs = new ArrayList<>();
             for (var e : history) {
                 String t = e.getThumbnail();
                 if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
             }
             for (String path : thumbs) {
-                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
+                try { new File(path).delete(); } catch (Exception ignored) {}
             }
             history.clear();
             converterController.saveConversionHistory();
@@ -226,7 +229,7 @@ public class FooterBar {
             
             for (ConversionEntry entry : completedEntries) {
                 if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
-                    java.io.File f = new java.io.File(entry.getFilePath());
+                    File f = new File(entry.getFilePath());
                     
                     // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG 
                     if (!f.exists()) {
@@ -239,7 +242,7 @@ public class FooterBar {
                         
                         // Request exclusive OS-level Channel Lock using rw mode
                         try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
-                             java.nio.channels.FileChannel channel = raf.getChannel()) {
+                             FileChannel channel = raf.getChannel()) {
                             
                             try (FileLock lock = channel.tryLock()) {
                                 if (lock == null) {
@@ -288,7 +291,7 @@ public class FooterBar {
         var allItems = converterController.getConversionHistory();
         if (allItems.isEmpty()) return;
 
-        java.util.List<ConversionEntry> failed = new java.util.ArrayList<>();
+        List<ConversionEntry> failed = new ArrayList<>();
         for (ConversionEntry e : allItems) {
             if (isFailedEntry(e)) {
                 failed.add(e);
@@ -409,7 +412,7 @@ public class FooterBar {
         double viewH = rightViewport.getHeight() > 0 ? rightViewport.getHeight() : rightViewport.getPrefHeight();
 
         if (viewW <= 1) {
-            javafx.application.Platform.runLater(() -> startMarquee(text));
+            Platform.runLater(() -> startMarquee(text));
             return;
         }
 
@@ -471,13 +474,13 @@ public class FooterBar {
         MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
         clearHistoryItem.setOnAction(event -> {
             var history = converterController.getConversionHistory();
-            java.util.List<String> thumbs = new java.util.ArrayList<>();
+            List<String> thumbs = new ArrayList<>();
             for (var e : history) {
                 String t = e.getThumbnail();
                 if (t != null && !t.isBlank() && t.contains("_thumb.jpg")) thumbs.add(t);
             }
             for (String path : thumbs) {
-                try { new java.io.File(path).delete(); } catch (Exception ignored) {}
+                try { new File(path).delete(); } catch (Exception ignored) {}
             }
             history.clear();
             converterController.saveConversionHistory();
@@ -519,7 +522,7 @@ public class FooterBar {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        statusLabel.setTextAlignment(javafx.scene.text.TextAlignment.RIGHT);
+        statusLabel.setTextAlignment(TextAlignment.RIGHT);
         HBox.setMargin(statusLabel, new Insets(0, 2, 0, 0));
 
         HBox rightBox = new HBox(statusLabel, rightViewport);

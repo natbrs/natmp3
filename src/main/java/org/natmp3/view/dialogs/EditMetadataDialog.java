@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
 
@@ -55,7 +56,7 @@ public final class EditMetadataDialog {
      * @param entry - ConversionEntry to edit metadata for
      * @return Result object with edited metadata, or null if cancelled
      */
-    public static Result show(Stage owner, ConversionEntry entry, org.natmp3.controller.ConverterController controller) {
+    public static Result show(Stage owner, ConversionEntry entry, ConverterController controller) {
         var msg = LanguageConfig.getInstance().getResources();
         Stage dlg = new Stage();
         dlg.initOwner(owner);
@@ -177,7 +178,7 @@ public final class EditMetadataDialog {
         });
 
         btnSave.setOnAction(e -> {
-            if (controller != null && isWindowsLocked(entry, controller)) {
+            if (controller != null && isWindowsMacLocked(entry, controller)) {
                 File locked = resolveEntryFile(entry, controller);
                 String name = (locked != null && locked.getName() != null) ? locked.getName() : "audio";
                 FileLockedDialog.showLockedWarning(dlg, List.of(name), null);
@@ -235,7 +236,7 @@ public final class EditMetadataDialog {
      * @param oldVal - Original value of the field
      * @param newVal - New value entered by the user
      */
-    private static boolean applyIfChanged(org.natmp3.controller.ConverterController controller,
+    private static boolean applyIfChanged(ConverterController controller,
         ConversionEntry entry,
         String field, String oldVal, String newVal, boolean writeToFile) {
         if ((oldVal == null && newVal != null) ||
@@ -282,37 +283,18 @@ public final class EditMetadataDialog {
     private static String n(String v){ v = v==null? "" : v.trim(); return v.isEmpty()? null : v; }
 
     /**
-     * Checks if the file associated with the ConversionEntry is locked on Windows.
-     *  
-     * @param entry - The ConversionEntry to check
-     * @param controller - The ConverterController instance
-     * @return true if the file is locked on Windows, false otherwise
+     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
      */
-    private static boolean isWindowsLocked(ConversionEntry entry, org.natmp3.controller.ConverterController controller) {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        if (!os.contains("win")) return false;
-        File f = resolveEntryFile(entry, controller);
-        return MediaFileHelper.isLockedOnWindows(f);
+    private static boolean isWindowsMacLocked(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**
      * Resolves the real file for a ConversionEntry, using fallback if necessary.
-     * 
-     * @param entry - The ConversionEntry to resolve the file for
-     * @param controller - The ConverterController instance for fallback resolution
-     * @return The resolved File object, or null if it cannot be resolved
      */
-    private static File resolveEntryFile(ConversionEntry entry, org.natmp3.controller.ConverterController controller) {
-        if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
-            return null;
-        }
-        File f = new File(entry.getFilePath());
-        if (!f.exists() && controller != null) {
-            f = controller.resolveRealFileFallback(f, entry.getTitle());
-            if (f != null && f.exists()) {
-                entry.setFilePath(f.getAbsolutePath());
-            }
-        }
-        return f;
+    private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.resolveEntryFile(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
     }
 }

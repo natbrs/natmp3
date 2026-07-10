@@ -2,6 +2,7 @@ package org.natmp3.controller.services.conversion;
 
 import org.natmp3.controller.models.ConversionEntry;
 
+import java.net.URI;
 import java.util.List;
 
 /*
@@ -124,7 +125,7 @@ public class ConversionDuplicator {
         if (url == null) return "";
         String s = url.trim();
         try {
-            java.net.URI u = new java.net.URI(s);
+            URI u = new URI(s);
             String host = (u.getHost() != null ? u.getHost().toLowerCase() : "");
             String path = (u.getPath() != null ? u.getPath() : "");
             if (host.startsWith("www.")) host = host.substring(4);
@@ -207,7 +208,7 @@ public class ConversionDuplicator {
     /**
      * Checks duplicate excluding a specific entry (e.g., the failed one being retried)
      */
-    public boolean isDuplicateExcludingEntry(java.util.List<ConversionEntry> history, ConversionEntry exclude,
+    public boolean isDuplicateExcludingEntry(List<ConversionEntry> history, ConversionEntry exclude,
         String url, String format, String quality) {
         String normalizedUrl = normalizeUrlForComparison(url);
         String wantedQ = normalizeQuality(quality);

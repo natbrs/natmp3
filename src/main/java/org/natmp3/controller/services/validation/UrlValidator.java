@@ -1,5 +1,8 @@
 package org.natmp3.controller.services.validation;
 
+import java.net.URI;
+import java.util.Set;
+
 /*
  * UrlValidator handles URL validation and extraction operations.
  */
@@ -106,7 +109,7 @@ public class UrlValidator {
     public boolean isImageUrl(String url) {
         if (url == null || url.trim().isEmpty()) return false;
         try {
-            java.net.URI u = new java.net.URI(url.trim());
+            URI u = new URI(url.trim());
             String path = u.getPath();
             if (path == null || path.isEmpty()) return false;
             String lower = path.toLowerCase();
@@ -172,7 +175,7 @@ public class UrlValidator {
     private String extractHost(String url) {
         try {
             String s = url.trim();
-            java.net.URI u = new java.net.URI(s);
+            URI u = new URI(s);
             String host = u.getHost();
             if (host == null) return null;
             host = host.toLowerCase();
@@ -248,7 +251,7 @@ public class UrlValidator {
      * Platforms that should show instability warning before conversion.
      * Add more hosts here as needed.
      */
-    private static final java.util.Set<String> WARNING_HOSTS = java.util.Set.of(
+    private static final Set<String> WARNING_HOSTS = Set.of(
         "tiktok.com"
     );
 }

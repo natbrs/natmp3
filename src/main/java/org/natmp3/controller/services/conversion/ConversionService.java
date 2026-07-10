@@ -24,6 +24,8 @@ import javafx.scene.control.ListView;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -123,7 +125,7 @@ public class ConversionService {
             String videoTitle = conversionDuplicator.extractTitleFromUrl(conversionHistory, normUrl);
             DuplicateDialog.show(videoTitle, audioFormat, () -> {
                 try {
-                    OsActions.openFolder(new java.io.File(downloadDirectory));
+                    OsActions.openFolder(new File(downloadDirectory));
                 } catch (Exception ignored) {}
             });
             return;
@@ -296,10 +298,10 @@ public class ConversionService {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
                         ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
                         : "error_" + System.currentTimeMillis();
-                    java.nio.file.Path dir = java.nio.file.Paths.get("error_logs");
-                    if (!java.nio.file.Files.exists(dir)) java.nio.file.Files.createDirectories(dir);
-                    java.nio.file.Path file = dir.resolve(baseName + ".log");
-                    java.nio.file.Files.write(file, (fullLog != null ? fullLog : "").getBytes());
+                    Path dir = Paths.get("error_logs");
+                    if (!Files.exists(dir)) Files.createDirectories(dir);
+                    Path file = dir.resolve(baseName + ".log");
+                    Files.write(file, (fullLog != null ? fullLog : "").getBytes());
                     entry.setErrorLogPath(file.toString());
                 } catch (Exception ignored) {}
 
@@ -583,7 +585,7 @@ public class ConversionService {
         }
 
         Integer wanted = qualityService.targetHeightFromQuality(requestedQuality);
-        java.util.List<Integer> available = qualityService.probeAvailableHeights(url);
+        List<Integer> available = qualityService.probeAvailableHeights(url);
 
         String effective = requestedQuality;
         if (wanted != null && available != null && !available.isEmpty() && !available.contains(wanted)) {
@@ -862,7 +864,7 @@ public class ConversionService {
      * @param entry - Conversion entry
      */
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
-        Pattern PROGRESS_PATTERN = java.util.regex.Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
+        Pattern PROGRESS_PATTERN = Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
         Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
         if (progressMatcher.find()) {
             double progress = Double.parseDouble(progressMatcher.group(1));
@@ -890,7 +892,7 @@ public class ConversionService {
         try {
             String thumb = entry != null ? entry.getThumbnail() : null;
             if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
-                java.io.File t = new java.io.File(thumb);
+                File t = new File(thumb);
                 if (t.exists()) t.delete();
                 entry.setThumbnail(null);
             }
@@ -953,7 +955,7 @@ public class ConversionService {
             ? normalizeDisplayError(errorLine)
             : DEFAULT_FAILURE_MESSAGE;
 
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             entry.setTitle(lineForLog);
             entry.setCompleted(true);
             entry.setProgress(0.0);
@@ -1169,7 +1171,7 @@ public class ConversionService {
      * Delete selected conversion entries and associated files
      * @param entries - Entries to delete
      */
-    public void deleteEntries(java.util.List<ConversionEntry> entries) {
+    public void deleteEntries(List<ConversionEntry> entries) {
         historyService.deleteEntries(entries);
     }
 
@@ -1185,7 +1187,7 @@ public class ConversionService {
      * 
      * @param entries - Entries to remove
      */
-    public void removeFromHistory(java.util.List<ConversionEntry> entries) {
+    public void removeFromHistory(List<ConversionEntry> entries) {
         historyService.removeFromHistory(entries);
     }
 

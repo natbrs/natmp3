@@ -8,11 +8,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.natmp3.config.BinaryExtractor;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
 import java.util.Arrays;
 
 /*
@@ -174,8 +177,8 @@ public class  ConversionTask {
 
         if (isVideoFormat) {
             String formatSelector = getVideoFormatSelectorWithQuality(audioFormat, quality);
-            java.util.List<String> args = new java.util.ArrayList<>();
-            args.addAll(java.util.List.of(
+            List<String> args = new ArrayList<>();
+            args.addAll(List.of(
                 ytDlpPath,                           
                 "--ffmpeg-location", tempBinFolder,   
                 "--no-check-certificate",
@@ -190,15 +193,15 @@ public class  ConversionTask {
             ));
 
             if (audioFormat.equalsIgnoreCase("mkv")) {
-                args.addAll(java.util.List.of("--merge-output-format", "mkv"));
-                args.addAll(java.util.List.of("--remux-video", "mkv"));
+                args.addAll(List.of("--merge-output-format", "mkv"));
+                args.addAll(List.of("--remux-video", "mkv"));
             }
             if (audioFormat.equalsIgnoreCase("mp4")) {
-                args.addAll(java.util.List.of("--merge-output-format", "mp4"));
+                args.addAll(List.of("--merge-output-format", "mp4"));
             }
             if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
-                args.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
-                args.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+                args.addAll(List.of("--remux-video", audioFormat.toLowerCase()));
+                args.addAll(List.of("--recode-video", audioFormat.toLowerCase()));
                 String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                 args.add("--postprocessor-args");
                 args.add(ppArgs);
@@ -208,8 +211,8 @@ public class  ConversionTask {
             boolean success = executeProcess(processBuilder);
 
             if (!success && !cancelled) {
-                java.util.List<String> argsFallback = new java.util.ArrayList<>();
-                argsFallback.addAll(java.util.List.of(
+                List<String> argsFallback = new ArrayList<>();
+                argsFallback.addAll(List.of(
                     ytDlpPath,                       
                     "--ffmpeg-location", tempBinFolder, 
                     "--no-check-certificate",
@@ -223,15 +226,15 @@ public class  ConversionTask {
                     youtubeUrl
                 ));
                 if (audioFormat.equalsIgnoreCase("mkv")) {
-                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mkv"));
-                    argsFallback.addAll(java.util.List.of("--remux-video", "mkv"));
+                    argsFallback.addAll(List.of("--merge-output-format", "mkv"));
+                    argsFallback.addAll(List.of("--remux-video", "mkv"));
                 }
                 if (audioFormat.equalsIgnoreCase("mp4")) {
-                    argsFallback.addAll(java.util.List.of("--merge-output-format", "mp4"));
+                    argsFallback.addAll(List.of("--merge-output-format", "mp4"));
                 }
                 if (audioFormat.equalsIgnoreCase("avi") || audioFormat.equalsIgnoreCase("mov")) {
-                    argsFallback.addAll(java.util.List.of("--remux-video", audioFormat.toLowerCase()));
-                    argsFallback.addAll(java.util.List.of("--recode-video", audioFormat.toLowerCase()));
+                    argsFallback.addAll(List.of("--remux-video", audioFormat.toLowerCase()));
+                    argsFallback.addAll(List.of("--recode-video", audioFormat.toLowerCase()));
                     String ppArgs = "VideoConvertor:-c:v mpeg4 -qscale:v 2";
                     argsFallback.add("--postprocessor-args");
                     argsFallback.add(ppArgs);
@@ -243,8 +246,8 @@ public class  ConversionTask {
 
             return success;
         } else {
-            java.util.List<String> args = new java.util.ArrayList<>();
-            args.addAll(java.util.List.of(
+            List<String> args = new ArrayList<>();
+            args.addAll(List.of(
                 ytDlpPath,                          
                 "--ffmpeg-location", tempBinFolder,     
                 "--no-check-certificate",
@@ -262,8 +265,8 @@ public class  ConversionTask {
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
             if (!success && !cancelled) {
-                java.util.List<String> argsFallback = new java.util.ArrayList<>();
-                argsFallback.addAll(java.util.List.of(
+                List<String> argsFallback = new ArrayList<>();
+                argsFallback.addAll(List.of(
                     ytDlpPath,                     
                     "--ffmpeg-location", ffmpegPath, 
                     "--no-check-certificate",
@@ -299,7 +302,7 @@ public class  ConversionTask {
         int maxH = 0;
         if (quality != null) {
             String q = quality.toLowerCase();
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})\\s*p").matcher(q);
+            Matcher m = Pattern.compile("(\\d{3,4})\\s*p").matcher(q);
             if (m.find()) {
                 maxH = Integer.parseInt(m.group(1));
             } else {
@@ -325,7 +328,7 @@ public class  ConversionTask {
      * @param audioFormat - Target audio format
      * @param quality - Requested quality string
      */
-    private void addAudioQualityArgs(java.util.List<String> args, String audioFormat, String quality) {
+    private void addAudioQualityArgs(List<String> args, String audioFormat, String quality) {
         if (quality == null || quality.isBlank()) return;
         String q = quality.trim().toLowerCase();
 
@@ -334,7 +337,7 @@ public class  ConversionTask {
                 || audioFormat.equalsIgnoreCase("aac")
                 || audioFormat.equalsIgnoreCase("m4a")) {
 
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*kbps").matcher(q);
+            Matcher m = Pattern.compile("(\\d+)\\s*kbps").matcher(q);
             if (m.find()) {
                 String kb = m.group(1);
                 args.add("--postprocessor-args");
