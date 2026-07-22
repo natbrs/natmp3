@@ -15,13 +15,14 @@ import java.util.ResourceBundle;
 import javafx.scene.input.KeyCode;                 
 import javafx.scene.input.KeyCodeCombination;      
 import javafx.scene.input.KeyCombination;        
+import java.util.function.Supplier;
 
 /*
  * MenuBarBuilder class to build the application's menu bar.
  */
 public class MenuBarBuilder {
     private final Stage primaryStage;
-    private final String downloadDirectory;
+    private final Supplier<String> downloadDirectory;
     private final Consumer<String> pasteUrlAction;
     private final Runnable openPreferencesAction;
     private final BiConsumer<Stage, Dialog<?>> centerDialogFunction;
@@ -42,7 +43,7 @@ public class MenuBarBuilder {
      * @param openPreferencesAction - Action to open preferences dialog.
      * @param centerDialogFunction - Function to center dialogs.
      */
-    public MenuBarBuilder(Stage primaryStage, String downloadDirectory, 
+    public MenuBarBuilder(Stage primaryStage, Supplier<String> downloadDirectory, 
         Consumer<String> pasteUrlAction, Runnable openPreferencesAction,
         BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
         this.primaryStage = primaryStage;
@@ -156,7 +157,7 @@ public class MenuBarBuilder {
      * Opens the download folder in the system file explorer.
      */
     private void openDownloadFolderAction() {
-        File folder = new File(downloadDirectory);
+        File folder = new File(downloadDirectory.get());
         if (folder.exists()) {
             try {
                 OsActions.openFile(folder);
