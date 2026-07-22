@@ -15,7 +15,21 @@ import org.natmp3.controller.models.ConversionEntry;
  * Manages saving and loading of conversion history to/from a JSON file.
  */
 public class HistoryManager {
-    private static final String HISTORY_FILE = "conversion_history.json";
+    private static final String HISTORY_FILE = getHistoryFilePath();
+
+    /**
+     * Returns the path to the conversion history JSON file, creating necessary directories if they don't exist.
+     * 
+     * @return Absolute path to the conversion history JSON file
+     */
+    private static String getHistoryFilePath() {
+        String userHome = System.getProperty("user.home", System.getProperty("java.io.tmpdir"));
+        File dir = new File(userHome);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return new File(dir, "conversion_history.json").getAbsolutePath();
+    }
     
     /**
      * Saves the conversion history to a JSON file.
