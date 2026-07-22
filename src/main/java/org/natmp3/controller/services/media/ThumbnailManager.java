@@ -38,7 +38,8 @@ public class ThumbnailManager {
      * @return Default thumbnail path
      */
     public String getDefaultThumbnailPath() {
-        return "src/main/resources/default_cover.jpg";
+        URL resource = ThumbnailManager.class.getResource("/default_cover.jpg");
+        return resource != null ? resource.toExternalForm() : null;
     }
     
     /**
@@ -91,7 +92,8 @@ public class ThumbnailManager {
      * @return Path to saved thumbnail
      */
     private String saveThumbnail(BufferedImage cropped, String title, String quality) throws IOException {
-        File thumbsDir = new File("thumbs");
+        String userHome = System.getProperty("user.home", System.getProperty("java.io.tmpdir"));
+        File thumbsDir = new File(userHome, "thumbs");
         if (!thumbsDir.exists()) {
             thumbsDir.mkdirs();
         }
