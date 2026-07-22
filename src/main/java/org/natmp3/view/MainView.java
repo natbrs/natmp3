@@ -84,7 +84,7 @@ public class MainView extends Application {
         this::centerDialog, this::openPreferences);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
         
-        menuBarBuilder = new MenuBarBuilder(primaryStage, downloadDirectory, 
+        menuBarBuilder = new MenuBarBuilder(primaryStage, () -> downloadDirectory, 
         this::handlePasteUrl, this::openPreferences, this::centerDialog);
         
         eventHandler = new MainViewHandler(inputArea, viewComponent);
