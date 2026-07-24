@@ -54,9 +54,12 @@ public final class EditMetadataDialog {
      *
      * @param owner - The owner stage
      * @param entry - ConversionEntry to edit metadata for
+     * @param onRemove - Callback to execute if the file is missing and user chooses "Remove from history"
+     * @param onRetry - Callback to execute if the file is missing and user chooses "Retry conversion"
      * @return Result object with edited metadata, or null if cancelled
      */
-    public static Result show(Stage owner, ConversionEntry entry, ConverterController controller) {
+    public static Result show(Stage owner, ConversionEntry entry, ConverterController controller,
+            Runnable onRemove, Runnable onRetry) {
         var msg = LanguageConfig.getInstance().getResources();
         Stage dlg = new Stage();
         dlg.initOwner(owner);
@@ -178,6 +181,14 @@ public final class EditMetadataDialog {
         });
 
         btnSave.setOnAction(e -> {
+            String entryPath = entry.getFilePath();
+            if (entryPath != null && !entryPath.isBlank() && !isFilePresent(entry, controller)) {
+                FileNotFoundDialog.showForAction(dlg,
+                    () -> { if (onRemove != null) onRemove.run(); dlg.close(); },
+                    () -> { if (onRetry != null) onRetry.run(); dlg.close(); },
+                    null);
+                return;
+            }
             if (controller != null && isWindowsMacLocked(entry, controller)) {
                 File locked = resolveEntryFile(entry, controller);
                 String name = (locked != null && locked.getName() != null) ? locked.getName() : "audio";
@@ -296,5 +307,24 @@ public final class EditMetadataDialog {
     private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
         return MediaFileHelper.resolveEntryFile(entry,
             controller != null ? controller::resolveRealFileFallback : null);
+    }
+
+    /**
+     * Checks if the file associated with the ConversionEntry exists, using fallback resolution if necessary.
+     * 
+     * @param entry - The ConversionEntry to check
+     * @param controller - The ConverterController to use for fallback resolution
+     * @return true if the file exists, false otherwise
+     */
+    private static boolean isFilePresent(ConversionEntry entry, ConverterController controller) {
+        if (entry == null) return false;
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return false;
+        File f = new File(path);
+        if (!f.exists() && System.getProperty("os.name").toLowerCase().contains("win") && controller != null) {
+            File fallback = controller.resolveRealFileFallback(f, entry.getTitle());
+            if (fallback != null && fallback.exists() && fallback.isFile()) return true;
+        }
+        return f.exists() && f.isFile();
     }
 }

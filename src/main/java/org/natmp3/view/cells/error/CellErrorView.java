@@ -60,7 +60,7 @@ public final class CellErrorView {
 
         errorLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
 
-        viewLogsLabel = new Label("View logs");
+        viewLogsLabel = new Label(LanguageConfig.getInstance().getString("cell.view_logs"));
         viewLogsLabel.getStyleClass().add("view-logs-link");
         viewLogsLabel.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -115,7 +115,8 @@ public final class CellErrorView {
         String display = shortenForCell(fullRaw, messages);
         fullSingleLine = toSingleLine(display);
 
-        boolean isCancelled = "Error: Conversion cancelled by user.".equals(title);
+        boolean isCancelled = title != null && title.toLowerCase().contains("cancelled by user");
+        viewLogsLabel.setText(messages.getString("cell.view_logs"));
         boolean hasLog = !isCancelled && entry != null && (
             (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank())
                 || (entry.getErrorLog() != null && !entry.getErrorLog().isBlank())
