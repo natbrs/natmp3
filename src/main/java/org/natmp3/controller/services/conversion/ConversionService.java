@@ -955,11 +955,15 @@ public class ConversionService {
             ? normalizeDisplayError(errorLine)
             : DEFAULT_FAILURE_MESSAGE;
 
+        boolean isCancelled = lineForLog != null && lineForLog.toLowerCase().contains("cancelled by user");
+
         Platform.runLater(() -> {
             entry.setTitle(lineForLog);
             entry.setCompleted(true);
             entry.setProgress(0.0);
-            entry.setErrorLog(lineForLog);
+            if (!isCancelled) {
+                entry.setErrorLog(lineForLog);
+            }
             historyService.updateHistoryAndSave(entry);
         });
     }
