@@ -16,6 +16,7 @@ import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.view.dialogs.ConfirmationDialog;
 import org.natmp3.view.dialogs.FileLockedDialog;
+import org.natmp3.view.dialogs.FileNotFoundDialog;
 
 import java.io.File;
 import java.io.IOException;
@@ -211,14 +212,35 @@ public class FooterBar {
         var items = converterController.getConversionHistory();
         if (items.isEmpty()) return;
 
-        // Filter out only completed entries that actually need file deletion
+        // Only process completed entries
         List<ConversionEntry> completedEntries = new ArrayList<>();
         for (ConversionEntry e : items) {
-            if (e.isCompleted()) {
-                completedEntries.add(e);
-            }
+            if (e.isCompleted()) completedEntries.add(e);
         }
         if (completedEntries.isEmpty()) return;
+
+        // Separate entries: files that no longer exist vs files that are present
+        List<ConversionEntry> missingEntries = new ArrayList<>();
+        List<ConversionEntry> existingEntries = new ArrayList<>();
+        for (ConversionEntry e : completedEntries) {
+            String path = e.getFilePath();
+            if (path != null && !path.isBlank() && !isFilePresent(e)) {
+                missingEntries.add(e);
+            } else {
+                existingEntries.add(e);
+            }
+        }
+
+        // Notify the user about missing files and remove them from history
+        if (!missingEntries.isEmpty()) {
+            final List<ConversionEntry> toRemove = new ArrayList<>(missingEntries);
+            FileNotFoundDialog.showForDeleteMultiple(primaryStage, toRemove.size(),
+                () -> converterController.removeFromHistory(toRemove),
+                centerDialogFunction);
+        }
+
+        // If no existing-file entries remain, nothing left to delete
+        if (existingEntries.isEmpty()) return;
 
         // Check for file locks before confirmation (Windows Exclusive Flow)
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
@@ -227,27 +249,22 @@ public class FooterBar {
             // Clear JVM handles before test to avoid false-positives
             System.gc();
             
-            for (ConversionEntry entry : completedEntries) {
+            for (ConversionEntry entry : existingEntries) {
                 if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
                     File f = new File(entry.getFilePath());
                     
-                    // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG 
                     if (!f.exists()) {
                         f = converterController.resolveRealFileFallback(f, entry.getTitle());
                     }
                     
-                    // Now check if the actual resolved file exists and is locked
                     if (f.exists() && f.isFile()) {
                         boolean lockDetected = false;
                         
-                        // Request exclusive OS-level Channel Lock using rw mode
                         try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
                              FileChannel channel = raf.getChannel()) {
                             
                             try (FileLock lock = channel.tryLock()) {
-                                if (lock == null) {
-                                    lockDetected = true;
-                                }
+                                if (lock == null) lockDetected = true;
                             }
                         } catch (IOException ioEx) {
                             lockDetected = true;
@@ -255,7 +272,6 @@ public class FooterBar {
                             lockDetected = true;
                         }
                         
-                        // Rename test (NTFS strict rule validation)
                         if (!lockDetected) {
                             File testBak = new File(f.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + f.getName());
                             if (f.renameTo(testBak)) {
@@ -265,22 +281,20 @@ public class FooterBar {
                             }
                         }
                         
-                        if (lockDetected) {
-                            lockedFilesNames.add(f.getName());
-                        }
+                        if (lockDetected) lockedFilesNames.add(f.getName());
                     }
                 }
             }
 
-            // If any active file is locked, abort flow and show warning dialog using the correct method
             if (!lockedFilesNames.isEmpty()) {
                 FileLockedDialog.showLockedWarning(primaryStage, lockedFilesNames, centerDialogFunction);
                 return; 
             }
         }
-        // Standard flow for Linux/Mac (or Windows if files are unlocked)
-        if (ConfirmationDialog.confirmDelete(primaryStage, completedEntries.size(), centerDialogFunction)) {
-            converterController.deleteAllFilesAndClearHistory();
+
+        // Standard flow: confirm then delete only the existing-file entries
+        if (ConfirmationDialog.confirmDelete(primaryStage, existingEntries.size(), centerDialogFunction)) {
+            converterController.deleteEntries(new ArrayList<>(existingEntries));
         }
     }
 
@@ -302,6 +316,25 @@ public class FooterBar {
         if (ConfirmationDialog.confirmDelete(primaryStage, failed.size(), centerDialogFunction)) {
             converterController.deleteEntries(failed);
         }
+    }
+
+    /**
+     * Checks whether the physical file of a conversion entry exists on disk.
+     * Applies the Windows encoding fallback when needed.
+     *
+     * @param entry - The conversion entry to check
+     * @return true if the file exists and is a regular file
+     */
+    private boolean isFilePresent(ConversionEntry entry) {
+        if (entry == null) return false;
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return false;
+        File f = new File(path);
+        if (!f.exists() && System.getProperty("os.name").toLowerCase().contains("win")) {
+            File fallback = converterController.resolveRealFileFallback(f, entry.getTitle());
+            if (fallback != null && fallback.exists() && fallback.isFile()) return true;
+        }
+        return f.exists() && f.isFile();
     }
 
     /**
