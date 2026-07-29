@@ -516,7 +516,26 @@ public class ConversionService {
 
         RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
         if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
-            handleConversionError("Error: Could not resolve retry target file.", entry);
+            // No output file was ever produced
+            String freshUrl = entry.getYoutubeUrl();
+            if (freshUrl == null || freshUrl.isBlank()) {
+                handleConversionError("Error: Could not resolve retry target file.", entry);
+                return;
+            }
+            String freshFormat = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
+            String freshQuality = entry.getQuality() != null ? entry.getQuality() : "Best";
+            entry.setErrorLog(null);
+            entry.setErrorLogPath(null);
+            entry.setCompleted(false);
+            entry.setProgress(0.0);
+            entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
+            entry.setFormat(freshFormat);
+            entry.setQuality(freshQuality);
+            Platform.runLater(() -> {
+                if (historyListView != null) historyListView.refresh();
+                try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+            });
+            runConversionOnExistingEntry(entry, downloadDirectory, freshFormat, freshQuality);
             return;
         }
 
