@@ -23,6 +23,7 @@ import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.view.dialogs.ConfirmationDialog;
 import org.natmp3.view.dialogs.FileLockedDialog;
+import org.natmp3.view.dialogs.FileNotFoundDialog;
 import org.natmp3.view.utils.OsActions;
 
 /**
@@ -175,6 +176,19 @@ public final class CellActions {
         if (controller == null || selectedItems == null || selectedItems.isEmpty()) return;
 
         Stage owner = resolveOwner();
+
+        // if the file no longer exists, inform the user and remove from history
+        if (selectedItems.size() == 1) {
+            ConversionEntry single = selectedItems.get(0);
+            String singlePath = single.getFilePath();
+            if (singlePath != null && !singlePath.isBlank() && !isFilePresent(single)) {
+                FileNotFoundDialog.showForDelete(owner,
+                        () -> removeFromHistory(Collections.singletonList(single)),
+                        centerDialogFunction);
+                return;
+            }
+        }
+
         List<ConversionEntry> safeItemsToDelete = new ArrayList<>();
         
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
@@ -369,8 +383,45 @@ public final class CellActions {
     }
 
     /**
+     * Checks whether the physical file of a conversion entry exists on disk.
+     *
+     * @param entry - The conversion entry to check
+     * @return true if the file exists and is a regular file
+     */
+    private boolean isFilePresent(ConversionEntry entry) {
+        if (entry == null) return false;
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return false;
+        File f = new File(path);
+        if (!f.exists() && System.getProperty("os.name").toLowerCase().contains("win") && controller != null) {
+            File fallback = controller.resolveRealFileFallback(f, entry.getTitle());
+            if (fallback != null && fallback.exists() && fallback.isFile()) return true;
+        }
+        return f.exists() && f.isFile();
+    }
+
+    /**
+     * Verifies that the file for an entry is present on disk.
+     * If not, shows a {@link FileNotFoundDialog} with remove/retry options and returns false.
+     *
+     * @param entry - The conversion entry to check
+     * @param onRemove - Callback to execute when the user chooses "Remove from history"
+     * @param onRetry - Callback to execute when the user chooses "Retry conversion"
+     * @return true if the file exists, false if it is missing (dialog shown)
+     */
+    public boolean checkFilePresence(ConversionEntry entry, Runnable onRemove, Runnable onRetry) {
+        if (entry == null) return false;
+        String path = entry.getFilePath();
+        if (path == null || path.isBlank()) return false;
+        if (isFilePresent(entry)) return true;
+        Stage owner = resolveOwner();
+        FileNotFoundDialog.showForAction(owner, onRemove, onRetry, centerDialogFunction);
+        return false;
+    }
+
+    /**
      * Checks whether metadata editing can start. On Windows and macOS, warns if the media file is in use.
-     * 
+     *
      * @param entry - The conversion entry to check for metadata editing eligibility
      * @return true if metadata editing can proceed, false if the file is locked or entry is invalid
      */

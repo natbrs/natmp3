@@ -94,8 +94,13 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             this::handleCopyUrl,
             entry -> {
                 if (entry == null) return;
+                if (!actions.checkFilePresence(entry,
+                        () -> actions.removeFromHistory(entry),
+                        () -> handleRetryConversion(entry))) return;
                 if (!actions.canEditMetadata(entry)) return;
-                EditMetadataDialog.show(primaryStage, entry, this.converterController);
+                EditMetadataDialog.show(primaryStage, entry, this.converterController,
+                    () -> actions.removeFromHistory(entry),
+                    () -> handleRetryConversion(entry));
                 ListView<ConversionEntry> lv = getListView();
                 if (lv != null) Platform.runLater(lv::refresh);
             },
@@ -270,6 +275,10 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      * @param entry - Conversion entry to play file for.
      */
     private void handlePlayFile(ConversionEntry entry) {
+        if (entry == null) return;
+        if (!actions.checkFilePresence(entry,
+                () -> actions.removeFromHistory(entry),
+                () -> handleRetryConversion(entry))) return;
         actions.playFile(entry);
     }
 
@@ -279,6 +288,10 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      * @param entry - Conversion entry to open folder for.
      */
     private void handleOpenFolder(ConversionEntry entry) {
+        if (entry == null) return;
+        if (!actions.checkFilePresence(entry,
+                () -> actions.removeFromHistory(entry),
+                () -> handleRetryConversion(entry))) return;
         actions.openFolder(entry);
     }
 

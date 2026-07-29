@@ -280,6 +280,8 @@ public class MetadataService {
 
     /**
      * Persists the current in-memory metadata state of the entry to disk.
+     * 
+     * @param entry - Conversion entry
      */
     public void persistMetadata(ConversionEntry entry) {
         if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {

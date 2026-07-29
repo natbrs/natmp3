@@ -12,7 +12,6 @@ import java.util.function.Consumer;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
-import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
