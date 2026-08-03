@@ -987,6 +987,13 @@ public class ConversionService {
         });
     }
 
+    /**
+     * Normalizes error messages for display purposes, removing unnecessary 
+     * prefixes and standardizing certain known error patterns.
+     *
+     * @param rawLine - The raw error message line
+     * @return The normalized error message for display
+     */
     private String normalizeDisplayError(String rawLine) {
         if (rawLine == null || rawLine.isBlank()) {
             return DEFAULT_FAILURE_MESSAGE;
@@ -1192,6 +1199,7 @@ public class ConversionService {
 
     /**
      * Delete selected conversion entries and associated files
+     * 
      * @param entries - Entries to delete
      */
     public void deleteEntries(List<ConversionEntry> entries) {
