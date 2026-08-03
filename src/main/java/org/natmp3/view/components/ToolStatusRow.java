@@ -184,5 +184,11 @@ public class ToolStatusRow extends HBox {
             }
         }
         statusLabel.getStyleClass().add("setup-status-text");
+
+        String currentPath = switch (kind) {
+            case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
+            case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
+        };
+        pathField.setText(currentPath);
     }
 }
