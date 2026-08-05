@@ -61,6 +61,8 @@ public class MenuBarBuilder {
     public MenuBar build() {
         MenuBar menuBar = new MenuBar();
 
+        menuBar.setUseSystemMenuBar(true);
+
         // File Menu
         fileMenu = createFileMenu();
         
