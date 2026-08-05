@@ -70,6 +70,9 @@
                 <version>3.6.3</version>
                 <configuration>
                     <mainClass>org.natmp3.Launcher</mainClass>
+                    <options>
+                         <option>-Xdock:name=NatMP3</option>
+                    </options>
                 </configuration>
             </plugin>
 
