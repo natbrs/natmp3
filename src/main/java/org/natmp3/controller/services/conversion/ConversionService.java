@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 /*
  * ConversionService orchestrates all conversion operations using specialized processors.
@@ -697,6 +698,9 @@ public class ConversionService {
                 return null;
             }
             File existing = new File(retryTarget.filePath);
+            if (!existing.exists() || !existing.isFile()) {
+                return null;
+            }
             String parent = existing.getParent();
             if (parent == null || parent.isBlank()) {
                 parent = downloadDirectory;
@@ -735,6 +739,10 @@ public class ConversionService {
             if (candidate != null) {
                 resolved = candidate;
             }
+        }
+        
+        if (resolved != null && !resolved.exists()) {
+            resolved = null;
         }
 
         if (resolved == null) {
@@ -944,7 +952,7 @@ public class ConversionService {
             ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "--skip-download", "-j", url);
             pb.redirectErrorStream(true);
             Process p = pb.start();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     String lower = line.toLowerCase();
