@@ -2,7 +2,7 @@ package org.natmp3.controller.storage;
 
 import javafx.collections.ObservableList;
 import java.io.File;
-import java.io.FileWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,8 +63,8 @@ public class HistoryManager {
             jsonObject.put("format", format);
             jsonArray.put(jsonObject);
         }
-        try (FileWriter writer = new FileWriter(HISTORY_FILE)) {
-            writer.write(jsonArray.toString(2));
+        try {
+            Files.writeString(new File(HISTORY_FILE).toPath(), jsonArray.toString(2), StandardCharsets.UTF_8);
         } catch (Exception e) {
             System.out.println("History save error: " + e.getMessage());
         }
@@ -81,7 +81,7 @@ public class HistoryManager {
             return new ArrayList<>();
         }
         try {
-            String content = new String(Files.readAllBytes(historyFile.toPath()));
+            String content = Files.readString(historyFile.toPath(), StandardCharsets.UTF_8);
             if (content.trim().isEmpty()) {
                 return new ArrayList<>();
             }
@@ -155,7 +155,7 @@ public class HistoryManager {
                 File infoJson = new File(entry.getFilePath().replaceAll("\\.[^.]+$", ".info.json"));
                 if (infoJson.exists()) {
                     // Load metadata from info.json
-                    String infoContent = new String(Files.readAllBytes(infoJson.toPath()));
+                    String infoContent = Files.readString(infoJson.toPath(), StandardCharsets.UTF_8);
                     JSONObject info = new JSONObject(infoContent);
                     entry.setTitle(info.optString("title", entry.getTitle()));
                     entry.setArtist(info.optString("artist", entry.getArtist()));
