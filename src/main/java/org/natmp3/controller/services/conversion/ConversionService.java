@@ -343,7 +343,8 @@ public class ConversionService {
 
         // Handle as error only if not a "recoverable" error
         if (lower.startsWith("error:")) {
-            if (lower.contains("requested format is not available")
+            if (isRecoverableFsRuntimeError(lower)
+                || lower.contains("requested format is not available")
                 || lower.contains("yt-dlp exited with code")) {
                 return;
             }
@@ -381,7 +382,8 @@ public class ConversionService {
 
         // Detect real error
         if (lower.startsWith("error:")) {
-            if (lower.contains("requested format is not available")
+            if (isRecoverableFsRuntimeError(lower)
+                || lower.contains("requested format is not available")
                 || lower.contains("yt-dlp exited with code")) {
                 // ignore recoverable errors; fallback may still work
                 return;
@@ -503,6 +505,28 @@ public class ConversionService {
         if (path == null || path.isBlank()) return false;
         String lower = path.toLowerCase();
         return lower.matches(".*\\.f\\d+\\..+");
+    }
+
+    /**
+     * Detects transient filesystem move/rename errors that can happen during post-processing
+     * even when the final output ends up being produced successfully.
+     * 
+     * @param lower - Lowercase output line from yt-dlp
+     * @return true if the error is likely recoverable, false otherwise
+     */
+    private boolean isRecoverableFsRuntimeError(String lower) {
+        if (lower == null || lower.isBlank()) return false;
+
+        boolean fsMoveIssue = lower.contains("->")
+            && (lower.contains("access is denied") || lower.contains("no such file or directory"));
+        if (!fsMoveIssue) return false;
+
+        return lower.contains(".temp.")
+            || lower.contains(".part")
+            || lower.contains(".webm")
+            || lower.contains(".m4a")
+            || lower.contains(".mp3")
+            || lower.contains(".mp4");
     }
 
     /**
