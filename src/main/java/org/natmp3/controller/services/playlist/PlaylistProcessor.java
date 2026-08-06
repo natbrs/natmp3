@@ -4,6 +4,7 @@ import org.json.JSONObject;
 import org.natmp3.config.BinaryExtractor;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,7 +31,7 @@ public class PlaylistProcessor {
         pb.redirectErrorStream(true);
         Process process = pb.start();
         
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
         String line;
         List<String> videoUrls = new ArrayList<>();
         
@@ -70,7 +71,7 @@ public class PlaylistProcessor {
             Process process = pb.start();
 
             String title = null;
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     String s = line.trim();

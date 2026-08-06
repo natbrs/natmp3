@@ -5,6 +5,7 @@ import javafx.scene.control.Dialog;
 import javafx.stage.Stage;
 
 import java.text.MessageFormat;
+import java.util.Collections;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,7 +20,7 @@ public final class PlatformWarningDialog {
 
     // Track which platforms have already shown the warning in this session
     private static final Set<String> shownPlatforms =
-        java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
+        Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     // Private constructor to prevent instantiation
     private PlatformWarningDialog() {}
@@ -27,9 +28,9 @@ public final class PlatformWarningDialog {
     /**
      * Shows a warning dialog about platform instability, once per platform per session.
      * 
-     * @param owner the owner stage
-     * @param platformName the platform name (defaults to "Platform" if null/blank)
-     * @param centerDialogFunction function to center the dialog
+     * @param owner - the owner stage
+     * @param platformName - the platform name (defaults to "Platform" if null/blank)
+     * @param centerDialogFunction - function to center the dialog
      */
     public static void showOnce(Stage owner, String platformName,
         BiConsumer<Stage, Dialog<?>> centerDialogFunction) {

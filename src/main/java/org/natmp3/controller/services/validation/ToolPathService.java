@@ -1,18 +1,34 @@
 package org.natmp3.controller.services.validation;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+import org.natmp3.config.BinaryExtractor;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.io.File;
 
 /*
  * ToolPathService class loads and validates paths for ffmpeg and yt-dlp.
  */
 public class ToolPathService {
+
+    /**
+     * Indicates if the current operating system is Windows or MacOs.
+     */
+    private static final boolean IS_WINDOWS = System.getProperty("os.name", "")
+            .toLowerCase()
+            .contains("win");
+    private static final boolean IS_MAC = System.getProperty("os.name", "")
+            .toLowerCase()
+            .contains("mac");
 
     private String ffmpegPath;
     private String ytDlpPath;
@@ -33,6 +49,28 @@ public class ToolPathService {
 
         String ytProp = props.getProperty("yt-dlp.path");
         this.ytDlpPath = (ytProp != null && !ytProp.isBlank()) ? ytProp.trim() : null;
+    }
+
+    /**
+     * Returns the active path for a tool: explicit config → system detection → bundled binary
+     * 
+     * @param toolName - The name of the tool (e.g., "ffmpeg" or "yt-dlp")
+     * @return the resolved path to the tool, or null if not found
+     */ 
+    private String resolveEffectivePath(String toolName) {
+        boolean isFfmpeg = toolName.startsWith("ffmpeg") || toolName.equals("ffprobe");
+        String explicit = isFfmpeg ? ffmpegPath : ytDlpPath;
+        if (explicit != null && !explicit.isBlank()) {
+            File f = new File(explicit);
+            if (f.exists() && f.isFile() && f.canExecute()) return explicit;
+        }
+        String detected = detectExecutablePath(toolName);
+        if (detected != null) return detected;
+        try {
+            String bundled = BinaryExtractor.getExtractedBinaryPath(toolName);
+            if (bundled != null && new File(bundled).canExecute()) return bundled;
+        } catch (Exception ignored) {}
+        return null;
     }
 
     /**
@@ -109,24 +147,126 @@ public class ToolPathService {
     }
 
     /**
-     * Attempts to detect the full path of an executable by running "which" (Unix) or "where" (Windows).
+     * Attempts to detect the full path of an executable by running "which"/"where" or searching in known directories.
      * 
-     * @param exeName - The name of the executable to find
+     * @param exeName - The name of the executable to find (e.g. "yt-dlp")
      * @return the detected path, or null if not found
      */
     private String detectExecutablePath(String exeName) {
+        String fullName = IS_WINDOWS ? exeName + ".exe" : exeName;
+
+        // Try to find via system "where" / "which"
         try {
-            String os = System.getProperty("os.name", "").toLowerCase();
-            String[] cmd;
-            if (os.contains("win")) {
-                cmd = new String[]{ "where", exeName };
-            } else {
-                cmd = new String[]{ "which", exeName };
-            }
+            String[] cmd = IS_WINDOWS ? new String[]{ "where", exeName } : new String[]{ "which", exeName };
             String line = runAndReadFirstLine(cmd);
-            return (line != null && !line.isBlank()) ? line.trim() : null;
-        } catch (Exception ignored) {
-            return null;
+            if (line != null && !line.isBlank()) {
+                File foundFile = new File(line.trim());
+                if (foundFile.exists() && foundFile.isFile()) {
+                    return foundFile.getAbsolutePath();
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // Try to find in known installation directories (Python, Homebrew, Flatpak, Snap, etc.)
+        List<Path> knownLocations = getKnownLocations(fullName);
+        for (Path candidate : knownLocations) {
+            File file = candidate.toFile();
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Return a list of known locations for the given executable based on OS and common installation paths.
+     * 
+     * @param executableName - The name of the executable (e.g., "yt-dlp" or "ffmpeg")
+     * @return List of Paths where the executable might be located
+     */
+    private List<Path> getKnownLocations(String executableName) {
+        List<Path> locations = new ArrayList<>();
+        String userHome = System.getProperty("user.home", "");
+
+        if (IS_MAC) {
+            // Homebrew (Apple Silicon & Intel)
+            locations.add(Paths.get("/opt/homebrew/bin", executableName));
+            locations.add(Paths.get("/usr/local/bin", executableName));
+
+            // Python user install (Library/Python/3.X/bin)
+            Path pythonBase = Paths.get(userHome, "Library", "Python");
+            addPythonSubfolderExecutables(pythonBase, "bin", executableName, locations);
+
+            // Other common locations
+            locations.add(Paths.get(userHome, ".local", "bin", executableName));
+
+            // conda / miniforge / miniconda
+            locations.add(Paths.get(userHome, "miniforge3", "bin", executableName));
+            locations.add(Paths.get(userHome, "miniconda3", "bin", executableName));
+            locations.add(Paths.get(userHome, "anaconda3", "bin", executableName));
+            locations.add(Paths.get(userHome, "opt", "miniforge3", "bin", executableName));
+            locations.add(Paths.get(userHome, "opt", "anaconda3", "bin", executableName));
+        } else if (IS_WINDOWS) {
+            // Python on Windows (%APPDATA%\Python\PythonXX\Scripts or Local AppData)
+            String appData = System.getenv("APPDATA");
+            if (appData != null) {
+                Path pythonAppData = Paths.get(appData, "Python");
+                addPythonSubfolderExecutables(pythonAppData, "Scripts", executableName, locations);
+            }
+
+            String localAppData = System.getenv("LOCALAPPDATA");
+            if (localAppData != null) {
+                Path pythonLocalAppData = Paths.get(localAppData, "Programs", "Python");
+                addPythonSubfolderExecutables(pythonLocalAppData, "Scripts", executableName, locations);
+                // winget / chocolatey / scoop
+                locations.add(Paths.get(localAppData, "Microsoft", "WinGet", "Links", executableName));
+            }
+        } else {
+            // Linux (Ubuntu, Debian, Fedora, Arch, etc)
+            locations.add(Paths.get("/usr/bin", executableName));
+            locations.add(Paths.get("/usr/local/bin", executableName));
+
+            // Default location for 'pip install --user' on Linux
+            locations.add(Paths.get(userHome, ".local", "bin", executableName));
+
+            // In case there are versioned subfolders in ~/.local/lib/python3.X/bin
+            Path pythonLinuxLib = Paths.get(userHome, ".local", "lib");
+            addPythonSubfolderExecutables(pythonLinuxLib, "bin", executableName, locations);
+
+            // Flatpak and Snap
+            locations.add(Paths.get("/var/lib/flatpak/exports/bin", executableName));
+            locations.add(Paths.get(userHome, ".local", "share", "flatpak", "exports", "bin", executableName));
+            locations.add(Paths.get("/snap/bin", executableName));
+
+            // conda / miniforge / miniconda
+            locations.add(Paths.get(userHome, "miniforge3", "bin", executableName));
+            locations.add(Paths.get(userHome, "miniconda3", "bin", executableName));
+            locations.add(Paths.get(userHome, "anaconda3", "bin", executableName));
+        }
+
+        return locations;
+    }
+
+    /**
+     * Dynamically scans Python version subfolders (e.g., Python/3.9/bin or Python/Python311/Scripts)
+     * 
+     * @param basePythonDir - The base directory where Python versions are installed
+     * @param binSubfolder - The subfolder name where executables are located (e.g., "bin" or "Scripts")
+     * @param executableName - The name of the executable to look for (e.g., "yt-dlp" or "ffmpeg")
+     * @param locations - The list to which found executable paths should be added
+     */
+    private void addPythonSubfolderExecutables(Path basePythonDir, String binSubfolder, String executableName, List<Path> locations) {
+        File baseDir = basePythonDir.toFile();
+        if (baseDir.exists() && baseDir.isDirectory()) {
+            File[] versionDirs = baseDir.listFiles();
+            if (versionDirs != null) {
+                for (File dir : versionDirs) {
+                    if (dir.isDirectory()) {
+                        locations.add(dir.toPath().resolve(binSubfolder).resolve(executableName));
+                    }
+                }
+            }
         }
     }
 
@@ -157,11 +297,8 @@ public class ToolPathService {
      * @return the current paths and their validation status for ffmpeg and yt-dlp.
      */
     public String getFfmpegPath() {
-        if (ffmpegPath != null && !ffmpegPath.isBlank()) {
-            return ffmpegPath;
-        }
-        String detected = detectExecutablePath("ffmpeg");
-        return detected != null ? detected : "ffmpeg";
+        String path = resolveEffectivePath("ffmpeg");
+        return path != null ? path : "ffmpeg";
     }
 
     /**
@@ -170,13 +307,9 @@ public class ToolPathService {
      * @return the path to yt-dlp
      */
     public String getYtDlpPath() {
-        if (ytDlpPath != null && !ytDlpPath.isBlank()) {
-            return ytDlpPath;
-        }
-        String detected = detectExecutablePath("yt-dlp");
-        return detected != null ? detected : "yt-dlp";
+        String path = resolveEffectivePath("yt-dlp");
+        return path != null ? path : "yt-dlp";
     }
-
 
     /**
      * Sets the path for ffmpeg.
@@ -186,7 +319,6 @@ public class ToolPathService {
     public void setFfmpegPath(String path) {
         this.ffmpegPath = (path != null && !path.isBlank()) ? path.trim() : null;
     }
-
 
     /**
      * Sets the path for yt-dlp.
@@ -203,7 +335,7 @@ public class ToolPathService {
      * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
      */
     public ToolStatus getFfmpegStatus() {
-        return checkFfmpegStatus(ffmpegPath);
+        return checkFfmpegStatus(resolveEffectivePath("ffmpeg"));
     }
 
     /**
@@ -212,6 +344,6 @@ public class ToolPathService {
      * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
      */
     public ToolStatus getYtDlpStatus() {
-        return checkYtDlpStatus(ytDlpPath);
+        return checkYtDlpStatus(resolveEffectivePath("yt-dlp"));
     }
 }
