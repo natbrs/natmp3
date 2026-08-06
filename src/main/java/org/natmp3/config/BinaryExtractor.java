@@ -35,8 +35,8 @@ public class BinaryExtractor {
                 osFolder = "linux";
             }
             // Determine architecture folder 
-            if(arch.contains("aarch64") || arch.contains("arm64")) {
-                archFolder = "arm64";
+            if(arch.contains("aarch64") || arch.contains("arm64")){
+                archFolder = osFolder.equals("linux") ? "aarch64" : "arm64";
             } else {
                 archFolder = "x86_64";
             }

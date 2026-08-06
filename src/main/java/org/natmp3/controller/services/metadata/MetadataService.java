@@ -8,6 +8,9 @@ import java.io.File;
 import java.nio.file.Paths;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,6 +24,15 @@ import org.natmp3.controller.storage.HistoryManager;
  * Service that orchestrates metadata extraction, update and persistence for conversion entries.
  */
 public class MetadataService {
+
+    /**
+     * Executor for delayed refresh to catch late file-size visibility.
+     */
+    private static final ScheduledExecutorService POST_REFRESH_EXECUTOR = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "natmp3-metadata-refresh");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final MetadataProcessor metadataProcessor;
     private final MetadataEdit metadataEdit;
@@ -180,10 +192,7 @@ public class MetadataService {
                 // Delete the JSON file after processing to clean up
                 try { jf.delete(); } catch (Exception ignored) {}
 
-                Platform.runLater(() -> {
-                    refreshEntry(entry);
-                    saveHistory();
-                });
+                refreshEntryNowAndSoon(entry);
                 
             } else {
                 System.out.println("[MetadataService] JSON could not be read. Applying fallback with the physical file name.");
@@ -201,10 +210,7 @@ public class MetadataService {
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
                 
-                Platform.runLater(() -> {
-                    refreshEntry(entry);
-                    saveHistory();
-                });
+                refreshEntryNowAndSoon(entry);
             }
         } catch (Exception e) {
             if (entry != null) {
@@ -373,6 +379,22 @@ public class MetadataService {
         if (historyListView != null) {
             historyListView.refresh();
         }
+    }
+
+    /**
+     * Refreshes immediately and once again after a short delay to catch late file-size visibility.
+     * 
+     * @param entry - Conversion entry
+     */
+    private void refreshEntryNowAndSoon(ConversionEntry entry) {
+        Platform.runLater(() -> {
+            refreshEntry(entry);
+            saveHistory();
+        });
+        POST_REFRESH_EXECUTOR.schedule(() -> Platform.runLater(() -> {
+            refreshEntry(entry);
+            saveHistory();
+        }), 900, TimeUnit.MILLISECONDS);
     }
 
     /**

@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.services.validation.ToolPathService;
-import org.natmp3.view.components.CookiesStatusRow;
+// import org.natmp3.view.components.CookiesStatusRow;
 import org.natmp3.view.components.ToolStatusRow;
 
 import javafx.scene.layout.Priority;
@@ -156,9 +156,9 @@ public class PreferencesDialog {
             ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage
         );
 
-        CookiesStatusRow cookiesRow = new CookiesStatusRow(parentStage);
+        // CookiesStatusRow cookiesRow = new CookiesStatusRow(parentStage);
 
-        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow, cookiesRow);
+        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow /*, cookiesRow */);
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
 

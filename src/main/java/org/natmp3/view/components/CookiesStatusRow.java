@@ -164,6 +164,12 @@ public final class CookiesStatusRow extends VBox {
         // Reset styles
         icon.getStyleClass().removeIf(s -> s.startsWith("status-"));
 
+        boolean fileFound = report.status() == CookiesFileService.CookiesStatus.OK;
+        importBtn.setVisible(!fileFound);
+        importBtn.setManaged(!fileFound);
+        validateBtn.setVisible(fileFound);
+        validateBtn.setManaged(fileFound);
+
         switch (report.status()) {
             case OK -> {
                 icon.setIconLiteral("fas-check-circle");

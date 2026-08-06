@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 /*
  * ConversionService orchestrates all conversion operations using specialized processors.
@@ -284,9 +285,11 @@ public class ConversionService {
                     updateStatus("Done: " + (doneTitle != null ? doneTitle : entry.getYoutubeUrl()));
                 }
             } else {
-                try {
-                    task.cleanupArtifactsAfterFailure();
-                } catch (Exception ignored) {}
+                if (!isBatch) {
+                    try {
+                        task.cleanupArtifactsAfterFailure();
+                    } catch (Exception ignored) {}
+                }
 
                 // capture full log and path
                 String fullLog = task.getLog();
@@ -342,7 +345,8 @@ public class ConversionService {
 
         // Handle as error only if not a "recoverable" error
         if (lower.startsWith("error:")) {
-            if (lower.contains("requested format is not available")
+            if (isRecoverableFsRuntimeError(lower)
+                || lower.contains("requested format is not available")
                 || lower.contains("yt-dlp exited with code")) {
                 return;
             }
@@ -380,7 +384,8 @@ public class ConversionService {
 
         // Detect real error
         if (lower.startsWith("error:")) {
-            if (lower.contains("requested format is not available")
+            if (isRecoverableFsRuntimeError(lower)
+                || lower.contains("requested format is not available")
                 || lower.contains("yt-dlp exited with code")) {
                 // ignore recoverable errors; fallback may still work
                 return;
@@ -502,6 +507,28 @@ public class ConversionService {
         if (path == null || path.isBlank()) return false;
         String lower = path.toLowerCase();
         return lower.matches(".*\\.f\\d+\\..+");
+    }
+
+    /**
+     * Detects transient filesystem move/rename errors that can happen during post-processing
+     * even when the final output ends up being produced successfully.
+     * 
+     * @param lower - Lowercase output line from yt-dlp
+     * @return true if the error is likely recoverable, false otherwise
+     */
+    private boolean isRecoverableFsRuntimeError(String lower) {
+        if (lower == null || lower.isBlank()) return false;
+
+        boolean fsMoveIssue = lower.contains("->")
+            && (lower.contains("access is denied") || lower.contains("no such file or directory"));
+        if (!fsMoveIssue) return false;
+
+        return lower.contains(".temp.")
+            || lower.contains(".part")
+            || lower.contains(".webm")
+            || lower.contains(".m4a")
+            || lower.contains(".mp3")
+            || lower.contains(".mp4");
     }
 
     /**
@@ -697,6 +724,9 @@ public class ConversionService {
                 return null;
             }
             File existing = new File(retryTarget.filePath);
+            if (!existing.exists() || !existing.isFile()) {
+                return null;
+            }
             String parent = existing.getParent();
             if (parent == null || parent.isBlank()) {
                 parent = downloadDirectory;
@@ -735,6 +765,10 @@ public class ConversionService {
             if (candidate != null) {
                 resolved = candidate;
             }
+        }
+        
+        if (resolved != null && !resolved.exists()) {
+            resolved = null;
         }
 
         if (resolved == null) {
@@ -944,7 +978,7 @@ public class ConversionService {
             ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "--skip-download", "-j", url);
             pb.redirectErrorStream(true);
             Process p = pb.start();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     String lower = line.toLowerCase();
@@ -987,6 +1021,13 @@ public class ConversionService {
         });
     }
 
+    /**
+     * Normalizes error messages for display purposes, removing unnecessary 
+     * prefixes and standardizing certain known error patterns.
+     *
+     * @param rawLine - The raw error message line
+     * @return The normalized error message for display
+     */
     private String normalizeDisplayError(String rawLine) {
         if (rawLine == null || rawLine.isBlank()) {
             return DEFAULT_FAILURE_MESSAGE;
@@ -1192,6 +1233,7 @@ public class ConversionService {
 
     /**
      * Delete selected conversion entries and associated files
+     * 
      * @param entries - Entries to delete
      */
     public void deleteEntries(List<ConversionEntry> entries) {
