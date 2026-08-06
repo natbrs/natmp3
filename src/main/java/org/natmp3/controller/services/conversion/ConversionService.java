@@ -285,9 +285,11 @@ public class ConversionService {
                     updateStatus("Done: " + (doneTitle != null ? doneTitle : entry.getYoutubeUrl()));
                 }
             } else {
-                try {
-                    task.cleanupArtifactsAfterFailure();
-                } catch (Exception ignored) {}
+                if (!isBatch) {
+                    try {
+                        task.cleanupArtifactsAfterFailure();
+                    } catch (Exception ignored) {}
+                }
 
                 // capture full log and path
                 String fullLog = task.getLog();
