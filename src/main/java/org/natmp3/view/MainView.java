@@ -4,11 +4,13 @@ import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.view.build.LayoutBuilder;
 import org.natmp3.view.build.MenuBarBuilder;
 import org.natmp3.view.cells.ConversionCell;
 import org.natmp3.view.components.InputArea;
+import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.view.dialogs.PreferencesDialog;
 import org.natmp3.view.handlers.MainViewHandler;
 import org.natmp3.view.orchestrators.ViewComponent;
@@ -17,6 +19,9 @@ import org.natmp3.view.utils.AppInitial;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.ListView;
 import javafx.scene.input.Clipboard;
@@ -28,7 +33,12 @@ import javafx.stage.Stage;
 import javafx.scene.Node;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /*
  * MainView class to set up and launch the main application window.
@@ -40,6 +50,12 @@ public class MainView extends Application {
     private MenuBarBuilder menuBarBuilder;
     private MainViewHandler eventHandler;
     private ToolPathService toolPathService;
+    private PreferencesService preferencesService;
+    private final ScheduledExecutorService sessionCheckScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "natmp3-session-checker");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * Start the application
@@ -67,8 +83,98 @@ public class MainView extends Application {
         );
 
         eventHandler.setupConvertButton(primaryStage);
-        AppInitial.setupCloseHandler(primaryStage, converterController::saveConversionHistory);
+        AppInitial.setupCloseHandler(primaryStage, () -> {
+            sessionCheckScheduler.shutdownNow();
+            converterController.saveConversionHistory();
+        });
+        AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
         primaryStage.show();
+
+        Platform.runLater(() -> {
+            if (preferencesService != null && preferencesService.isFirstRunAuthSetupRequired()) {
+                showInitialAuthPrompt(primaryStage);
+            }
+            startPeriodicSessionVerification();
+        });
+    }
+
+    /**
+     * Starts periodic sequential verification of all configured platform authentication sessions.
+     */
+    private void startPeriodicSessionVerification() {
+        sessionCheckScheduler.scheduleWithFixedDelay(() -> {
+            if (preferencesService == null) return;
+            Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
+            if (platformBrowsers == null || platformBrowsers.isEmpty()) return;
+
+            ResourceBundle messages = LanguageConfig.getInstance().getResources();
+            for (Map.Entry<String, String> entry : platformBrowsers.entrySet()) {
+                String platformKey = entry.getKey();
+                String browser = entry.getValue();
+
+                if (browser == null || browser.isBlank()
+                        || PreferencesService.BROWSER_NONE.equalsIgnoreCase(browser.trim())) {
+                    continue;
+                }
+
+                try {
+                    var result = org.natmp3.controller.services.preferences.AuthVerificationService
+                            .verifyBrowserAuth(platformKey, browser)
+                            .get();
+
+                    if (!result.authenticated()) {
+                        // Automatically reset platform authentication to 'none' and clean up cookies
+                        preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
+                        org.natmp3.controller.services.validation.CookiesFileService.deleteCookies(platformKey);
+
+                        String platformLabel = AuthDialog.platformLabelFor(platformKey, messages);
+                        String browserLabel = AuthDialog.browserLabelFromValue(browser, messages);
+                        Platform.runLater(() -> {
+                            AuthDialog.showAuthFailedDialog(platformLabel, browserLabel, result.message());
+                        });
+                        break;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }, 5, 180, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Shows an initial authentication prompt if required by user preferences.
+     * 
+     * @param primaryStage - The primary stage of the application.
+     */
+    private void showInitialAuthPrompt(Stage primaryStage) {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle(messages.getString("preferences.auth.required.title"));
+        alert.setHeaderText(null);
+        alert.setContentText(messages.getString("preferences.auth.required.body"));
+
+        ButtonType configure = new ButtonType(
+            messages.getString("preferences.auth.required.configure"),
+            ButtonBar.ButtonData.OK_DONE
+        );
+        ButtonType skip = new ButtonType(
+            messages.getString("preferences.auth.required.skip"),
+            ButtonBar.ButtonData.CANCEL_CLOSE
+        );
+        alert.getButtonTypes().setAll(configure, skip);
+
+        alert.showAndWait().ifPresent(choice -> {
+            CompletableFuture.runAsync(() -> {
+                preferencesService.markFirstRunAuthSetupCompleted();
+                if (choice != configure) {
+                    preferencesService.clearAuthBrowsersToNone();
+                }
+            }).thenRunAsync(() -> {
+                if (choice == configure) {
+                    openPreferencesAuth("youtube");
+                }
+            }, Platform::runLater);
+        });
     }
 
     /**
@@ -79,6 +185,7 @@ public class MainView extends Application {
     private void initializeComponents(Stage primaryStage) {
         inputArea = new InputArea();
         toolPathService = new ToolPathService();
+        preferencesService = new PreferencesService();
         
         viewComponent = new ViewComponent(null, primaryStage, downloadDirectory, 
         this::centerDialog, this::openPreferences);
@@ -115,7 +222,7 @@ public class MainView extends Application {
     /**
      * Builds and returns the main scene.
      * 
-     * @return Scene - The constructed main scene.
+     * @return scene - The constructed main scene.
      */
     private Scene buildScene() {
         LayoutBuilder layoutBuilder = new LayoutBuilder(inputArea, viewComponent, menuBarBuilder);
@@ -143,29 +250,62 @@ public class MainView extends Application {
                 downloadDirectory = newDirectory;
                 viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
             },
-            languageCode -> {
-                if ("pt".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("pt", "BR"));
-                } else if ("de".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("de", "DE"));
-                } else if ("es".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("es", "ES"));
-                } else if ("fr".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("fr", "FR"));
-                } else if ("ja".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("ja", "JP"));
-                } else if ("ru".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("ru", "RU"));
-                } else if ("zh".equalsIgnoreCase(languageCode)) {
-                    LanguageConfig.getInstance().setLanguage(new Locale("zh", "CN"));
-                } else {
-                    LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
-                }
-                updateUILanguage();
-            },
-            toolPathService
+            this::applyLanguageCode,
+            toolPathService,
+            preferencesService,
+            false,
+            null
         );
         preferencesDialog.show();
+    }
+
+    /**
+     * Opens the preferences dialog for a specific platform to configure authentication settings.
+     * 
+     * @param platformKey - The platform key for which to open the preferences dialog.
+     */
+    private void openPreferencesAuth(String platformKey) {
+        Stage owner = (Stage) inputArea.getConvertButton().getScene().getWindow();
+        PreferencesDialog preferencesDialog = new PreferencesDialog(
+            owner,
+            downloadDirectory,
+            newDirectory -> {
+                downloadDirectory = newDirectory;
+                viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
+            },
+            this::applyLanguageCode,
+            toolPathService,
+            preferencesService,
+            false,
+            platformKey
+        );
+        preferencesDialog.show();
+    }
+
+    /**
+     * Applies the selected language code to the application and updates the UI accordingly.
+     * 
+     * @param languageCode - The language code to apply (e.g., "en", "pt", "de").
+     */
+    private void applyLanguageCode(String languageCode) {
+        if ("pt".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("pt", "BR"));
+        } else if ("de".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("de", "DE"));
+        } else if ("es".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("es", "ES"));
+        } else if ("fr".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("fr", "FR"));
+        } else if ("ja".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("ja", "JP"));
+        } else if ("ru".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("ru", "RU"));
+        } else if ("zh".equalsIgnoreCase(languageCode)) {
+            LanguageConfig.getInstance().setLanguage(new Locale("zh", "CN"));
+        } else {
+            LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
+        }
+        updateUILanguage();
     }
 
     /*

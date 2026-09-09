@@ -77,61 +77,49 @@ public final class FileSize {
 
             String brokenName = brokenFile.getName();
             String brokenLower = brokenName.toLowerCase(Locale.ROOT);
-            String targetExt = brokenLower.contains(".")
-                ? brokenLower.substring(brokenLower.lastIndexOf('.'))
-                : ".mp3";
+            String targetExt = brokenLower.contains(".") ? brokenLower.substring(brokenLower.lastIndexOf('.')) : ".mp3";
 
-            String targetBase = brokenLower.contains(".")
-                ? brokenLower.substring(0, brokenLower.lastIndexOf('.'))
-                : brokenLower;
-
-            Matcher idRun = Pattern.compile(".*_([A-Za-z0-9_-]{11})(?:_[a-z0-9]{3,4})?_(\\d{10,})$").matcher(targetBase);
-            String targetVideoId = idRun.matches() ? idRun.group(1).toLowerCase(Locale.ROOT) : null;
-            String targetRunToken = idRun.matches() ? idRun.group(2) : null;
-
-            String cleanTarget = expectedTitle != null
-                ? expectedTitle.replaceAll("(?i)[_-]?\\d+\\s*kbps", "")
-                    .replaceAll("[^\\p{L}\\p{N}]", "")
-                    .toLowerCase(Locale.ROOT)
-                : "";
+            String cleanTarget = expectedTitle != null 
+                    ? expectedTitle.replaceAll("(?i)[_-]?\\d+\\s*kbps", "").replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(Locale.ROOT) 
+                    : "";
 
             File[] filesInDir = parentDir.listFiles();
             if (filesInDir == null) return brokenFile;
 
+            File bestCandidate = null;
+            double maxSimilarity = 0.0;
+
             for (File diskFile : filesInDir) {
                 if (!diskFile.isFile()) continue;
-
                 String diskNameLower = diskFile.getName().toLowerCase(Locale.ROOT);
-                if (!diskNameLower.endsWith(targetExt)) continue;
-
-                if (targetVideoId != null
-                    && targetRunToken != null
-                    && diskNameLower.contains("_" + targetVideoId + "_")
-                    && diskNameLower.endsWith("_" + targetRunToken + targetExt)) {
-                    return diskFile;
-                }
-
-                String diskBaseName = diskNameLower.contains(".")
-                    ? diskNameLower.substring(0, diskNameLower.lastIndexOf('.'))
-                    : diskNameLower;
+                if (!targetExt.isBlank() && !diskNameLower.endsWith(targetExt)) continue;
+                String diskBaseName = diskNameLower.contains(".") ? diskNameLower.substring(0, diskNameLower.lastIndexOf('.')) : diskNameLower;
                 String diskWithoutQuality = diskBaseName.replaceAll("(?i)[_-]?\\d+\\s*kbps", "");
                 String cleanDiskName = diskWithoutQuality.replaceAll("[^\\p{L}\\p{N}]", "");
 
                 if (cleanTarget.isBlank() || cleanTarget.length() <= 2 || cleanDiskName.isBlank()) {
+                    if (diskFile.length() > 0) return diskFile;
                     continue;
                 }
 
-                boolean isMatch = cleanTarget.length() > 4
-                    ? cleanDiskName.contains(cleanTarget) || cleanTarget.contains(cleanDiskName)
-                    : cleanDiskName.equals(cleanTarget);
+                boolean isMatch = cleanTarget.length() > 4 
+                        ? cleanDiskName.contains(cleanTarget) || cleanTarget.contains(cleanDiskName) 
+                        : cleanDiskName.equals(cleanTarget);
 
-                if (isMatch || MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
+                if (isMatch) {
                     return diskFile;
                 }
+
+                double similarity = MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName);
+                if (similarity > 0.60 && similarity > maxSimilarity) {
+                    maxSimilarity = similarity;
+                    bestCandidate = diskFile;
+                }
             }
-        } catch (Exception ignored) {
-            // Keep original path when fallback resolution fails.
-        }
+            if (bestCandidate != null) {
+                return bestCandidate;
+            }
+        } catch (Exception ignored) {}
         return brokenFile;
     }
     

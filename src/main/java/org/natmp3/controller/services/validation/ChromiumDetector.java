@@ -1,0 +1,47 @@
+package org.natmp3.controller.services.validation;
+
+import java.util.Set;
+
+/**
+ * Utility class for detecting Chromium-based browsers and platform-specific behaviors.
+ */
+public class ChromiumDetector {
+
+    /**
+     * Set of known Chromium-based browser identifiers.
+     */
+    private static final Set<String> CHROMIUM_BROWSERS = Set.of(
+        "chrome", "edge", "brave", "opera", "vivaldi", "chromium"
+    );
+
+    /**
+     * Checks if the current operating system is Windows.
+     * 
+     * @return {@code true} if the current operating system is Windows, {@code false} otherwise
+     */
+    public static boolean isWindows() {
+        return System.getProperty("os.name").toLowerCase().contains("win");
+    }
+
+    /**
+     * Determines if the given browser name corresponds to a Chromium-based browser.
+     * 
+     * @param browserName - Name of the browser to check
+     * @return {@code true} if the browser is Chromium-based, {@code false} otherwise
+     */
+    public static boolean isChromiumBased(String browserName) {
+        if (browserName == null) return false;
+        String normalized = browserName.trim().toLowerCase();
+        return CHROMIUM_BROWSERS.stream().anyMatch(normalized::contains);
+    }
+
+    /**
+     * Determines if manual cookie checking is required based on the selected browser and operating system.
+     * 
+     * @param selectedBrowser - Name of the selected browser
+     * @return {@code true} if manual cookie checking is required, {@code false} otherwise
+     */
+    public static boolean requiresManualCookieCheck(String selectedBrowser) {
+        return isWindows() && isChromiumBased(selectedBrowser);
+    }
+}

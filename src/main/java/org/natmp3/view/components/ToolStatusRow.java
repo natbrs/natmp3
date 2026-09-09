@@ -1,5 +1,6 @@
 package org.natmp3.view.components;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -17,6 +18,7 @@ import org.natmp3.controller.services.validation.ToolStatus;
 
 import java.io.File;
 import java.util.ResourceBundle;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Row component to display status of an external tool (ffmpeg/yt-dlp).
@@ -86,11 +88,11 @@ public class ToolStatusRow extends HBox {
 
         actionBtn.setOnAction(e -> handleAction(messages));
 
-        refresh(messages);
+        refreshAsync(messages);
 
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             label.setText(newRes.getString(labelKey) + ":");
-            refresh(newRes);
+            refreshAsync(newRes);
         });
     }
 
@@ -118,7 +120,7 @@ public class ToolStatusRow extends HBox {
                         case YTDLP  -> toolPathService.setYtDlpPath(newPath);
                     }
                     pathField.setText(newPath);
-                    refresh(messages);
+                    refreshAsync(messages);
                 }
             }
             case OUTDATED -> {
@@ -129,26 +131,27 @@ public class ToolStatusRow extends HBox {
     }
 
     /**
-     * Gets the current status of the tool based on the tool path service.
-     * 
-     * @return the current status of the tool
-     */
-    private ToolStatus getStatus() {
-        if (toolPathService == null) return ToolStatus.NOT_FOUND;
-        return switch (kind) {
-            case FFMPEG -> toolPathService.getFfmpegStatus();
-            case YTDLP  -> toolPathService.getYtDlpStatus();
-        };
-    }
-
-    /**
-     * Refreshes the UI elements based on the current status of the tool.
+     * Refreshes the UI elements asynchronously based on the current status of the tool.
      * 
      * @param messages - Resource bundle for localized strings
      */
-    private void refresh(ResourceBundle messages) {
-        ToolStatus status = getStatus();
+    private void refreshAsync(ResourceBundle messages) {
+        actionBtn.setVisible(false);
+        actionBtn.setManaged(false);
+        icon.setIconLiteral("fas-spinner");
+        statusLabel.setText("...");
 
+        CompletableFuture.supplyAsync(this::getStatus)
+            .thenAcceptAsync(status -> updateUi(status, messages), Platform::runLater);
+    }
+
+    /**
+     * Updates the UI elements based on the provided tool status.
+     * 
+     * @param status - The current status of the tool
+     * @param messages - Resource bundle for localized strings
+     */
+    private void updateUi(ToolStatus status, ResourceBundle messages) {
         String baseKey = switch (kind) {
             case FFMPEG -> "setup.ffmpeg";
             case YTDLP  -> "setup.ytdlp";
@@ -190,5 +193,18 @@ public class ToolStatusRow extends HBox {
             case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
         };
         pathField.setText(currentPath);
+    }
+
+     /**
+     * Gets the current status of the tool based on the tool path service.
+     * 
+     * @return the current status of the tool
+     */
+    private ToolStatus getStatus() {
+        if (toolPathService == null) return ToolStatus.NOT_FOUND;
+        return switch (kind) {
+            case FFMPEG -> toolPathService.getFfmpegStatus();
+            case YTDLP  -> toolPathService.getYtDlpStatus();
+        };
     }
 }
