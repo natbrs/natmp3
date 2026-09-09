@@ -34,15 +34,19 @@ public class MetadataProcessor {
             if (!jsonFile.exists()) {
                 return null;
             }
-            
             String jsonContent = new String(Files.readAllBytes(jsonFile.toPath()));
             JSONObject json = new JSONObject(jsonContent);
             
             String title = sanitizeMetadata(json.optString("title", null));
-            String artist = sanitizeMetadata(
-                json.has("artist") ? json.optString("artist", null) :
-                (json.has("uploader") ? json.optString("uploader", null) : null)
-            );
+            String rawArtist = json.has("artist") ? json.optString("artist", null) 
+                    : (json.has("uploader") ? json.optString("uploader", null) : null);
+            String artist = sanitizeMetadata(rawArtist);
+            if (artist == null && json.has("uploader_id")) {
+                String handle = json.optString("uploader_id", null);
+                if (handle != null && !handle.isBlank()) {
+                    artist = sanitizeMetadata(handle.startsWith("@") ? handle : "@" + handle);
+                }
+            }
             String album = sanitizeMetadata(json.optString("album", null));
             String thumbnailUrl = json.optString("thumbnail", null);
             String year = sanitizeMetadata(
@@ -57,7 +61,7 @@ public class MetadataProcessor {
             
             return new AudioMetadata(title, artist, album, thumbnailUrl, year, genre, durationSeconds, comment);
         } catch (Exception e) {
-            System.out.println("Error extracting metadata: " + e.getMessage());
+            System.out.println("[MetadataProcessor] Error extracting metadata: " + e.getMessage());
             return null;
         }
     }
@@ -94,8 +98,14 @@ public class MetadataProcessor {
      */
     public static String sanitizeMetadata(String input) {
         if (input == null) return null;
-        String v = input.trim().replaceAll("[\\n\\r\\t]", "");
-        return v.isEmpty() ? null : v;
+
+        String cleaned = input
+            .replaceAll("[\\p{Cf}\\p{Co}\\p{Cn}]", "")
+            .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
+            .replaceAll("[\\r\\n\\t]", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
     
     /**
@@ -138,24 +148,22 @@ public class MetadataProcessor {
      */
     public boolean validateVideoMatch(String url, JSONObject json) {
         String extractor = json.optString("extractor_key", "");
-        
+
         if ("Youtube".equalsIgnoreCase(extractor)) {
             String videoIdFromUrl = urlValidator.extractVideoId(url);
             String videoIdFromJson = json.optString("id", null);
-            return videoIdFromUrl != null && videoIdFromUrl.equals(videoIdFromJson);
-        } else if ("Soundcloud".equalsIgnoreCase(extractor)) {
-            String urlFromEntry = url;
+            return videoIdFromUrl != null && videoIdFromJson != null && videoIdFromUrl.equals(videoIdFromJson);
+        } else if (extractor.toLowerCase().contains("soundcloud")) {
             String urlFromJson = json.optString("webpage_url", "");
             String idFromJson = json.optString("id", "");
-            
-            boolean idMatch = false;
-            if (urlFromEntry != null && urlFromEntry.contains("/tracks/")) {
-                String entryId = urlFromEntry.substring(urlFromEntry.lastIndexOf('/') + 1);
-                idMatch = entryId.equals(idFromJson);
+
+            if (url != null && url.contains("/tracks/")) {
+                String entryId = url.substring(url.lastIndexOf('/') + 1);
+                if (entryId.equals(idFromJson))
+                    return true;
             }
-            return idMatch || (urlFromEntry != null && urlFromEntry.equals(urlFromJson));
+            return (url != null && (url.equals(urlFromJson) || url.contains("/sets/")));
         }
-        
-        return true; 
+        return true;
     }
 }

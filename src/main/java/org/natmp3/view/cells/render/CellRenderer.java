@@ -1,5 +1,8 @@
 package org.natmp3.view.cells.render;
 
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ProgressBar;
@@ -21,7 +24,8 @@ import org.natmp3.view.utils.ImageFx;
 import org.natmp3.view.utils.MetadataText;
 
 /**
- * CellRenderer: responsible only for rendering (View) the "normal" and "progress" states.
+ * CellRenderer: responsible only for rendering (View) the "normal" and
+ * "progress" states.
  */
 public final class CellRenderer {
 
@@ -59,51 +63,50 @@ public final class CellRenderer {
         public final HBox genreBox;
         public final HBox sizeBox;
 
-        public final javafx.scene.control.Button openFolderButton;
+        public final Button openFolderButton;
 
         public final ProgressBar progressBar;
         public final Label percentLabel;
         public final Label loadingLabel;
 
-        /** 
+        /**
          * Constructs a new Parts instance with all necessary UI components.
          */
         public Parts(
-            HBox hbox,
-            ImageView thumbnailView,
-            StackPane thumbnailWrapper,
-            Label durationLabel,
+                HBox hbox,
+                ImageView thumbnailView,
+                StackPane thumbnailWrapper,
+                Label durationLabel,
 
-            FontIcon titleIcon,
-            FontIcon artistIcon,
-            FontIcon albumIcon,
-            FontIcon yearIcon,
-            FontIcon genreIcon,
+                FontIcon titleIcon,
+                FontIcon artistIcon,
+                FontIcon albumIcon,
+                FontIcon yearIcon,
+                FontIcon genreIcon,
 
-            Label titleValue,
-            Label artistValue,
-            Label albumValue,
-            Label yearValue,
-            Label genreValue,
+                Label titleValue,
+                Label artistValue,
+                Label albumValue,
+                Label yearValue,
+                Label genreValue,
 
-            Label formatLabel,
-            Label sizeLabel,
-            Label qualityLabel,
-            Region sizeSpacer,
+                Label formatLabel,
+                Label sizeLabel,
+                Label qualityLabel,
+                Region sizeSpacer,
 
-            HBox titleBox,
-            HBox artistBox,
-            HBox albumBox,
-            HBox yearBox,
-            HBox genreBox,
-            HBox sizeBox,
+                HBox titleBox,
+                HBox artistBox,
+                HBox albumBox,
+                HBox yearBox,
+                HBox genreBox,
+                HBox sizeBox,
 
-            javafx.scene.control.Button openFolderButton,
+                Button openFolderButton,
 
-            ProgressBar progressBar,
-            Label percentLabel,
-            Label loadingLabel
-        ) {
+                ProgressBar progressBar,
+                Label percentLabel,
+                Label loadingLabel) {
             this.hbox = hbox;
             this.thumbnailView = thumbnailView;
             this.thumbnailWrapper = thumbnailWrapper;
@@ -142,48 +145,64 @@ public final class CellRenderer {
     }
 
     /**
-     * Renders the cell in its normal state, showing metadata, thumbnail, format, quality, size, etc.
+     * The UI components for the cell.
+     */
+    private final Parts ui;
+
+    /**
+     * Constructs a CellRenderer with the specified UI parts.
+     * 
+     * @param ui - The UI components for the cell
+     */
+    public CellRenderer(Parts ui) {
+        this.ui = ui;
+    }
+
+    /**
+     * Renders the cell in its normal state, showing metadata, thumbnail, format,
+     * quality, size, etc.
      * 
      * @param cell - The cell to render
      * @param item - The conversion entry containing the data
      */
     public void renderNormal(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null) return;
+        if (cell == null || item == null)
+            return;
+
+        final double leftColWidth = 200;
+        final double leftLabelMax = 165; 
+        final double rightColWidth = 100;
+        final double rightLabelMax = 72;
 
         // Use MetadataText helpers for consistent "unknown" handling
         String titleText = MetadataText.textOrUnknown(item.getTitle());
-        ui.titleValue.setText(titleText);
-        ui.titleValue.setTooltip(!MetadataText.isMissing(item.getTitle()) ? new Tooltip(item.getTitle()) : null);
+        setEllipsized(ui.titleValue, titleText, leftLabelMax, 100);
+        if (!ui.titleValue.getStyleClass().contains("title-value")) {
+            ui.titleValue.getStyleClass().add("title-value");
+        }
+        ui.titleValue.setStyle(
+                "-fx-font-family:'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';");
 
         String artistText = MetadataText.textOrUnknown(item.getArtist());
-        ui.artistValue.setText(CellTextFormat.safeGet(artistText));
-        ui.artistValue.setTooltip(!MetadataText.isMissing(artistText) ? new Tooltip(artistText) : null);
+        setEllipsized(ui.artistValue, CellTextFormat.safeGet(artistText), leftLabelMax, 36);
+        ui.artistValue.setStyle(
+                "-fx-font-family:'Segoe UI','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;");
 
         String albumText = MetadataText.textOrUnknown(item.getAlbum());
-        ui.albumValue.setText(CellTextFormat.safeGet(albumText));
-        ui.albumValue.setTooltip(!MetadataText.isMissing(albumText) ? new Tooltip(albumText) : null);
+        setEllipsized(ui.albumValue, CellTextFormat.safeGet(albumText), leftLabelMax, 36);
 
         String yearText = MetadataText.textOrUnknown(item.getYear());
-        ui.yearValue.setText(CellTextFormat.safeGet(yearText));
-        ui.yearValue.setTooltip(!MetadataText.isMissing(yearText) ? new Tooltip(yearText) : null);
+        setEllipsized(ui.yearValue, CellTextFormat.safeGet(yearText), rightLabelMax, 36);
 
         String genreText = MetadataText.textOrUnknown(item.getGenre());
-        ui.genreValue.setMaxWidth(80);
-        ui.genreValue.setEllipsisString("...");
-        ui.genreValue.setWrapText(false);
-        ui.genreValue.setText(genreText);
-        ui.genreValue.setTooltip(!MetadataText.isMissing(item.getGenre()) ? new Tooltip(item.getGenre()) : null);
+        setEllipsized(ui.genreValue, CellTextFormat.safeGet(genreText), rightLabelMax, 36);
 
         // Update icon tooltips with metadata
-        Tooltip.install(ui.titleIcon,  new Tooltip(!MetadataText.isMissing(item.getTitle())  ? item.getTitle()  : ""));
+        Tooltip.install(ui.titleIcon, new Tooltip(!MetadataText.isMissing(item.getTitle()) ? item.getTitle() : ""));
         Tooltip.install(ui.artistIcon, new Tooltip(!MetadataText.isMissing(item.getArtist()) ? item.getArtist() : ""));
-        Tooltip.install(ui.albumIcon,  new Tooltip(!MetadataText.isMissing(item.getAlbum())  ? item.getAlbum()  : ""));
-        Tooltip.install(ui.yearIcon,   new Tooltip(!MetadataText.isMissing(item.getYear())   ? item.getYear()   : ""));
-        Tooltip.install(ui.genreIcon,  new Tooltip(!MetadataText.isMissing(item.getGenre())  ? item.getGenre()  : ""));
-
-        // Title value style
-        ui.titleValue.getStyleClass().add("title-value");
-        ui.titleValue.setStyle("-fx-font-family: 'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic', 'Meiryo', 'Arial Unicode MS', 'sans-serif';");
+        Tooltip.install(ui.albumIcon, new Tooltip(!MetadataText.isMissing(item.getAlbum()) ? item.getAlbum() : ""));
+        Tooltip.install(ui.yearIcon, new Tooltip(!MetadataText.isMissing(item.getYear()) ? item.getYear() : ""));
+        Tooltip.install(ui.genreIcon, new Tooltip(!MetadataText.isMissing(item.getGenre()) ? item.getGenre() : ""));
 
         // Format label
         String filePath = item.getFilePath();
@@ -202,8 +221,12 @@ public final class CellRenderer {
             ui.qualityLabel.setTooltip(null);
         }
 
-        String size = FileSize.sizeForPath(filePath);
+        String size = item.getSizeDisplay();
+        if (size == null || size.isBlank()) {
+            size = FileSize.getFileSize(filePath, item.getTitle());
+        }
         if (size != null && !size.isBlank()) {
+            item.setSizeDisplay(size);
             ui.sizeLabel.setText(size);
             ui.sizeLabel.setVisible(true);
             ui.sizeLabel.setTooltip(new Tooltip(size));
@@ -234,56 +257,95 @@ public final class CellRenderer {
             ui.durationLabel.setVisible(false);
         }
 
-        // Right block (button + format)
+        ui.sizeBox.getChildren().clear();
+        ui.sizeBox.getChildren().addAll(ui.qualityLabel, ui.sizeLabel, ui.formatLabel);
+        ui.sizeBox.setAlignment(Pos.CENTER_RIGHT);
+        ui.sizeBox.setSpacing(8);
+        ui.sizeBox.setMinWidth(110);
+
+        ui.openFolderButton.setTranslateY(0);
+        ui.openFolderButton.setTranslateX(0);
+        VBox.setMargin(ui.openFolderButton, new Insets(9, 0, 0, 0));
+        VBox.setMargin(ui.sizeBox, new Insets(10, 0, 0, 0));
+
         VBox buttonContainer = new VBox(0);
-        buttonContainer.setAlignment(javafx.geometry.Pos.TOP_CENTER);
-        buttonContainer.setMinHeight(62);
-        buttonContainer.setPrefHeight(62);
-        buttonContainer.setMaxHeight(62);
-
+        buttonContainer.setAlignment(Pos.TOP_RIGHT);
+        buttonContainer.setMinWidth(110);
         Region topSpacer = new Region();
-        topSpacer.setMinHeight(16);
-        topSpacer.setPrefHeight(16);
-        topSpacer.setMaxHeight(16);
-
+        topSpacer.setMinHeight(10);
+        topSpacer.setPrefHeight(10);
+        topSpacer.setMaxHeight(10); 
         buttonContainer.getChildren().clear();
-        buttonContainer.getChildren().addAll(topSpacer, ui.openFolderButton, ui.formatLabel);
-        VBox.setMargin(ui.formatLabel, new javafx.geometry.Insets(8, 0, 2, 0));
+        buttonContainer.getChildren().addAll(topSpacer, ui.openFolderButton, ui.sizeBox);
 
         VBox leftMeta = new VBox(6, ui.titleBox, ui.artistBox, ui.albumBox);
-        VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox, ui.sizeBox);
-        leftMeta.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        rightMeta.setAlignment(javafx.geometry.Pos.TOP_LEFT);
-        VBox.setMargin(ui.sizeBox, new javafx.geometry.Insets(6, 0, 0, 0));
+        VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox);
 
-        leftMeta.setPrefWidth(180);
+        leftMeta.setAlignment(Pos.CENTER_LEFT);
+        rightMeta.setAlignment(Pos.TOP_LEFT);
+
+        for (HBox box : new HBox[] { ui.titleBox, ui.artistBox, ui.albumBox }) {
+            box.setMinWidth(0);
+            box.setPrefWidth(leftColWidth);
+            box.setMaxWidth(leftColWidth);
+            HBox.setHgrow(box, Priority.NEVER);
+        }
+        for (HBox box : new HBox[] { ui.yearBox, ui.genreBox }) {
+            box.setMinWidth(0);
+            box.setPrefWidth(rightColWidth);
+            box.setMaxWidth(rightColWidth);
+            HBox.setHgrow(box, Priority.NEVER);
+        }
+
+        leftMeta.setMinWidth(120);
+        leftMeta.setPrefWidth(120);
+        leftMeta.setMaxWidth(120);
+
+        rightMeta.setMinWidth(100);
         rightMeta.setPrefWidth(100);
-        rightMeta.getStyleClass().add("meta-col-right");
+        rightMeta.setMaxWidth(100);
 
-        HBox metadataBox = new HBox(40, leftMeta, rightMeta);
-        metadataBox.setAlignment(javafx.geometry.Pos.TOP_LEFT);
-        metadataBox.getStyleClass().add("metadata-box");
+        if (!rightMeta.getStyleClass().contains("meta-col-right")) {
+            rightMeta.getStyleClass().add("meta-col-right");
+        }
+
+        HBox metadataBox = new HBox(8, leftMeta, rightMeta);
+        metadataBox.setAlignment(Pos.CENTER_LEFT);
+        if (!metadataBox.getStyleClass().contains("metadata-box")) {
+            metadataBox.getStyleClass().add("metadata-box");
+        }
 
         Region spacer = new Region();
+        spacer.setMinWidth(8);
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox.setMargin(ui.thumbnailWrapper, new javafx.geometry.Insets(6, 0, 6, 10));
-        HBox.setMargin(buttonContainer, new javafx.geometry.Insets(0, 16, 0, 0));
+        HBox.setMargin(ui.thumbnailWrapper, new Insets(6, 0, 6, 10));
+        HBox.setMargin(metadataBox, new Insets(0, 0, 0, 4));
+        HBox.setMargin(buttonContainer, new Insets(0, 6, 0, 0));
+        HBox.setMargin(rightMeta, new Insets(0, 0, 0, 24));
 
+        ui.hbox.setAlignment(Pos.CENTER_LEFT);
         ui.hbox.getChildren().clear();
-        ui.hbox.getChildren().addAll(ui.thumbnailWrapper, metadataBox, spacer, buttonContainer);
+        ui.hbox.getChildren().addAll(
+                ui.thumbnailWrapper,
+                metadataBox,
+                spacer,
+                buttonContainer
+        );
 
         cell.setGraphic(ui.hbox);
     }
 
     /**
-     * Renders the cell in a "progress" state, showing a loading indicator and progress bar.
+     * Renders the cell in a "progress" state, showing a loading indicator and
+     * progress bar.
      * 
      * @param cell - The ListCell to render
      * @param item - The ConversionEntry to render
      */
     public void renderProgress(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null) return;
+        if (cell == null || item == null)
+            return;
 
         double percent = item.getProgress();
         ui.progressBar.setProgress(percent / 100.0);
@@ -309,7 +371,6 @@ public final class CellRenderer {
         vbox.setPadding(javafx.geometry.Insets.EMPTY);
         vbox.setMaxWidth(Double.MAX_VALUE);
 
-        // evita "already bound" ao alternar layouts
         ui.progressBar.prefWidthProperty().unbind();
         ui.progressBar.prefWidthProperty().bind(vbox.widthProperty());
 
@@ -322,21 +383,40 @@ public final class CellRenderer {
      * @param cell - The ListCell to clear
      */
     public void renderEmpty(ListCell<?> cell) {
-        if (cell == null) return;
+        if (cell == null)
+            return;
         cell.setGraphic(null);
     }
 
     /**
-     * The UI components for the cell.
-     */
-    private final Parts ui;
-
-    /**
-     * Constructs a CellRenderer with the specified UI parts.
+     * Sets the label text with ellipsis if it exceeds the maximum width and adds a tooltip with the full text.
      * 
-     * @param ui - The UI components for the cell
+     * @param label - The Label to set
+     * @param fullText - The full text to display
+     * @param maxWidth - The maximum width of the label
      */
-    public CellRenderer(Parts ui) {
-        this.ui = ui;
+    private static void setEllipsized(Label label, String fullText, double maxWidth, int maxChars) {
+        if (label == null)
+            return;
+        String text = fullText != null ? fullText : "";
+
+        label.setWrapText(false);
+        label.setEllipsisString("...");
+        label.setMinWidth(0);
+        label.setPrefWidth(maxWidth);
+        label.setMaxWidth(maxWidth);
+        label.setMaxSize(maxWidth, Region.USE_PREF_SIZE);
+
+        String display = text;
+        if (maxChars > 0 && display.length() > maxChars) {
+            display = display.substring(0, maxChars - 1) + "…";
+        }
+        label.setText(display);
+
+        if (!text.isBlank() && !MetadataText.isMissing(text)) {
+            label.setTooltip(new Tooltip(text));
+        } else {
+            label.setTooltip(null);
+        }
     }
 }

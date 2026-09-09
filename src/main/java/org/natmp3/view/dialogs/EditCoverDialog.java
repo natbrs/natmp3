@@ -3,6 +3,7 @@ package org.natmp3.view.dialogs;
 import java.io.File;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.CoverEditService;
 import org.natmp3.view.components.CropperPane;
@@ -34,7 +35,7 @@ public final class EditCoverDialog {
      * @param controller - Controller (deferred usage, may be null)
      * @return Path of saved cropped image or null
      */
-    public static String show(Stage owner, ConversionEntry entry, org.natmp3.controller.ConverterController controller) {
+    public static String show(Stage owner, ConversionEntry entry, ConverterController controller) {
         String format = entry != null && entry.getFormat() != null ? entry.getFormat().toLowerCase() : "";
         if ("wav".equals(format)) {
             return null; // WAV doesn't support embedded covers, so skip

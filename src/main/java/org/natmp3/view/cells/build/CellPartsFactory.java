@@ -4,7 +4,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
@@ -278,22 +277,15 @@ public final class CellPartsFactory {
         // Format/size/quality
         Label formatLabel = new Label();
         formatLabel.getStyleClass().add("format-label");
-        formatLabel.setMinWidth(32);
-        formatLabel.setMaxWidth(48);
-        formatLabel.setAlignment(Pos.BOTTOM_LEFT);
+        formatLabel.setAlignment(Pos.CENTER);
 
         Label sizeLabel = new Label();
         sizeLabel.getStyleClass().add("format-label");
-        sizeLabel.setAlignment(Pos.CENTER_LEFT);
-        sizeLabel.setMinWidth(Region.USE_PREF_SIZE);
-        sizeLabel.setTextOverrun(OverrunStyle.CLIP);
-        sizeLabel.setEllipsisString("");
-        sizeLabel.setWrapText(false);
+        sizeLabel.setAlignment(Pos.CENTER);
 
         Label qualityLabel = new Label();
         qualityLabel.getStyleClass().add("format-label");
-        qualityLabel.setAlignment(Pos.CENTER_LEFT);
-        qualityLabel.setMinWidth(Region.USE_PREF_SIZE);
+        qualityLabel.setAlignment(Pos.CENTER);
 
         Region sizeSpacer = new Region();
         HBox.setHgrow(sizeSpacer, Priority.ALWAYS);
@@ -304,8 +296,9 @@ public final class CellPartsFactory {
         HBox albumBox = new HBox(6, albumIcon, albumValue);
         HBox yearBox = new HBox(6, yearIcon, yearValue);
         HBox genreBox = new HBox(6, genreIcon, genreValue);
-        HBox sizeBox = new HBox(8, qualityLabel, sizeSpacer, sizeLabel);
-        HBox.setHgrow(sizeLabel, Priority.NEVER);
+        
+        HBox sizeBox = new HBox(6, qualityLabel, sizeSpacer, formatLabel);
+        sizeBox.setAlignment(Pos.CENTER);
 
         titleBox.getStyleClass().add("meta-box");
         artistBox.getStyleClass().add("meta-box");
@@ -313,14 +306,8 @@ public final class CellPartsFactory {
         yearBox.getStyleClass().add("meta-box-year");
         genreBox.getStyleClass().add("meta-box-genre");
 
-        sizeBox.setAlignment(Pos.CENTER_LEFT);
-        sizeBox.setSpacing(4);
-
-        // RightBox
-        VBox rightBox = new VBox();
-        rightBox.getChildren().setAll(openFolderButton, formatLabel);
-        rightBox.setAlignment(Pos.BOTTOM_LEFT);
-        VBox.setMargin(formatLabel, new Insets(2, 0, 0, 0));
+        VBox rightBox = new VBox(4, openFolderButton, sizeBox);
+        rightBox.setAlignment(Pos.TOP_CENTER);
 
         // Progress
         ProgressBar progressBar = new ProgressBar(0);
@@ -335,35 +322,12 @@ public final class CellPartsFactory {
         Label loadingLabel = new Label(loading);
 
         return new Parts(
-            hbox,
-            thumb,
-            thumbWrapper,
-            durationLabel,
-            titleIcon,
-            artistIcon,
-            albumIcon,
-            yearIcon,
-            genreIcon,
-            titleValue,
-            artistValue,
-            albumValue,
-            yearValue,
-            genreValue,
-            formatLabel,
-            sizeLabel,
-            qualityLabel,
-            sizeSpacer,
-            titleBox,
-            artistBox,
-            albumBox,
-            yearBox,
-            genreBox,
-            sizeBox,
-            openFolderButton,
-            progressBar,
-            percentLabel,
-            loadingLabel,
-            rightBox
+        hbox, thumb, thumbWrapper, durationLabel,
+        titleIcon, artistIcon, albumIcon, yearIcon, genreIcon,
+        titleValue, artistValue, albumValue, yearValue, genreValue,
+        formatLabel, sizeLabel, qualityLabel, sizeSpacer,
+        titleBox, artistBox, albumBox, yearBox, genreBox, sizeBox,
+        openFolderButton, progressBar, percentLabel, loadingLabel, rightBox
         );
     }
 

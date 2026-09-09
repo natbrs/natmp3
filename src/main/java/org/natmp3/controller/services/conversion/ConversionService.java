@@ -10,12 +10,15 @@ import org.natmp3.controller.services.metadata.MetadataEdit;
 import org.natmp3.controller.services.metadata.MetadataProcessor;
 import org.natmp3.controller.services.metadata.MetadataService;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
+import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.QualityService;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
 import org.natmp3.model.ConversionTask;
+import org.natmp3.view.cells.error.CellErrorView;
 import org.natmp3.view.dialogs.DuplicateDialog;
+import org.natmp3.view.utils.FileSize;
 import org.natmp3.view.utils.OsActions;
 
 import javafx.application.Platform;
@@ -26,6 +29,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,6 +62,7 @@ public class ConversionService {
     private final MetadataService metadataService;
     private final HistoryService historyService;
     private final QualityService qualityService = new QualityService();
+    private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
@@ -189,7 +194,10 @@ public class ConversionService {
                 convertSingleToAudio(entryUrl, downloadDirectory, audioFormat, quality);
             }
         } catch (Exception e) {
-            System.out.println("Error processing playlist: " + e.getMessage());
+            System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
+            isBatch = false;
+            pendingBatchConversions = 0;
+            updateStatus("Error: " + (e.getMessage() != null ? e.getMessage() : "Playlist processing failed."));
         }
     }
     
@@ -218,7 +226,10 @@ public class ConversionService {
                 convertSingleToMedia(entryUrl, downloadDirectory, format, quality);
             }
         } catch (Exception e) {
-            System.out.println("Error processing playlist: " + e.getMessage());
+            System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
+            isBatch = false;
+            pendingBatchConversions = 0;
+            updateStatus("Error: " + (e.getMessage() != null ? e.getMessage() : "Playlist processing failed."));
         }
     }
 
@@ -296,6 +307,17 @@ public class ConversionService {
                 entry.setErrorLog(fullLog != null ? fullLog : "");
                 entry.setFilePath(null);
 
+                String currentTitle = entry.getTitle();
+                if (currentTitle == null || currentTitle.isBlank() || !CellErrorView.isErrorTitle(currentTitle)) {
+                    String err = task.getStatus();
+                    if (err == null || err.isBlank() || !CellErrorView.isErrorTitle(err)) {
+                        err = "ERROR: "
+                                + (fullLog != null && fullLog.contains("ERROR:") ? extractFirstErrorLine(fullLog)
+                                        : DEFAULT_FAILURE_MESSAGE);
+                    }
+                    entry.setTitle(err);
+                }
+
                 // save error log to disk for easier debugging by advanced users (optional)
                 try {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
@@ -311,7 +333,7 @@ public class ConversionService {
                 // update status and entry state
                 if (!isBatch) {
                     String err = task.getStatus();
-                    updateStatus("Failed: " + (err != null && !err.isBlank() ? err : "Conversion failed"));
+                    updateStatus("Failed: " + entry.getTitle());
                 }
                 Platform.runLater(() -> {
                     entry.setCompleted(true);
@@ -328,6 +350,23 @@ public class ConversionService {
             runningTasks.remove(entry, task);
             handleBatchCompletion();
         });
+    }
+
+    /**
+     * Extracts the first error line from a log string.
+     * 
+     * @param log - The log string to extract the error from.
+     * @return The first error line found in the log, or a default failure message if none is found.
+     */
+    private String extractFirstErrorLine(String log) {
+        if (log == null)
+            return DEFAULT_FAILURE_MESSAGE;
+        for (String line : log.split("\n")) {
+            if (line.trim().toUpperCase().startsWith("ERROR:")) {
+                return line.trim();
+            }
+        }
+        return DEFAULT_FAILURE_MESSAGE;
     }
 
     /**
@@ -355,13 +394,13 @@ public class ConversionService {
         }
         if (outputLine.startsWith("Destination: ")) {
             String path = outputLine.substring("Destination: ".length()).trim();
-            entry.setFilePath(path);
+            updateEntryOutputState(entry, path);
         }
         if (outputLine.startsWith("[ExtractAudio] Destination: ")) {
             String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
-            entry.setFilePath(path);
+            updateEntryOutputState(entry, path);
         }
-        if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[Metadata] Adding metadata to ")) {
+        if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[ConversionService] Adding metadata to ")) {
             try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
@@ -371,22 +410,23 @@ public class ConversionService {
     /**
      * Processes output from media conversion tasks
      * 
-     * @param outputLine - Output line from yt-dlp
-     * @param entry - Conversion entry
+     * @param outputLine        - Output line from yt-dlp
+     * @param entry             - Conversion entry
      * @param downloadDirectory - Download directory
-     * @param format - Media format
+     * @param format            - Media format
      */
     private void processMediaConversionOutput(String outputLine, ConversionEntry entry,
-        String downloadDirectory, String format) {
-        if (outputLine == null) return;
+            String downloadDirectory, String format) {
+        if (outputLine == null || outputLine.isBlank())
+            return;
 
         String lower = outputLine.toLowerCase();
 
         // Detect real error
-        if (lower.startsWith("error:")) {
+        if (lower.startsWith("error:") || lower.contains("error:")) {
             if (isRecoverableFsRuntimeError(lower)
-                || lower.contains("requested format is not available")
-                || lower.contains("yt-dlp exited with code")) {
+                    || lower.contains("requested format is not available")
+                    || lower.contains("yt-dlp exited with code")) {
                 // ignore recoverable errors; fallback may still work
                 return;
             }
@@ -394,7 +434,8 @@ public class ConversionService {
             return;
         }
 
-        // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp "[VideoRemuxer] Destination: ..."
+        // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp
+        // "[VideoRemuxer] Destination: ..."
         if (outputLine != null
                 && outputLine.contains("[VideoRemuxer]")
                 && outputLine.contains("Destination:")) {
@@ -412,7 +453,8 @@ public class ConversionService {
                     }
 
                     Platform.runLater(() -> {
-                        if (historyListView != null) historyListView.refresh();
+                        if (historyListView != null)
+                            historyListView.refresh();
                     });
                 }
             }
@@ -430,13 +472,16 @@ public class ConversionService {
             }
         }
         // Metadata post-processor line points to authoritative final file path
-        else if (outputLine.contains("[Metadata] Adding metadata to \"") && outputLine.endsWith("\"")) {
-            int q1 = outputLine.indexOf('"');
-            int q2 = outputLine.lastIndexOf('"');
-            if (q1 != -1 && q2 != -1 && q2 > q1) {
-                String dest = outputLine.substring(q1 + 1, q2).trim();
-                if (!dest.isBlank()) {
-                    updateEntryOutputState(entry, dest);
+        else if (outputLine.contains("[Metadata]") && outputLine.contains("Adding metadata to \"")) {
+            String trimmedLine = outputLine.trim();
+            if (trimmedLine.endsWith("\"")) {
+                int q1 = trimmedLine.indexOf('"');
+                int q2 = trimmedLine.lastIndexOf('"');
+                if (q1 != -1 && q2 != -1 && q2 > q1) {
+                    String dest = trimmedLine.substring(q1 + 1, q2).trim();
+                    if (!dest.isBlank()) {
+                        updateEntryOutputState(entry, dest);
+                    }
                 }
             }
         }
@@ -446,13 +491,15 @@ public class ConversionService {
             int q2 = outputLine.lastIndexOf('"');
             if (q1 != -1 && q2 != -1 && q2 > q1) {
                 String dest = outputLine.substring(q1 + 1, q2);
-                // For AVI/MOV, merger output is an intermediate WEBM that will be converted later.
+                // For AVI/MOV, merger output is an intermediate WEBM that will be converted
+                // later.
                 if (!isAviOrMov(format)) {
                     updateEntryOutputState(entry, dest);
                 }
             }
         }
-        // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp "Destination: ..."
+        // Detect final destination for remuxed formats (e.g. .mp4->.avi) - yt-dlp
+        // "Destination: ..."
         else if (outputLine.startsWith("Destination: ")) {
             String path = outputLine.substring("Destination: ".length()).trim();
             if (!isIntermediateDestination(path)) {
@@ -482,6 +529,12 @@ public class ConversionService {
         String ext = MediaFileHelper.getFileExtension(filePath);
         if (ext != null && !ext.isBlank()) {
             entry.setFormat(ext);
+        }
+        String resolvedSize = FileSize.sizeForPath(filePath);
+        if (resolvedSize != null && !resolvedSize.isBlank()) {
+            entry.setSizeDisplay(resolvedSize);
+        } else {
+            entry.setSizeDisplay(null);
         }
         Platform.runLater(() -> {
             if (historyListView != null) historyListView.refresh();
@@ -856,7 +909,7 @@ public class ConversionService {
         
         if (startQuote != -1 && endQuote > startQuote) {
             String filePath = outputLine.substring(startQuote + 1, endQuote);
-            entry.setFilePath(filePath);
+            updateEntryOutputState(entry, filePath);
             conversionExecutor.submit(() -> metadataService.processMetadataInBackground(filePath, entry, downloadDirectory));
         }
     }
@@ -954,8 +1007,9 @@ public class ConversionService {
         if (entry != null) {
             entry.setFilePath(null);
             entry.setProgress(0.0);
+            String cancelMessage = LanguageConfig.getInstance().getString("error.cancelled");
             if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().startsWith("Loading")) {
-                entry.setTitle("Error: Conversion cancelled by user.");
+                entry.setTitle(cancelMessage != null && !cancelMessage.isBlank() ? cancelMessage : "Error: Conversion cancelled by user.");
             }
             entry.setCompleted(false);
         }
@@ -975,7 +1029,17 @@ public class ConversionService {
             String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
             if (ytDlpPath == null) return false;
 
-            ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "--skip-download", "-j", url);
+            List<String> args = new ArrayList<>();
+            args.add(ytDlpPath);
+            args.add("--skip-download");
+            args.add("-j");
+            args.add("--cookies");
+            args.add("cookies.txt");
+            ytDlpService.injectPlatformAuthArgs(url, args);
+            ytDlpService.injectPlatformResilienceArgs(url, args);
+            args.add(url);
+
+            ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process p = pb.start();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
@@ -1037,7 +1101,7 @@ public class ConversionService {
         String lower = cleaned.toLowerCase();
 
         if (lower.startsWith("yt-dlp output:")) {
-            cleaned = cleaned.substring("yt-dlp output:".length()).trim();
+            cleaned = cleaned.substring("[yt-dlp output:".length()).trim();
             lower = cleaned.toLowerCase();
         }
 
@@ -1110,7 +1174,7 @@ public class ConversionService {
             }
             OsActions.openFolder(downloadsDir);
         } catch (Exception e) {
-            System.out.println("Could not open downloads folder: " + e.getMessage());
+            System.out.println("[ConversionService] Could not open downloads folder: " + e.getMessage());
         }
     }
 

@@ -16,11 +16,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.model.ConversionTask;
 
 /*
  * MediaFileHelper provides utility methods for handling media files.
  */
 public final class MediaFileHelper {
+    private static String outputPath;
     private static final ConcurrentHashMap<String, Object> MEDIA_MUTATION_LOCKS = new ConcurrentHashMap<>();
 
     /**
@@ -281,6 +283,84 @@ public final class MediaFileHelper {
             }
         }
         return f;
+    }
+
+    /**
+     * Cleans up temporary sidecar files (.jpg, .webp, .png, .image, .ytdl, .part)
+     * associated with a media file.
+     * 
+     * @param mediaPath - Path to the media file (e.g., .mp3, .mp4)
+     */
+    public static void cleanupTempSidecarsOnly(String mediaPath) {
+        if (mediaPath == null || mediaPath.isBlank())
+            return;
+        try {
+            String base = mediaPath.replaceAll("\\.[^.]+$", "");
+            deleteQuietly(new File(base + ".jpg"));
+            deleteQuietly(new File(base + ".webp"));
+            deleteQuietly(new File(base + ".png"));
+            deleteQuietly(new File(base + ".image"));
+            deleteQuietly(new File(base + ".ytdl"));
+            deleteQuietly(new File(base + ".part"));
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Extracts the playlist title from a given URL using yt-dlp.
+     * 
+     * @param playlistUrl - The URL of the playlist
+     * @return The extracted playlist title, or null if extraction fails
+     */
+    private static void deleteQuietly(File f) {
+        try {
+            if (f != null && f.exists() && f.isFile()) {
+                if (!f.delete()) {
+                    new Thread(() -> {
+                        try {
+                            Thread.sleep(500);
+                            if (f.exists())
+                                f.delete();
+                        } catch (Exception ignored) {
+                        }
+                    }).start();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Cleans up temporary files associated with a specific run token.
+     * 
+     * @param runToken - The run token identifying temporary files to clean up.
+     */
+    public static void cleanupTempRunTokenArtifacts(String runToken) {
+        if (runToken == null || runToken.isBlank())
+            return;
+        try {
+            File dir = new File(outputPath);
+            if (!dir.isDirectory())
+                return;
+
+            File[] files = dir.listFiles((d, name) -> {
+                if (name == null || !name.contains(runToken))
+                    return false;
+                String lower = name.toLowerCase();
+                return lower.endsWith(".ytdl")
+                        || lower.endsWith(".part")
+                        || lower.endsWith(".jpg")
+                        || lower.endsWith(".jpeg")
+                        || lower.endsWith(".webp")
+                        || lower.endsWith(".png")
+                        || lower.endsWith(".image");
+            });
+            if (files == null)
+                return;
+            for (File f : files) {
+                ConversionTask.safeDelete(f);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /**
