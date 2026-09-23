@@ -10,9 +10,11 @@ import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.paint.Color;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -29,6 +31,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
@@ -40,6 +43,7 @@ import org.natmp3.controller.services.validation.ToolPathService;
 // import org.natmp3.view.components.CookiesStatusRow;
 import org.natmp3.view.components.ToolStatusRow;
 import org.natmp3.view.utils.DialogUtils;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 /**
  * PreferencesDialog manages download directory and UI language settings.
@@ -60,6 +64,7 @@ public class PreferencesDialog {
     private final Map<String, String> pendingAuthBrowsers = new LinkedHashMap<>();
     private final Map<String, ComboBox<String>> authCombos = new LinkedHashMap<>();
     private final Map<String, Label> authPlatformLabels = new LinkedHashMap<>();
+    private final Map<String, StackPane> authStatusIcons = new LinkedHashMap<>();
 
     private final Map<String, EventHandler<ActionEvent>> comboHandlers = new HashMap<>();
     private final Map<String, String> pendingCookiesToSave = new HashMap<>();
@@ -85,6 +90,15 @@ public class PreferencesDialog {
     private static final String[] PLATFORM_KEYS = {
             "youtube", "tiktok", "vimeo", "soundcloud", "instagram", "facebook", "twitter"
     };
+
+    /**
+     * Represents the authentication status of a platform.
+     */
+    private enum AuthStatus {
+        NONE,
+        LOADING,
+        AUTHENTICATED
+    }
 
     /**
      * Constructs the Preferences dialog.
@@ -166,6 +180,7 @@ public class PreferencesDialog {
     private VBox createLanguageBox(ResourceBundle messages) {
         Label languageLabel = new Label(messages.getString("preferences.language"));
         languageComboBox = new ComboBox<>();
+        languageComboBox.setPrefWidth(170);
 
         rebuildLanguageItems(messages);
 
@@ -197,6 +212,8 @@ public class PreferencesDialog {
         Label currentDirectoryLabel = new Label(messages.getString("preferences.download.current"));
         directoryField = new TextField(pendingDirectory);
         directoryField.setEditable(false);
+        directoryField.setPrefWidth(250);
+
 
         Button browseButton = new Button(messages.getString("preferences.download.browse"));
         browseButton.setOnAction(event -> {
@@ -239,7 +256,6 @@ public class PreferencesDialog {
                 ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage);
 
         // CookiesStatusRow cookiesRow = new CookiesStatusRow(parentStage);
-
         VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow /* , cookiesRow */ );
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
@@ -272,6 +288,7 @@ public class PreferencesDialog {
         VBox rows = new VBox(8);
         authCombos.clear();
         authPlatformLabels.clear();
+        authStatusIcons.clear();
         comboHandlers.clear();
 
         for (String key : PLATFORM_KEYS) {
@@ -283,6 +300,15 @@ public class PreferencesDialog {
             browserCombo.setPrefWidth(170);
             rebuildBrowserItems(browserCombo, messages, pendingAuthBrowsers.get(currentPlatformKey));
 
+            FontIcon authCheckIcon = new FontIcon("fas-check-circle");
+            ProgressIndicator authLoadingIndicator = new ProgressIndicator();
+            StackPane authStatusIcon = new StackPane(authCheckIcon, authLoadingIndicator);
+            authStatusIcon.setMinSize(16, 16);
+            authStatusIcon.setPrefSize(16, 16);
+            authStatusIcon.setMaxSize(16, 16);
+            authStatusIcon.getStyleClass().add("auth-status-icon");
+            authStatusIcons.put(currentPlatformKey, authStatusIcon);
+
             EventHandler<ActionEvent> comboHandler = new EventHandler<>() {
                 @Override
                 public void handle(ActionEvent e) {
@@ -293,6 +319,7 @@ public class PreferencesDialog {
                         pendingAuthBrowsers.put(currentPlatformKey, PreferencesService.BROWSER_NONE);
                         pendingCookiesToDelete.add(currentPlatformKey);
                         pendingCookiesToSave.remove(currentPlatformKey);
+                        setAuthStatus(currentPlatformKey, AuthStatus.NONE);
                         return;
                     }
 
@@ -303,6 +330,7 @@ public class PreferencesDialog {
                     validationTokens.put(currentPlatformKey, currentToken);
 
                     browserCombo.setDisable(true);
+                    setAuthStatus(currentPlatformKey, AuthStatus.LOADING);
                     if (applyBtn != null)
                         applyBtn.setDisable(true);
                     final EventHandler<ActionEvent> selfHandler = this;
@@ -347,6 +375,7 @@ public class PreferencesDialog {
                                 String pLabel = AuthDialog.platformLabelFor(currentPlatformKey, messages);
 
                                 if (result.authenticated()) {
+                                    setAuthStatus(currentPlatformKey, AuthStatus.AUTHENTICATED);
                                     pendingAuthBrowsers.put(currentPlatformKey, browserValue);
                                     pendingCookiesToDelete.add(currentPlatformKey);
                                     pendingCookiesToSave.remove(currentPlatformKey);
@@ -357,10 +386,12 @@ public class PreferencesDialog {
                                     AuthVerificationService.verifySavedCookiesAuth(currentPlatformKey)
                                             .thenAccept(cookieResult -> Platform.runLater(() -> {
                                                 if (cookieResult.authenticated()) {
+                                                    setAuthStatus(currentPlatformKey, AuthStatus.AUTHENTICATED);
                                                     pendingAuthBrowsers.put(currentPlatformKey, browserValue);
                                                     pendingCookiesToDelete.remove(currentPlatformKey);
                                                     AuthDialog.showAuthSuccessDialog(pLabel, selectedLabel);
                                                 } else {
+                                                    setAuthStatus(currentPlatformKey, AuthStatus.NONE);
                                                     revertCombo(browserCombo, currentPlatformKey, previousBrowser,
                                                             messages, selfHandler);
                                                     AuthDialog.showAuthFailedDialog(pLabel, selectedLabel,
@@ -380,10 +411,12 @@ public class PreferencesDialog {
             authPlatformLabels.put(currentPlatformKey, platformLabel);
             comboHandlers.put(currentPlatformKey, comboHandler);
 
-            HBox row = new HBox(10, platformLabel, browserCombo);
+            HBox row = new HBox(10, platformLabel, browserCombo, authStatusIcon);
+            row.getStyleClass().add("setup-status-row");
             row.setAlignment(Pos.CENTER_LEFT);
             rows.getChildren().add(row);
         }
+        validateConfiguredAuthStatus();
         VBox authBox = new VBox(10, authLabel, authDescriptionLabel, rows);
         authBox.getStyleClass().add("settings-box");
         authBox.setPadding(new Insets(24, 24, 24, 24));
@@ -395,6 +428,36 @@ public class PreferencesDialog {
         scroll.setPannable(true);
 
         return scroll;
+    }
+
+    /**
+     * Validates the authentication status for all configured platforms and updates the UI accordingly.
+     */
+    private void validateConfiguredAuthStatus() {
+        for (String platformKey : PLATFORM_KEYS) {
+            String browser = pendingAuthBrowsers.get(platformKey);
+            if (browser == null || browser.isBlank()
+                    || PreferencesService.BROWSER_NONE.equalsIgnoreCase(browser)) {
+                setAuthStatus(platformKey, AuthStatus.NONE);
+                continue;
+            }
+
+            setAuthStatus(platformKey, AuthStatus.LOADING);
+            CompletableFuture.supplyAsync(() -> AuthVerificationService.verifyBrowserAuth(platformKey, browser).join())
+                    .thenCompose(result -> {
+                        if (result.authenticated()) {
+                            return CompletableFuture.completedFuture(result);
+                        }
+                        return AuthVerificationService.verifySavedCookiesAuth(platformKey);
+                    })
+                    .thenAccept(result -> Platform.runLater(() -> setAuthStatus(
+                            platformKey,
+                            result.authenticated() ? AuthStatus.AUTHENTICATED : AuthStatus.NONE)))
+                    .exceptionally(error -> {
+                        Platform.runLater(() -> setAuthStatus(platformKey, AuthStatus.NONE));
+                        return null;
+                    });
+        }
     }
 
     /**
@@ -413,8 +476,10 @@ public class PreferencesDialog {
             String selectedLabel, String pLabel, ComboBox<String> browserCombo, EventHandler<ActionEvent> selfHandler) {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         if (ChromiumDetector.requiresManualCookieCheck(browserValue)) {
+            setAuthStatus(currentPlatformKey, AuthStatus.LOADING);
             ChromiumWarningDialog.Choice choice = ChromiumWarningDialog.show(parentStage, selectedLabel, null);
             if (choice == ChromiumWarningDialog.Choice.INSERT_COOKIES) {
+                setAuthStatus(currentPlatformKey, AuthStatus.LOADING);
                 Optional<String> rawCookies = ManualCookieDialog.show(parentStage);
                 if (rawCookies.isPresent() && !rawCookies.get().isBlank()) {
                     String cookiesContent = rawCookies.get();
@@ -427,6 +492,7 @@ public class PreferencesDialog {
                     }
 
                     if (!sessionValid) {
+                        setAuthStatus(currentPlatformKey, AuthStatus.NONE);
                         revertCombo(browserCombo, currentPlatformKey, previousBrowser, messages, selfHandler);
                         String noSessionDetails = messages.containsKey("dialog.auth_failed.no_session")
                                 ? messages.getString("dialog.auth_failed.no_session").replace("{0}", pLabel)
@@ -443,16 +509,60 @@ public class PreferencesDialog {
                     browserCombo.setOnAction(null);
                     rebuildBrowserItems(browserCombo, messages, browserValue);
                     browserCombo.setOnAction(selfHandler);
+                    setAuthStatus(currentPlatformKey, AuthStatus.AUTHENTICATED);
                     AuthDialog.showAuthSuccessDialog(pLabel, selectedLabel);
                 } else {
+                    setAuthStatus(currentPlatformKey, AuthStatus.NONE);
                     revertCombo(browserCombo, currentPlatformKey, previousBrowser, messages, selfHandler);
                 }
             } else {
+                setAuthStatus(currentPlatformKey, AuthStatus.NONE);
                 revertCombo(browserCombo, currentPlatformKey, previousBrowser, messages, selfHandler);
             }
         } else {
+            setAuthStatus(currentPlatformKey, AuthStatus.NONE);
             revertCombo(browserCombo, currentPlatformKey, previousBrowser, messages, selfHandler);
             AuthDialog.showAuthFailedDialog(pLabel, selectedLabel, messages.getString("dialog.auth_failed.details"));
+        }
+    }
+
+    /**
+     * Sets the authentication status icon for the specified platform.
+     * 
+     * @param platformKey - The key identifying the platform
+     * @param status - The authentication status to set
+     */
+    private void setAuthStatus(String platformKey, AuthStatus status) {
+        StackPane statusPane = authStatusIcons.get(platformKey);
+        if (statusPane == null) {
+            return;
+        }
+        boolean visible = status != AuthStatus.NONE;
+        statusPane.setVisible(visible);
+        statusPane.setManaged(visible);
+        FontIcon checkIcon = (FontIcon) statusPane.getChildren().get(0);
+        ProgressIndicator loadingIndicator = (ProgressIndicator) statusPane.getChildren().get(1);
+        checkIcon.getStyleClass().removeIf(style -> style.startsWith("status-"));
+        switch (status) {
+            case LOADING -> {
+                checkIcon.setVisible(false);
+                loadingIndicator.setVisible(true);
+                loadingIndicator.setManaged(true);
+            }
+            case AUTHENTICATED -> {
+                checkIcon.setVisible(true);
+                checkIcon.setManaged(true);
+                checkIcon.setIconColor(Color.web("#69c779"));
+                checkIcon.getStyleClass().add("status-ok-icon");
+                loadingIndicator.setVisible(false);
+                loadingIndicator.setManaged(false);
+            }
+            case NONE -> {
+                checkIcon.setVisible(false);
+                checkIcon.setManaged(false);
+                loadingIndicator.setVisible(false);
+                loadingIndicator.setManaged(false);
+            }
         }
     }
 
@@ -652,9 +762,20 @@ public class PreferencesDialog {
 
     /**
      * Applies pending changes.
+     * 
+     * @param showConfirmation - Whether to show a confirmation dialog after applying changes
      */
-    private void applyChanges() {
+    private void applyChanges(boolean showConfirmation) {
         validationTokens.clear();
+
+        boolean directoryChanged = pendingDirectory != null && !pendingDirectory.isBlank();
+        boolean languageChanged = pendingLanguage != null && !pendingLanguage.isBlank();
+        boolean authChanged = !pendingCookiesToDelete.isEmpty() || !pendingCookiesToSave.isEmpty()
+            || !pendingAuthBrowsers.isEmpty();
+        System.out.println("[PreferencesDialog] Saving preference changes"
+            + " | directory=" + directoryChanged
+            + " | language=" + languageChanged
+            + " | auth=" + authChanged);
 
         if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
             onDirectoryChanged.accept(pendingDirectory);
@@ -673,6 +794,25 @@ public class PreferencesDialog {
         pendingCookiesToDelete.clear();
         pendingCookiesToSave.clear();
         preferencesService.setPlatformBrowsers(new LinkedHashMap<>(pendingAuthBrowsers));
+        System.out.println("[PreferencesDialog] Preference changes saved successfully");
+        if (showConfirmation) {
+            showPreferencesSavedDialog();
+        }
+    }
+
+    /**
+     * Shows a confirmation dialog indicating that preferences have been saved successfully.
+     */
+    private void showPreferencesSavedDialog() {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(messages.getString("preferences.saved.title"));
+        alert.setHeaderText(messages.getString("preferences.saved.header"));
+        alert.setContentText(messages.getString("preferences.saved.body"));
+        if (parentStage != null) {
+            alert.initOwner(parentStage);
+        }
+        alert.showAndWait();
     }
 
     /**
@@ -727,13 +867,13 @@ public class PreferencesDialog {
         Button okBtn = new Button(messages.containsKey("preferences.ok") ? messages.getString("preferences.ok") : "OK");
 
         restoreBtn.setOnAction(e -> restoreDefaults());
-        applyBtn.setOnAction(e -> applyChanges());
+        applyBtn.setOnAction(e -> applyChanges(true));
         cancelBtn.setOnAction(e -> {
             cancelPendingVerifications();
             settingsStage.close();
         });
         okBtn.setOnAction(e -> {
-            applyChanges();
+            applyChanges(false);
             settingsStage.close();
         });
 
@@ -744,7 +884,7 @@ public class PreferencesDialog {
             Button configureBtn = new Button(messages.getString("preferences.auth.required.configure"));
             Button skipBtn = new Button(messages.getString("preferences.auth.required.skip"));
             configureBtn.setOnAction(e -> {
-                applyChanges();
+                applyChanges(false);
                 preferencesService.markFirstRunAuthSetupCompleted();
                 settingsStage.close();
             });

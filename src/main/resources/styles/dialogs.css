@@ -14,20 +14,35 @@
     -fx-spacing: 8;
 }
 .setup-status-path {
-    -fx-pref-width: 260;
-    -fx-min-width: 260; 
-    -fx-max-width: 260; 
+    -fx-pref-width: 230;
+    -fx-min-width: 230;
+    -fx-max-width: 230;
 }
 .setup-status-text {
     -fx-font-size: 11px;
     -fx-text-fill: #555555;
     -fx-alignment: center-left; 
 }
-.setup-status-row .ikonli-font-icon.status-ok-icon   { -fx-icon-color: #2e7d32; }
+.setup-status-row .ikonli-font-icon.status-ok-icon   { -fx-icon-color: #69c779 !important; }
 .setup-status-row .ikonli-font-icon.status-error-icon{ -fx-icon-color: #c62828; }
 .setup-status-row .ikonli-font-icon.status-warn-icon { -fx-icon-color: #f9a825; }
 
 .setup-status-row .ikonli-font-icon {
     -fx-icon-size: 16px;
     -fx-translate-y: 1;
+}
+.setup-status-row .auth-status-icon .ikonli-font-icon {
+    -fx-icon-size: 16px;
+    -fx-translate-y: 1;
+}
+.setup-status-row .auth-status-icon .ikonli-font-icon.status-ok-icon {
+    -fx-icon-color: #69c779 !important;
+}
+.auth-status-icon .progress-indicator {
+    -fx-pref-width: 14px;
+    -fx-pref-height: 14px;
+    -fx-min-width: 14px;
+    -fx-min-height: 14px;
+    -fx-max-width: 14px;
+    -fx-max-height: 14px;
 }
