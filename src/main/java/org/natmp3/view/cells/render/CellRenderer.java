@@ -169,14 +169,14 @@ public final class CellRenderer {
         if (cell == null || item == null)
             return;
 
-        final double leftColWidth = 200;
-        final double leftLabelMax = 165; 
-        final double rightColWidth = 100;
-        final double rightLabelMax = 72;
+            final double leftColWidth = 174;
+            final double leftLabelMax = 150;
+            final double rightColWidth = 86;
+            final double rightLabelMax = 58;
 
         // Use MetadataText helpers for consistent "unknown" handling
         String titleText = MetadataText.textOrUnknown(item.getTitle());
-        setEllipsized(ui.titleValue, titleText, leftLabelMax, 100);
+            setEllipsized(ui.titleValue, titleText, leftLabelMax, 55);
         if (!ui.titleValue.getStyleClass().contains("title-value")) {
             ui.titleValue.getStyleClass().add("title-value");
         }
@@ -261,16 +261,27 @@ public final class CellRenderer {
         ui.sizeBox.getChildren().addAll(ui.qualityLabel, ui.sizeLabel, ui.formatLabel);
         ui.sizeBox.setAlignment(Pos.CENTER_RIGHT);
         ui.sizeBox.setSpacing(8);
-        ui.sizeBox.setMinWidth(110);
+        ui.sizeBox.setMinWidth(Region.USE_PREF_SIZE);
+        ui.sizeBox.setPrefWidth(Region.USE_COMPUTED_SIZE);
+        ui.sizeBox.setMaxWidth(Region.USE_COMPUTED_SIZE);
 
+        for (Label label : new Label[] { ui.qualityLabel, ui.sizeLabel, ui.formatLabel }) {
+            label.setMinWidth(Region.USE_PREF_SIZE);
+            label.setPrefWidth(Region.USE_COMPUTED_SIZE);
+            label.setMaxWidth(Double.MAX_VALUE);
+            label.setWrapText(false);
+            label.setEllipsisString("");
+        }
         ui.openFolderButton.setTranslateY(0);
-        ui.openFolderButton.setTranslateX(0);
+        ui.openFolderButton.setTranslateX(-6);
         VBox.setMargin(ui.openFolderButton, new Insets(9, 0, 0, 0));
         VBox.setMargin(ui.sizeBox, new Insets(10, 0, 0, 0));
 
         VBox buttonContainer = new VBox(0);
         buttonContainer.setAlignment(Pos.TOP_RIGHT);
-        buttonContainer.setMinWidth(110);
+        buttonContainer.setMinWidth(Region.USE_PREF_SIZE);
+        buttonContainer.setPrefWidth(Region.USE_COMPUTED_SIZE);
+        buttonContainer.setMaxWidth(Region.USE_COMPUTED_SIZE);
         Region topSpacer = new Region();
         topSpacer.setMinHeight(10);
         topSpacer.setPrefHeight(10);
@@ -279,10 +290,19 @@ public final class CellRenderer {
         buttonContainer.getChildren().addAll(topSpacer, ui.openFolderButton, ui.sizeBox);
 
         VBox leftMeta = new VBox(6, ui.titleBox, ui.artistBox, ui.albumBox);
-        VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox);
+        VBox rightMeta = new VBox(0, ui.yearBox, ui.genreBox);
 
         leftMeta.setAlignment(Pos.CENTER_LEFT);
         rightMeta.setAlignment(Pos.TOP_LEFT);
+
+        leftMeta.setSpacing(6);
+        rightMeta.setSpacing(6);
+
+        for (HBox box : new HBox[] { ui.titleBox, ui.artistBox, ui.albumBox, ui.yearBox, ui.genreBox }) {
+            box.setAlignment(Pos.CENTER_LEFT);
+        }
+
+        HBox.setMargin(rightMeta, Insets.EMPTY);
 
         for (HBox box : new HBox[] { ui.titleBox, ui.artistBox, ui.albumBox }) {
             box.setMinWidth(0);
@@ -297,19 +317,19 @@ public final class CellRenderer {
             HBox.setHgrow(box, Priority.NEVER);
         }
 
-        leftMeta.setMinWidth(120);
-        leftMeta.setPrefWidth(120);
-        leftMeta.setMaxWidth(120);
+            leftMeta.setMinWidth(leftColWidth);
+            leftMeta.setPrefWidth(leftColWidth);
+            leftMeta.setMaxWidth(leftColWidth);
 
-        rightMeta.setMinWidth(100);
-        rightMeta.setPrefWidth(100);
-        rightMeta.setMaxWidth(100);
+            rightMeta.setMinWidth(rightColWidth);
+            rightMeta.setPrefWidth(rightColWidth);
+            rightMeta.setMaxWidth(rightColWidth);
 
         if (!rightMeta.getStyleClass().contains("meta-col-right")) {
             rightMeta.getStyleClass().add("meta-col-right");
         }
 
-        HBox metadataBox = new HBox(8, leftMeta, rightMeta);
+            HBox metadataBox = new HBox(4, leftMeta, rightMeta);
         metadataBox.setAlignment(Pos.CENTER_LEFT);
         if (!metadataBox.getStyleClass().contains("metadata-box")) {
             metadataBox.getStyleClass().add("metadata-box");
@@ -320,9 +340,15 @@ public final class CellRenderer {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         HBox.setMargin(ui.thumbnailWrapper, new Insets(6, 0, 6, 10));
-        HBox.setMargin(metadataBox, new Insets(0, 0, 0, 4));
-        HBox.setMargin(buttonContainer, new Insets(0, 6, 0, 0));
-        HBox.setMargin(rightMeta, new Insets(0, 0, 0, 24));
+        HBox.setMargin(metadataBox, new Insets(0, 0, 0, 2));
+        HBox.setMargin(buttonContainer, new Insets(0, 2, 0, 0));
+        HBox.setMargin(rightMeta, new Insets(-2, 0, 0, 0));
+
+        HBox.setMargin(ui.yearValue, new Insets(3, 0, 0, 3));
+        HBox.setMargin(ui.genreValue, new Insets(3, 0, 0, 3));
+
+        ui.yearBox.setAlignment(Pos.CENTER_LEFT);
+        ui.genreBox.setAlignment(Pos.CENTER_LEFT);
 
         ui.hbox.setAlignment(Pos.CENTER_LEFT);
         ui.hbox.getChildren().clear();
@@ -355,20 +381,20 @@ public final class CellRenderer {
         ui.progressBar.setMaxHeight(13);
 
         HBox loadingBox = new HBox(ui.loadingLabel);
-        loadingBox.setAlignment(javafx.geometry.Pos.CENTER);
+        loadingBox.setAlignment(Pos.CENTER);
         loadingBox.setMinHeight(50);
         loadingBox.setPrefHeight(50);
         loadingBox.setMaxWidth(Double.MAX_VALUE);
-        loadingBox.setPadding(javafx.geometry.Insets.EMPTY);
+        loadingBox.setPadding(Insets.EMPTY);
 
         StackPane progressStack = new StackPane(ui.progressBar, ui.percentLabel);
-        progressStack.setAlignment(javafx.geometry.Pos.CENTER);
+        progressStack.setAlignment(Pos.CENTER);
         progressStack.setMaxWidth(Double.MAX_VALUE);
 
         VBox vbox = new VBox(loadingBox, progressStack);
         vbox.setSpacing(0);
         vbox.setFillWidth(true);
-        vbox.setPadding(javafx.geometry.Insets.EMPTY);
+        vbox.setPadding(Insets.EMPTY);
         vbox.setMaxWidth(Double.MAX_VALUE);
 
         ui.progressBar.prefWidthProperty().unbind();

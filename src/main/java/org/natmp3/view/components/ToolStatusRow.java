@@ -10,6 +10,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.scene.paint.Color;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.LanguageConfig;
@@ -71,6 +72,7 @@ public class ToolStatusRow extends HBox {
         pathField.setEditable(false);
         pathField.getStyleClass().add("setup-status-path");
         pathField.setFocusTraversable(false);
+        pathField.setPrefWidth(250);
 
         // Action button and status icon/label
         actionBtn = new Button();
@@ -84,7 +86,7 @@ public class ToolStatusRow extends HBox {
         setAlignment(Pos.CENTER_LEFT);
         setFillHeight(false);
 
-        HBox.setHgrow(pathField, Priority.ALWAYS);
+        // HBox.setHgrow(pathField, Priority.ALWAYS);
 
         actionBtn.setOnAction(e -> handleAction(messages));
 
@@ -139,7 +141,9 @@ public class ToolStatusRow extends HBox {
         actionBtn.setVisible(false);
         actionBtn.setManaged(false);
         icon.setIconLiteral("fas-spinner");
-        statusLabel.setText("...");
+        statusLabel.setText("");
+        statusLabel.setVisible(false);
+        statusLabel.setManaged(false);
 
         CompletableFuture.supplyAsync(this::getStatus)
             .thenAcceptAsync(status -> updateUi(status, messages), Platform::runLater);
@@ -160,14 +164,17 @@ public class ToolStatusRow extends HBox {
         actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
         icon.getStyleClass().removeIf(s -> s.startsWith("status-"));
         statusLabel.getStyleClass().removeIf(s -> s.startsWith("setup-status-"));
+        statusLabel.setText("");
+        statusLabel.setVisible(false);
+        statusLabel.setManaged(false);
 
         switch (status) {
             case OK -> {
                 actionBtn.setVisible(false);
                 actionBtn.setManaged(false);
                 icon.setIconLiteral("fas-check-circle");
+                icon.setIconColor(Color.web("#69c779"));
                 icon.getStyleClass().add("status-ok-icon");
-                statusLabel.setText(messages.getString("setup.status.ok"));
             }
             case NOT_FOUND -> {
                 actionBtn.setVisible(true);
@@ -175,7 +182,6 @@ public class ToolStatusRow extends HBox {
                 actionBtn.setText(messages.getString(baseKey + ".browse"));
                 icon.setIconLiteral("fas-times-circle");
                 icon.getStyleClass().add("status-error-icon");
-                statusLabel.setText(messages.getString("setup.status.not_found"));
             }
             case OUTDATED -> {
                 actionBtn.setVisible(true);
@@ -183,10 +189,8 @@ public class ToolStatusRow extends HBox {
                 actionBtn.setText(messages.getString(baseKey + ".update"));
                 icon.setIconLiteral("fas-exclamation-triangle");
                 icon.getStyleClass().add("status-warn-icon");
-                statusLabel.setText(messages.getString("setup.status.outdated"));
             }
         }
-        statusLabel.getStyleClass().add("setup-status-text");
 
         String currentPath = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";

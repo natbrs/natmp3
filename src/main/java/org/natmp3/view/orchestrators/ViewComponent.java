@@ -72,10 +72,10 @@ public class ViewComponent {
             );
 
             // Create FooterBar
-            footerBar = new org.natmp3.view.components.FooterBar(converterController, primaryStage, centerDialogFunction, openPreferencesAction);
+            footerBar = new FooterBar(converterController, primaryStage, centerDialogFunction, openPreferencesAction);
 
             // Create ConversionHandler
-            conversionHandler = new org.natmp3.view.handlers.ConversionHandler(converterController, downloadDirectory, centerDialogFunction);
+            conversionHandler = new ConversionHandler(converterController, downloadDirectory, centerDialogFunction);
         }
         
         // Setup cell factory
