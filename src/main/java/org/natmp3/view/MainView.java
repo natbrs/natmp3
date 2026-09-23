@@ -71,10 +71,17 @@ public class MainView extends Application {
         Scene scene = buildScene();
         primaryStage.setScene(scene);
 
+        primaryStage.setMinWidth(AppConfig.WINDOW_WIDTH);
+        primaryStage.setMinHeight(AppConfig.WINDOW_HEIGHT);
+
         scene.getAccelerators().put(
             new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN),
             this::handlePasteUrlFromClipboard
         );
+
+        viewComponent.bindViewMenuCheckItems(
+                menuBarBuilder.getShowFiltersItem(),
+                menuBarBuilder.getShowCountersItem());
 
         // Bind menu items to view component check items
         viewComponent.bindViewMenuCheckItems(
@@ -89,6 +96,9 @@ public class MainView extends Application {
         });
         AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
         primaryStage.show();
+
+        primaryStage.setMinWidth(primaryStage.getWidth());
+        primaryStage.setMinHeight(primaryStage.getHeight());
 
         Platform.runLater(() -> {
             if (preferencesService != null && preferencesService.isFirstRunAuthSetupRequired()) {

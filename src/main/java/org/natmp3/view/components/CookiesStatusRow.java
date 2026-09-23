@@ -15,15 +15,15 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
-import org.kordamp.ikonli.javafx.FontIcon;
-import org.natmp3.config.LanguageConfig;
-import org.natmp3.controller.services.validation.CookiesFileService;
-
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.ResourceBundle;
+
+import org.kordamp.ikonli.javafx.FontIcon;
+import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.validation.CookiesFileService;
 
 /**
  * Preferences UI row to manage the application's cookies.txt file.
