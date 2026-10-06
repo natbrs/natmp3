@@ -7,7 +7,7 @@ import java.io.File;
  */
 public class AppConfig {
     public static final String DEFAULT_DOWNLOAD_DIR = getDownloadDir();
-    public static final int WINDOW_WIDTH = 465;
+    public static final int WINDOW_WIDTH = 475;
     public static final int WINDOW_HEIGHT = 400;
     public static final String APP_TITLE = "NatMP3";
 

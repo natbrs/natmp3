@@ -161,32 +161,32 @@ public final class CellRenderer {
     /**
      * Renders the cell in its normal state, showing metadata, thumbnail, format,
      * quality, size, etc.
-     * 
+     *
      * @param cell - The cell to render
      * @param item - The conversion entry containing the data
      */
     public void renderNormal(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null)
+        if (cell == null || item == null) 
             return;
 
-            final double leftColWidth = 174;
-            final double leftLabelMax = 150;
-            final double rightColWidth = 86;
-            final double rightLabelMax = 58;
+        final double leftColWidth = 174;
+        final double leftLabelMax = 150;
+        final double rightColWidth = 86;
+        final double rightLabelMax = 58;
 
         // Use MetadataText helpers for consistent "unknown" handling
         String titleText = MetadataText.textOrUnknown(item.getTitle());
-            setEllipsized(ui.titleValue, titleText, leftLabelMax, 55);
+        setEllipsized(ui.titleValue, titleText, leftLabelMax, 55);
         if (!ui.titleValue.getStyleClass().contains("title-value")) {
             ui.titleValue.getStyleClass().add("title-value");
         }
         ui.titleValue.setStyle(
-                "-fx-font-family:'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';");
+            "-fx-font-family:'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';");
 
         String artistText = MetadataText.textOrUnknown(item.getArtist());
         setEllipsized(ui.artistValue, CellTextFormat.safeGet(artistText), leftLabelMax, 36);
         ui.artistValue.setStyle(
-                "-fx-font-family:'Segoe UI','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;");
+            "-fx-font-family:'Segoe UI','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;");
 
         String albumText = MetadataText.textOrUnknown(item.getAlbum());
         setEllipsized(ui.albumValue, CellTextFormat.safeGet(albumText), leftLabelMax, 36);
@@ -249,7 +249,6 @@ public final class CellRenderer {
         }
 
         ui.openFolderButton.setDisable(false);
-
         if (item.getDuration() != null && !item.getDuration().isEmpty()) {
             ui.durationLabel.setText(item.getDuration());
             ui.durationLabel.setVisible(true);
@@ -272,8 +271,10 @@ public final class CellRenderer {
             label.setWrapText(false);
             label.setEllipsisString("");
         }
+
         ui.openFolderButton.setTranslateY(0);
         ui.openFolderButton.setTranslateX(-6);
+
         VBox.setMargin(ui.openFolderButton, new Insets(9, 0, 0, 0));
         VBox.setMargin(ui.sizeBox, new Insets(10, 0, 0, 0));
 
@@ -282,27 +283,29 @@ public final class CellRenderer {
         buttonContainer.setMinWidth(Region.USE_PREF_SIZE);
         buttonContainer.setPrefWidth(Region.USE_COMPUTED_SIZE);
         buttonContainer.setMaxWidth(Region.USE_COMPUTED_SIZE);
+
         Region topSpacer = new Region();
         topSpacer.setMinHeight(10);
         topSpacer.setPrefHeight(10);
-        topSpacer.setMaxHeight(10); 
+        topSpacer.setMaxHeight(10);
+
         buttonContainer.getChildren().clear();
         buttonContainer.getChildren().addAll(topSpacer, ui.openFolderButton, ui.sizeBox);
 
         VBox leftMeta = new VBox(6, ui.titleBox, ui.artistBox, ui.albumBox);
-        VBox rightMeta = new VBox(0, ui.yearBox, ui.genreBox);
+        VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox);
 
         leftMeta.setAlignment(Pos.CENTER_LEFT);
-        rightMeta.setAlignment(Pos.TOP_LEFT);
-
-        leftMeta.setSpacing(6);
-        rightMeta.setSpacing(6);
+        rightMeta.setAlignment(Pos.CENTER_LEFT);
 
         for (HBox box : new HBox[] { ui.titleBox, ui.artistBox, ui.albumBox, ui.yearBox, ui.genreBox }) {
             box.setAlignment(Pos.CENTER_LEFT);
+            box.setSpacing(4);
         }
 
-        HBox.setMargin(rightMeta, Insets.EMPTY);
+        HBox.setMargin(rightMeta, new Insets(-24, 0, 0, 0));
+        HBox.setMargin(ui.yearValue, Insets.EMPTY);
+        HBox.setMargin(ui.genreValue, Insets.EMPTY);
 
         for (HBox box : new HBox[] { ui.titleBox, ui.artistBox, ui.albumBox }) {
             box.setMinWidth(0);
@@ -310,6 +313,7 @@ public final class CellRenderer {
             box.setMaxWidth(leftColWidth);
             HBox.setHgrow(box, Priority.NEVER);
         }
+
         for (HBox box : new HBox[] { ui.yearBox, ui.genreBox }) {
             box.setMinWidth(0);
             box.setPrefWidth(rightColWidth);
@@ -317,19 +321,19 @@ public final class CellRenderer {
             HBox.setHgrow(box, Priority.NEVER);
         }
 
-            leftMeta.setMinWidth(leftColWidth);
-            leftMeta.setPrefWidth(leftColWidth);
-            leftMeta.setMaxWidth(leftColWidth);
+        leftMeta.setMinWidth(leftColWidth);
+        leftMeta.setPrefWidth(leftColWidth);
+        leftMeta.setMaxWidth(leftColWidth);
 
-            rightMeta.setMinWidth(rightColWidth);
-            rightMeta.setPrefWidth(rightColWidth);
-            rightMeta.setMaxWidth(rightColWidth);
+        rightMeta.setMinWidth(rightColWidth);
+        rightMeta.setPrefWidth(rightColWidth);
+        rightMeta.setMaxWidth(rightColWidth);
 
         if (!rightMeta.getStyleClass().contains("meta-col-right")) {
             rightMeta.getStyleClass().add("meta-col-right");
         }
 
-            HBox metadataBox = new HBox(4, leftMeta, rightMeta);
+        HBox metadataBox = new HBox(4, leftMeta, rightMeta);
         metadataBox.setAlignment(Pos.CENTER_LEFT);
         if (!metadataBox.getStyleClass().contains("metadata-box")) {
             metadataBox.getStyleClass().add("metadata-box");
@@ -342,10 +346,6 @@ public final class CellRenderer {
         HBox.setMargin(ui.thumbnailWrapper, new Insets(6, 0, 6, 10));
         HBox.setMargin(metadataBox, new Insets(0, 0, 0, 2));
         HBox.setMargin(buttonContainer, new Insets(0, 2, 0, 0));
-        HBox.setMargin(rightMeta, new Insets(-2, 0, 0, 0));
-
-        HBox.setMargin(ui.yearValue, new Insets(3, 0, 0, 3));
-        HBox.setMargin(ui.genreValue, new Insets(3, 0, 0, 3));
 
         ui.yearBox.setAlignment(Pos.CENTER_LEFT);
         ui.genreBox.setAlignment(Pos.CENTER_LEFT);
@@ -353,10 +353,10 @@ public final class CellRenderer {
         ui.hbox.setAlignment(Pos.CENTER_LEFT);
         ui.hbox.getChildren().clear();
         ui.hbox.getChildren().addAll(
-                ui.thumbnailWrapper,
-                metadataBox,
-                spacer,
-                buttonContainer
+            ui.thumbnailWrapper,
+            metadataBox,
+            spacer,
+            buttonContainer
         );
 
         cell.setGraphic(ui.hbox);
