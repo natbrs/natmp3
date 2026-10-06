@@ -4,6 +4,7 @@ import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.preferences.AuthVerificationService;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.view.build.LayoutBuilder;
@@ -32,6 +33,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.scene.Node;
 
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -112,6 +114,9 @@ public class MainView extends Application {
      * Starts periodic sequential verification of all configured platform authentication sessions.
      */
     private void startPeriodicSessionVerification() {
+        // A single failed check is often transient (5xx, locked browser DB); unlink only after repeated failures
+        final Map<String, Integer> consecutiveFailures = new HashMap<>();
+        final int failuresBeforeUnlink = 3;
         sessionCheckScheduler.scheduleWithFixedDelay(() -> {
             if (preferencesService == null) return;
             Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
@@ -128,11 +133,20 @@ public class MainView extends Application {
                 }
 
                 try {
-                    var result = org.natmp3.controller.services.preferences.AuthVerificationService
+                    var result = AuthVerificationService
                             .verifyBrowserAuth(platformKey, browser)
                             .get();
 
-                    if (!result.authenticated()) {
+                    if (result.authenticated()) {
+                        consecutiveFailures.remove(platformKey);
+                    } else {
+                        int failures = consecutiveFailures.merge(platformKey, 1, Integer::sum);
+                        System.out.println("[MainView] Session check failed for " + platformKey + " (" + failures
+                                + "/" + failuresBeforeUnlink + "): " + result.message());
+                        if (failures < failuresBeforeUnlink) {
+                            continue;
+                        }
+                        consecutiveFailures.remove(platformKey);
                         // Automatically reset platform authentication to 'none' and clean up cookies
                         preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
                         org.natmp3.controller.services.validation.CookiesFileService.deleteCookies(platformKey);

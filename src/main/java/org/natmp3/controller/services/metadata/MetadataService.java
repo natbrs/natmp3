@@ -239,6 +239,8 @@ public class MetadataService {
                 Platform.runLater(() -> refreshEntry(entry));
             }
             handleMetadataProcessingError(entry, e);
+        } finally {
+            MediaFileHelper.deleteThumbnailSidecars(filePath);
         }
     }
 

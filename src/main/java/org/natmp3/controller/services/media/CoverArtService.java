@@ -342,7 +342,7 @@ public class CoverArtService {
     private String cropLocalThumbnailSafely(File sourceThumb, ConversionEntry entry) {
         File tempCopy = null;
         try {
-            // Copia para um nome ASCII simples
+            // Create a temporary copy of the source thumbnail to ensure safe cropping
             tempCopy = File.createTempFile("natmp3_thumb_", ".jpg");
             java.nio.file.Files.copy(
                     sourceThumb.toPath(),

@@ -173,9 +173,8 @@ public class ConversionTask {
             return false;
         }
         boolean isTikTok = youtubeUrl != null && youtubeUrl.toLowerCase().contains("tiktok.com");
-        boolean isVimeo = youtubeUrl != null && youtubeUrl.toLowerCase().contains("vimeo.com");
-        boolean needsLocalThumb = isTikTok || isVimeo;
-        String tempBinFolder = new File(ffmpegPath).getParentFile().getAbsolutePath();
+        // String tempBinFolder = new File(ffmpegPath).getParentFile().getAbsolutePath();
+        String tempBinFolder = new File(ffmpegPath).getParent();
         boolean isVideoFormat = audioFormat.equalsIgnoreCase("mp4")
                 || audioFormat.equalsIgnoreCase("mkv")
                 || audioFormat.equalsIgnoreCase("avi")
@@ -247,7 +246,8 @@ public class ConversionTask {
 
             ytDlpService.injectPlatformAuthArgs(youtubeUrl, args);
             ytDlpService.injectPlatformResilienceArgs(youtubeUrl, args);
-            if (needsLocalThumb) {
+            // Authenticated local thumbnail- remote URLs fail for private videos
+            if (!args.contains("--write-thumbnail")) {
                 args.add("--write-thumbnail");
                 args.add("--convert-thumbnails");
                 args.add("jpg");
@@ -327,7 +327,7 @@ public class ConversionTask {
             ytDlpService.injectPlatformAuthArgs(youtubeUrl, args);
             ytDlpService.injectPlatformResilienceArgs(youtubeUrl, args);
 
-            if (isTikTok) {
+            if (!args.contains("--write-thumbnail")) {
                 args.add("--write-thumbnail");
                 args.add("--convert-thumbnails");
                 args.add("jpg");
@@ -525,6 +525,14 @@ public class ConversionTask {
         if (cancelled || unavailable)
             return false;
 
+        File usable = findUsableOutputCandidate();
+        if (usable != null) {
+            lastOutputFile = usable.getAbsolutePath();
+            MediaFileHelper.cleanupTempSidecarsOnly(lastOutputFile);
+            MediaFileHelper.cleanupTempRunTokenArtifacts(this.runToken);
+            return true;
+        }
+
         if (exitCode != 0) {
             if (outputConsumer != null) {
                 outputConsumer.accept("[ConversionTask] ERROR: yt-dlp exited with code " + exitCode);
@@ -534,7 +542,6 @@ public class ConversionTask {
 
         // If the process ran successfully (exitCode == 0), ensure the final output file
         // is updated
-        File usable = findUsableOutputCandidate();
         if (usable != null) {
             lastOutputFile = usable.getAbsolutePath();
         }
@@ -550,7 +557,7 @@ public class ConversionTask {
     /**
      * Finds a usable output file candidate in case yt-dlp exited with an error but
      * a valid file exists.
-     * 
+     *
      * @return A usable output file if found, null otherwise.
      */
     private File findUsableOutputCandidate() {
@@ -738,7 +745,7 @@ public class ConversionTask {
 
     /**
      * Safely deletes a file with retries if initial delete fails.
-     * 
+     *
      * @param f - File to delete
      */
     public static void safeDelete(File f) {

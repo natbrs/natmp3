@@ -70,7 +70,10 @@ public final class AuthDialog {
         // Automatically reset invalid/expired session to 'none' and clear cookies
         PreferencesService preferencesService = new PreferencesService();
         String currentBrowser = preferencesService.getPlatformBrowser(platformKey);
-        if (currentBrowser != null && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser)) {
+        // TikTok anti-bot responses are transient and do not mean the session expired
+        boolean transientTikTok = "tiktok".equals(platformKey);
+        if (!transientTikTok && currentBrowser != null
+                && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser)) {
             preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
             CookiesFileService.deleteCookies(platformKey);
         }

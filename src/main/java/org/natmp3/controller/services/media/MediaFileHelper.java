@@ -296,13 +296,24 @@ public final class MediaFileHelper {
             return;
         try {
             String base = mediaPath.replaceAll("\\.[^.]+$", "");
-            deleteQuietly(new File(base + ".jpg"));
-            deleteQuietly(new File(base + ".webp"));
-            deleteQuietly(new File(base + ".png"));
             deleteQuietly(new File(base + ".image"));
             deleteQuietly(new File(base + ".ytdl"));
             deleteQuietly(new File(base + ".part"));
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Deletes thumbnail sidecar images (.jpg/.jpeg/.webp/.png) next to a media file.
+     * 
+     * @param mediaPath - Path to the media file
+     */
+    public static void deleteThumbnailSidecars(String mediaPath) {
+        if (mediaPath == null || mediaPath.isBlank())
+            return;
+        String base = mediaPath.replaceAll("\\.[^.]+$", "");
+        for (String ext : new String[] { ".jpg", ".jpeg", ".webp", ".png", ".image" }) {
+            deleteQuietly(new File(base + ext));
+        }
     }
 
     /**
@@ -348,10 +359,6 @@ public final class MediaFileHelper {
                 String lower = name.toLowerCase();
                 return lower.endsWith(".ytdl")
                         || lower.endsWith(".part")
-                        || lower.endsWith(".jpg")
-                        || lower.endsWith(".jpeg")
-                        || lower.endsWith(".webp")
-                        || lower.endsWith(".png")
                         || lower.endsWith(".image");
             });
             if (files == null)
