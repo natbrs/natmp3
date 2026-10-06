@@ -22,16 +22,17 @@ import javafx.stage.StageStyle;
 
 import java.io.File;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
@@ -434,6 +435,7 @@ public class PreferencesDialog {
      * Validates the authentication status for all configured platforms and updates the UI accordingly.
      */
     private void validateConfiguredAuthStatus() {
+        List<String> toValidate = new ArrayList<>();
         for (String platformKey : PLATFORM_KEYS) {
             String browser = pendingAuthBrowsers.get(platformKey);
             if (browser == null || browser.isBlank()
@@ -441,23 +443,35 @@ public class PreferencesDialog {
                 setAuthStatus(platformKey, AuthStatus.NONE);
                 continue;
             }
-
             setAuthStatus(platformKey, AuthStatus.LOADING);
-            CompletableFuture.supplyAsync(() -> AuthVerificationService.verifyBrowserAuth(platformKey, browser).join())
-                    .thenCompose(result -> {
-                        if (result.authenticated()) {
-                            return CompletableFuture.completedFuture(result);
-                        }
-                        return AuthVerificationService.verifySavedCookiesAuth(platformKey);
-                    })
-                    .thenAccept(result -> Platform.runLater(() -> setAuthStatus(
-                            platformKey,
-                            result.authenticated() ? AuthStatus.AUTHENTICATED : AuthStatus.NONE)))
-                    .exceptionally(error -> {
-                        Platform.runLater(() -> setAuthStatus(platformKey, AuthStatus.NONE));
-                        return null;
-                    });
+            toValidate.add(platformKey);
         }
+        if (toValidate.isEmpty()) {
+            return;
+        }
+
+        // Sequential with retries: parallel reads of the same browser cookie DB and transient 5xx cause false negatives
+        Thread worker = new Thread(() -> {
+            for (String platformKey : toValidate) {
+                String browser = pendingAuthBrowsers.get(platformKey);
+                boolean ok = false;
+                for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+                    try {
+                        var result = AuthVerificationService.verifyBrowserAuth(platformKey, browser).join();
+                        if (!result.authenticated()) {
+                            result = AuthVerificationService.verifySavedCookiesAuth(platformKey).join();
+                        }
+                        ok = result.authenticated();
+                    } catch (Exception ignored) {
+                    }
+                }
+                final boolean authenticated = ok;
+                Platform.runLater(() -> setAuthStatus(platformKey,
+                        authenticated ? AuthStatus.AUTHENTICATED : AuthStatus.NONE));
+            }
+        }, "auth-status-validation");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /**

@@ -82,7 +82,8 @@ public class BinaryExtractor {
             File tempFile = new File(targetDir, actualBinaryName);
             
             // Check existence AND non-zero length to skip unnecessary disk writes
-            if (tempFile.exists() && tempFile.length() > 0 && tempFile.canExecute()) {
+            if (tempFile.exists() && tempFile.length() > 0) {
+                tempFile.setExecutable(true, false);
                 return tempFile.getAbsolutePath();
             }
 
@@ -93,7 +94,7 @@ public class BinaryExtractor {
                 Files.copy(in, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
 
-            tempFile.setExecutable(true);
+            tempFile.setExecutable(true, false);
 
             if (os.contains("mac")) {
                 try {

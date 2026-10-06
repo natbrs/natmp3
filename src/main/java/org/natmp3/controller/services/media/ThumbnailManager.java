@@ -123,8 +123,7 @@ public class ThumbnailManager {
                 return ImageIO.read(tempFile);
             }
 
-            System.err.println(
-                    "[ThumbnailManager] Error: Server returned HTTP response code: " + connection.getResponseCode());
+            System.err.println("[ThumbnailManager] Error: Server returned HTTP response code: " + connection.getResponseCode());
             return null;
         } catch (Exception e) {
             System.out.println("[ThumbnailManager] Thumbnail error: " + e.getMessage());
@@ -303,8 +302,7 @@ public class ThumbnailManager {
                 : "Best";
         File outputFile = new File(thumbsDir, sanitizedTitle + "_" + sanitizedQuality + "_thumb.jpg");
         ImageIO.write(cropped, "jpg", outputFile);
-        System.out.println("[ThumbnailManager] Cropped thumb saved: " +
-        outputFile.getAbsolutePath() + " (" + outputFile.length() + " bytes)");
+        System.out.println("[ThumbnailManager] Cropped thumb saved: " +outputFile.getAbsolutePath() + " (" + outputFile.length() + " bytes)");
         return outputFile.getAbsolutePath();
     }
 }

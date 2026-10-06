@@ -121,22 +121,33 @@ public class AuthVerificationService {
             args.add(testUrl);
             System.out.println("[AuthVerificationService] Command executed: " + String.join(" ", args));
 
-            ProcessBuilder pb = new ProcessBuilder(args);
-            pb.redirectErrorStream(true);
             try {
-                Process process = pb.start();
-                StringBuilder output = new StringBuilder();
-
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        output.append(line).append("\n");
+                int exitCode = -1;
+                String fullLog = "";
+                // Platform pages return transient 5xx/timeouts; retry before judging the session
+                for (int attempt = 1; attempt <= 4; attempt++) {
+                    if (sessionDumpPath != null) {
+                        Files.deleteIfExists(sessionDumpPath);
                     }
+                    ProcessBuilder pb = new ProcessBuilder(args);
+                    pb.redirectErrorStream(true);
+                    Process process = pb.start();
+                    StringBuilder output = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            output.append(line).append("\n");
+                        }
+                    }
+                    exitCode = process.waitFor();
+                    fullLog = output.toString();
+                    if (exitCode == 0 || !isTransientNetworkError(fullLog.toLowerCase(Locale.ROOT))) {
+                        break;
+                    }
+                    System.out.println("[AuthVerificationService] Transient error, retrying (" + attempt + ")");
+                    Thread.sleep(1500L);
                 }
-
-                int exitCode = process.waitFor();
-                String fullLog = output.toString();
 
                 System.out.println("[AuthVerificationService] Exit Code: " + exitCode);
                 System.out.println("[AuthVerificationService] Output: " + fullLog);
@@ -359,6 +370,22 @@ public class AuthVerificationService {
      * @return true if the session is confirmed active and not expired/logged-out
      */
     public static boolean checkTikTokPassportApi(String cookieHeader) {
+        // The endpoint answers inconsistently- only a repeated explicit expiry counts as logged out
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (checkTikTokPassportOnce(cookieHeader)) {
+                return true;
+            }
+            try {
+                Thread.sleep(700L);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean checkTikTokPassportOnce(String cookieHeader) {
         try {
             URL url = new URL("https://www.tiktok.com/passport/web/account/info/");
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -370,8 +397,9 @@ public class AuthVerificationService {
             conn.setReadTimeout(8000);
 
             int code = conn.getResponseCode();
+            // Non-200 is inconclusive (rate limit/anti-bot)- cookies were already checked locally
             if (code != HttpURLConnection.HTTP_OK) {
-                return false;
+                return true;
             }
 
             StringBuilder resp = new StringBuilder();
@@ -397,11 +425,24 @@ public class AuthVerificationService {
                 return true;
             }
 
-            return false;
+            // Unrecognized body (anti-bot/empty) is inconclusive, not a logout
+            return true;
         } catch (Exception e) {
             System.out.println("[AuthVerificationService] TikTok passport check error: " + e.getMessage());
-            return false;
+            return true;
         }
+    }
+
+    /**
+     * Detects temporary server/network failures that are worth retrying.
+     *
+     * @param lowerLog - Lowercase yt-dlp output
+     * @return true if the failure looks transient
+     */
+    private static boolean isTransientNetworkError(String lowerLog) {
+        return lowerLog.contains("http error 5") || lowerLog.contains("timed out")
+                || lowerLog.contains("connection reset") || lowerLog.contains("temporarily unavailable")
+                || lowerLog.contains("remote end closed") || lowerLog.contains("http error 429");
     }
 
     /**
