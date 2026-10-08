@@ -458,10 +458,15 @@ public class PreferencesDialog {
                 for (int attempt = 0; attempt < 3 && !ok; attempt++) {
                     try {
                         var result = AuthVerificationService.verifyBrowserAuth(platformKey, browser).join();
+                        boolean retryable = result.retryable();
                         if (!result.authenticated()) {
                             result = AuthVerificationService.verifySavedCookiesAuth(platformKey).join();
                         }
                         ok = result.authenticated();
+                        // A confirmed logged-out state will not change by retrying
+                        if (!ok && !retryable) {
+                            break;
+                        }
                     } catch (Exception ignored) {
                     }
                 }

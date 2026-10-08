@@ -16,10 +16,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.services.validation.CookiesFileService;
+import org.natmp3.controller.services.validation.ToolPathService;
 
 /**
  * Service for verifying authentication cookies for various platforms.
@@ -30,6 +33,8 @@ public class AuthVerificationService {
      * Map of test URLs for each supported platform. This is used to verify if the
      * authentication cookies are valid.
      */
+    private static final long PROCESS_TIMEOUT_SECONDS = 180L;
+
     private static final Map<String, String> TEST_URLS = Map.of(
             "youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw",
             "tiktok", "https://www.tiktok.com/embed/v2/7265098338641382698",
@@ -96,7 +101,7 @@ public class AuthVerificationService {
             if (usesCookieFile
                     && !CookiesFileService.hasLoggedInSessionCookies(platformKey, manualCookieFile.toPath())) {
                 System.out.println("[AuthVerificationService] Cookie file has no logged-in session for " + platformKey);
-                return new AuthResult(false, notLoggedInMessage(platformKey));
+                return AuthResult.definitive(notLoggedInMessage(platformKey));
             }
 
             // Browser flow: make yt-dlp dump the cookie jar to a temp file so we can
@@ -112,6 +117,7 @@ public class AuthVerificationService {
             if ("youtube".equalsIgnoreCase(platformKey)) {
                 args.add("--extractor-args");
                 args.add("youtube:player_client=mweb,tv_embedded,web_embedded");
+                addDenoRuntime(args);
             }
 
             args.add("--simulate");
@@ -124,6 +130,7 @@ public class AuthVerificationService {
             try {
                 int exitCode = -1;
                 String fullLog = "";
+                AtomicBoolean timedOut = new AtomicBoolean(false);
                 // Platform pages return transient 5xx/timeouts; retry before judging the session
                 for (int attempt = 1; attempt <= 4; attempt++) {
                     if (sessionDumpPath != null) {
@@ -132,6 +139,7 @@ public class AuthVerificationService {
                     ProcessBuilder pb = new ProcessBuilder(args);
                     pb.redirectErrorStream(true);
                     Process process = pb.start();
+                    timedOut = startWatchdog(process);
                     StringBuilder output = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(
                             new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -142,6 +150,9 @@ public class AuthVerificationService {
                     }
                     exitCode = process.waitFor();
                     fullLog = output.toString();
+                    if (timedOut.get()) {
+                        break;
+                    }
                     if (exitCode == 0 || !isTransientNetworkError(fullLog.toLowerCase(Locale.ROOT))) {
                         break;
                     }
@@ -151,6 +162,10 @@ public class AuthVerificationService {
 
                 System.out.println("[AuthVerificationService] Exit Code: " + exitCode);
                 System.out.println("[AuthVerificationService] Output: " + fullLog);
+
+                if (timedOut.get()) {
+                    return new AuthResult(false, "Timed out while validating the session with " + selectedBrowser + ".");
+                }
 
                 String lowerLog = fullLog.toLowerCase(Locale.ROOT);
 
@@ -169,6 +184,23 @@ public class AuthVerificationService {
 
                 if (lowerLog.contains("could not extract cookies") || lowerLog.contains("permission denied")) {
                     return new AuthResult(false, "Permission denied when accessing cookies from " + selectedBrowser + ".\n\nIf " + browser + " is open, close it and try again.");
+                }
+
+                // TikTok extraction is frequently blocked by anti-bot or outdated extractors even with valid
+                // cookies, so the login state is judged by the dumped cookies plus the live account endpoint
+                if (!usesCookieFile && "tiktok".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
+                        && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
+                        && CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath)
+                        && verifyTikTokLiveSession(sessionDumpPath)) {
+                    return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
+                }
+
+                // The probe tweet may no longer contain a video- the extractor then fails despite valid cookies
+                if (!usesCookieFile && "twitter".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
+                        && lowerLog.contains("no video could be found")
+                        && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
+                        && CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath)) {
+                    return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
                 }
 
                 if (lowerLog.contains("403: forbidden") || lowerLog.contains("http error 403")) {
@@ -201,12 +233,12 @@ public class AuthVerificationService {
 
                         if (!loggedIn) {
                             System.out.println("[AuthVerificationService] Cookies readable, but no logged-in session detected for " + platformKey + ".");
-                            return new AuthResult(false, notLoggedInMessage(platformKey));
+                            return AuthResult.definitive(notLoggedInMessage(platformKey));
                         }
                     } else if ("tiktok".equalsIgnoreCase(platformKey) && hasCookieFile) {
                         if (!verifyTikTokLiveSession(manualCookieFile.toPath())) {
                             System.out.println("[AuthVerificationService] TikTok cookie file rejected by account endpoint.");
-                            return new AuthResult(false, notLoggedInMessage(platformKey));
+                            return AuthResult.definitive(notLoggedInMessage(platformKey));
                         }
                     }
                     return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
@@ -240,11 +272,11 @@ public class AuthVerificationService {
             }
 
             if (!CookiesFileService.hasLoggedInSessionCookies(platformKey, manualCookieFile.toPath())) {
-                return new AuthResult(false, notLoggedInMessage(platformKey));
+                return AuthResult.definitive(notLoggedInMessage(platformKey));
             }
 
             if ("tiktok".equalsIgnoreCase(platformKey) && !verifyTikTokLiveSession(manualCookieFile.toPath())) {
-                return new AuthResult(false, notLoggedInMessage(platformKey));
+                return AuthResult.definitive(notLoggedInMessage(platformKey));
             }
 
             String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
@@ -261,6 +293,7 @@ public class AuthVerificationService {
             if ("youtube".equalsIgnoreCase(platformKey)) {
                 args.add("--extractor-args");
                 args.add("youtube:player_client=mweb,tv_embedded,web_embedded");
+                addDenoRuntime(args);
             }
             args.add("--simulate");
             args.add("--get-title");
@@ -272,6 +305,7 @@ public class AuthVerificationService {
             pb.redirectErrorStream(true);
             try {
                 Process process = pb.start();
+                startWatchdog(process);
                 StringBuilder output = new StringBuilder();
                 try (BufferedReader reader = new BufferedReader(
                         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -434,6 +468,43 @@ public class AuthVerificationService {
     }
 
     /**
+     * Passes the Deno runtime explicitly to yt-dlp, which is required to solve YouTube
+     * challenges (GUI apps on macOS do not inherit the shell PATH).
+     *
+     * @param args - The yt-dlp argument list to modify
+     */
+    private static void addDenoRuntime(List<String> args) {
+        String denoPath = new ToolPathService().getDenoPath();
+        if (denoPath != null && !denoPath.isBlank()) {
+            args.add("--js-runtimes");
+            args.add("deno:" + denoPath);
+        }
+    }
+
+    /**
+     * Kills the process if it hangs, so the UI spinner never stays forever.
+     *
+     * @param process - The running yt-dlp process
+     * @return a flag that becomes true if the process had to be killed
+     */
+    private static AtomicBoolean startWatchdog(Process process) {
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        Thread t = new Thread(() -> {
+            try {
+                if (!process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    timedOut.set(true);
+                    process.destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "auth-process-watchdog");
+        t.setDaemon(true);
+        t.start();
+        return timedOut;
+    }
+
+    /**
      * Detects temporary server/network failures that are worth retrying.
      *
      * @param lowerLog - Lowercase yt-dlp output
@@ -491,6 +562,14 @@ public class AuthVerificationService {
      *
      * @param authenticated - Indicates if the authentication was successful
      * @param message       - The message associated with the authentication result
+     * @param retryable     - Whether repeating the check could change the outcome
      */
-    public record AuthResult(boolean authenticated, String message) {}
+    public record AuthResult(boolean authenticated, String message, boolean retryable) {
+        public AuthResult(boolean authenticated, String message) {
+            this(authenticated, message, true);
+        }
+        static AuthResult definitive(String message) {
+            return new AuthResult(false, message, false);
+        }
+    }
 }
