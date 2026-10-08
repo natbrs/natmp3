@@ -36,17 +36,17 @@ public class AppConfig {
      */
     private static String getDownloadDir() {
         // Get the user's home directory
-        String userHome = System.getProperty("user.home");
+        String userHome = UserDirs.getUserHome();
         
         if (userHome != null && !userHome.isEmpty()) {
-            File systemDownloads = new File(userHome, "Downloads");
+            File systemDownloads = UserDirs.getDownloadsFolder();
             
             // Create a subfolder named "NatMP3" inside the user's official Downloads folder
             File natMp3Dir = new File(systemDownloads, "NatMP3");
             
             // Ensure the folder physically exists on the computer
             if (!natMp3Dir.exists()) {
-                natMp3Dir.mkdirs();
+                UserDirs.mkdirsForUser(natMp3Dir);
             }
             
             return natMp3Dir.getAbsolutePath();
