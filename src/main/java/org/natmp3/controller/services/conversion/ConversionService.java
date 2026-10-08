@@ -67,6 +67,7 @@ public class ConversionService {
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
+    private static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase().contains("win");
     
     // Batch conversion state
     private int pendingBatchConversions = 0;
@@ -289,6 +290,7 @@ public class ConversionService {
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
                 } catch (Exception ignored) {}
+                deleteLeftoverTempCopy(entry.getFilePath());
                 String doneTitle = entry.getTitle();
                 if (doneTitle == null || doneTitle.isBlank()) {
                     doneTitle = MediaFileHelper.extractTitleFromFilename(entry.getFilePath());
@@ -402,7 +404,9 @@ public class ConversionService {
             updateEntryOutputState(entry, path);
         }
         if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[ConversionService] Adding metadata to ")) {
-            try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
+            if (IS_WINDOWS) {
+                    try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
+            }
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
         }
@@ -1294,6 +1298,26 @@ public class ConversionService {
      */
     public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
         metadataService.persistMetadataWithCover(entry, coverPath);
+    }
+
+    /**
+     * Removes the "name.temp.ext" copy yt-dlp leaves behind when its final rename fails (Windows file lock).
+     * 
+     * @param filePath - Path to the original file whose leftover temp copy should be deleted.
+     */
+    private void deleteLeftoverTempCopy(String filePath) {
+        if (filePath == null || filePath.isBlank()) return;
+        try {
+            File f = new File(filePath);
+            String name = f.getName();
+            int dot = name.lastIndexOf('.');
+            if (dot <= 0 || name.toLowerCase().contains(".temp.")) return;
+            File temp = new File(f.getParentFile(),
+                    name.substring(0, dot) + ".temp" + name.substring(dot));
+            if (temp.isFile() && f.isFile()) {
+                Files.deleteIfExists(temp.toPath());
+            }
+        } catch (Exception ignored) {}
     }
 
     /**
