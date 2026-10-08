@@ -1,5 +1,6 @@
 package org.natmp3.controller.services.conversion;
 
+import org.natmp3.config.AppConfig;
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
@@ -1168,7 +1169,7 @@ public class ConversionService {
      */
     private void openDownloadsFolder() {
         try {
-            File downloadsDir = new File("downloads");
+            File downloadsDir = new File(AppConfig.DEFAULT_DOWNLOAD_DIR);
             if (!downloadsDir.exists()) {
                 downloadsDir.mkdirs();
             }
@@ -1369,5 +1370,4 @@ public class ConversionService {
     public void shutdown() {
         conversionExecutor.shutdown();
     }
-    
 }
