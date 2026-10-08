@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.imageio.ImageIO;
 
@@ -300,7 +301,8 @@ public class ThumbnailManager {
         String sanitizedTitle = title.replaceAll("[^a-zA-Z0-9]", "_");
         String sanitizedQuality = (quality != null && !quality.isBlank()) ? quality.replaceAll("[^a-zA-Z0-9]", "_")
                 : "Best";
-        File outputFile = new File(thumbsDir, sanitizedTitle + "_" + sanitizedQuality + "_thumb.jpg");
+        String uniqueId = UUID.randomUUID().toString().substring(0, 8);
+        File outputFile = new File(thumbsDir, sanitizedTitle + "_" + sanitizedQuality + "_" + uniqueId + "_thumb.jpg");
         ImageIO.write(cropped, "jpg", outputFile);
         System.out.println("[ThumbnailManager] Cropped thumb saved: " +outputFile.getAbsolutePath() + " (" + outputFile.length() + " bytes)");
         return outputFile.getAbsolutePath();
