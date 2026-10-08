@@ -515,8 +515,6 @@ public class ConversionService {
             handleConversionFailure(entry);
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
-        } else if (lower.contains("[merger] merging formats into") && !isAviOrMov(format)) {
-            handleVideoMergeComplete(outputLine, entry, downloadDirectory, format);
         } else if (outputLine.startsWith("status: conversion completed successfully.")) {
             handleVideoConversionComplete(entry, downloadDirectory, format);
         }
@@ -896,26 +894,6 @@ public class ConversionService {
         private RetryTarget(String filePath, File existingFile) {
             this.filePath = filePath;
             this.existingFile = existingFile;
-        }
-    }
-
-    /**
-     * Handles video merge completion (when yt-dlp finishes merging video and audio)
-     * 
-     * @param outputLine - Output line from yt-dlp
-     * @param entry - Conversion entry
-     * @param downloadDirectory - Download directory
-     * @param format - Video format
-     */
-    private void handleVideoMergeComplete(String outputLine, ConversionEntry entry,
-        String downloadDirectory, String format) {
-        int startQuote = outputLine.indexOf('"');
-        int endQuote = outputLine.lastIndexOf('"');
-        
-        if (startQuote != -1 && endQuote > startQuote) {
-            String filePath = outputLine.substring(startQuote + 1, endQuote);
-            updateEntryOutputState(entry, filePath);
-            conversionExecutor.submit(() -> metadataService.processMetadataInBackground(filePath, entry, downloadDirectory));
         }
     }
 
