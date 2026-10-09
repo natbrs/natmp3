@@ -123,7 +123,11 @@ public class AuthVerificationService {
             args.add("--simulate");
             args.add("--get-title");
             args.add("--no-playlist");
-            args.add("--no-warnings");
+            
+            // YouTube reports rotated/invalid cookies only as a warning, so keep it visible
+            if (!"youtube".equalsIgnoreCase(platformKey)) {
+                args.add("--no-warnings");
+            }
             args.add(testUrl);
             System.out.println("[AuthVerificationService] Command executed: " + String.join(" ", args));
 
@@ -203,10 +207,16 @@ public class AuthVerificationService {
                     return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
                 }
 
-                if (lowerLog.contains("403: forbidden") || lowerLog.contains("http error 403")) {
+                if (exitCode != 0 && (lowerLog.contains("403: forbidden") || lowerLog.contains("http error 403"))) {
                     return new AuthResult(false, 
-                            "TikTok blocked direct browser access (Error 403).\n\n" +
-                            "Please export your TikTok cookies to '" + platformKey + "_cookies.txt' and place it in the application cookies folder.");
+                            platformDisplayName(platformKey) + " blocked direct browser access (Error 403).\n\n" +
+                            "Please export your " + platformDisplayName(platformKey) + " cookies to '" + platformKey
+                            + "_cookies.txt' and place it in the application cookies folder.");
+                }
+
+                if ("youtube".equalsIgnoreCase(platformKey) && lowerLog.contains("cookies are no longer valid")) {
+                    System.out.println("[AuthVerificationService] YouTube rejected the cookies (rotated/logged out).");
+                    return AuthResult.definitive(notLoggedInMessage(platformKey));
                 }
 
                 if (exitCode == 0 && !fullLog.isBlank() && !lowerLog.contains("error:")) {
@@ -298,7 +308,9 @@ public class AuthVerificationService {
             args.add("--simulate");
             args.add("--get-title");
             args.add("--no-playlist");
-            args.add("--no-warnings");
+            if (!"youtube".equalsIgnoreCase(platformKey)) {
+                args.add("--no-warnings");
+            }
             args.add(testUrl);
 
             ProcessBuilder pb = new ProcessBuilder(args);
@@ -317,6 +329,10 @@ public class AuthVerificationService {
                 int exitCode = process.waitFor();
                 String fullLog = output.toString();
                 String lowerLog = fullLog.toLowerCase(Locale.ROOT);
+
+                if ("youtube".equalsIgnoreCase(platformKey) && lowerLog.contains("cookies are no longer valid")) {
+                    return AuthResult.definitive(notLoggedInMessage(platformKey));
+                }
 
                 if (exitCode == 0 && !fullLog.isBlank() && !lowerLog.contains("error:")) {
                     return new AuthResult(true, "Saved cookies successfully validated!");

@@ -311,9 +311,49 @@ public final class MediaFileHelper {
         if (mediaPath == null || mediaPath.isBlank())
             return;
         String base = mediaPath.replaceAll("\\.[^.]+$", "");
-        for (String ext : new String[] { ".jpg", ".jpeg", ".webp", ".png", ".image" }) {
+        String[] exts = { ".jpg", ".jpeg", ".webp", ".png", ".image" };
+        for (String ext : exts) {
             deleteQuietly(new File(base + ext));
         }
+
+        // On Windows, yt-dlp output may show '?' for accented characters, so the exact path can miss
+        // the real file. Fall back to comparing names ignoring non-alphanumeric characters.
+        try {
+            File media = new File(mediaPath);
+            File dir = media.getParentFile();
+            if (dir == null || !dir.isDirectory())
+                return;
+            String target = normalizeSidecarName(media.getName().replaceAll("\\.[^.]+$", ""));
+            if (target.isEmpty())
+                return;
+            File[] candidates = dir.listFiles((d, name) -> {
+                String lower = name.toLowerCase();
+                for (String ext : exts) {
+                    if (lower.endsWith(ext))
+                        return true;
+                }
+                return false;
+            });
+            if (candidates == null)
+                return;
+            for (File c : candidates) {
+                String n = c.getName().replaceAll("\\.[^.]+$", "");
+                if (normalizeSidecarName(n).equals(target)) {
+                    deleteQuietly(c);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Normalizes a sidecar file name by removing non-alphanumeric characters and converting to lowercase.
+     * 
+     * @param name - The original sidecar file name
+     * @return The normalized sidecar file name
+     */
+    private static String normalizeSidecarName(String name) {
+        return name == null ? "" : name.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
     }
 
     /**
