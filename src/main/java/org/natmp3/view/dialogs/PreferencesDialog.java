@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
@@ -457,7 +458,8 @@ public class PreferencesDialog {
                 boolean ok = false;
                 for (int attempt = 0; attempt < 3 && !ok; attempt++) {
                     try {
-                        var result = AuthVerificationService.verifyBrowserAuth(platformKey, browser).join();
+                        var result = AuthVerificationService
+                                .verifyBrowserAuthCached(platformKey, browser,TimeUnit.HOURS.toMillis(12)).join();
                         boolean retryable = result.retryable();
                         if (!result.authenticated()) {
                             result = AuthVerificationService.verifySavedCookiesAuth(platformKey).join();

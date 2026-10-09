@@ -53,6 +53,11 @@ public class MainView extends Application {
     private MainViewHandler eventHandler;
     private ToolPathService toolPathService;
     private PreferencesService preferencesService;
+    private static final long CHROMIUM_RECHECK_MILLIS = TimeUnit.HOURS.toMillis(12);
+
+    /**
+     * Scheduled executor service for periodic session checks.
+     */
     private final ScheduledExecutorService sessionCheckScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "natmp3-session-checker");
         t.setDaemon(true);
@@ -134,11 +139,14 @@ public class MainView extends Application {
 
                 try {
                     var result = AuthVerificationService
-                            .verifyBrowserAuth(platformKey, browser)
+                            .verifyBrowserAuthCached(platformKey, browser, CHROMIUM_RECHECK_MILLIS)
                             .get();
 
                     if (result.authenticated()) {
                         consecutiveFailures.remove(platformKey);
+                    } else if (result.retryable()) {
+                        System.out.println("[MainView] Session check inconclusive for " + platformKey + ": "
+                                + result.message());
                     } else {
                         int failures = consecutiveFailures.merge(platformKey, 1, Integer::sum);
                         System.out.println("[MainView] Session check failed for " + platformKey + " (" + failures

@@ -16,11 +16,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.validation.ChromiumDetector;
 import org.natmp3.controller.services.validation.CookiesFileService;
 import org.natmp3.controller.services.validation.ToolPathService;
 
@@ -34,6 +37,9 @@ public class AuthVerificationService {
      * authentication cookies are valid.
      */
     private static final long PROCESS_TIMEOUT_SECONDS = 180L;
+
+    private static final ReentrantLock VERIFY_LOCK = new ReentrantLock();
+    private static final Map<String, Long> VERIFIED_AT = new ConcurrentHashMap<>();
 
     private static final Map<String, String> TEST_URLS = Map.of(
             "youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw",
@@ -56,6 +62,62 @@ public class AuthVerificationService {
      */
     public static CompletableFuture<AuthResult> verifyBrowserAuth(String platformKey, String browser) {
         return CompletableFuture.supplyAsync(() -> {
+            VERIFY_LOCK.lock();
+            try {
+                AuthResult result = verifyBrowserAuthBlocking(platformKey, browser);
+                if (result.authenticated()) {
+                    VERIFIED_AT.put(cacheKey(platformKey, browser), System.currentTimeMillis());
+                }
+                return result;
+            } finally {
+                VERIFY_LOCK.unlock();
+            }
+        });
+    }
+
+    /**
+     * Same as {@link #verifyBrowserAuth(String, String)}, but reuses a recent successful result for
+     * Chromium browsers. Reading their cookies triggers the macOS keychain prompt (and DPAPI/lock
+     * errors on Windows), so background checks must not repeat it on every cycle.
+     *
+     * @param platformKey - The platform key
+     * @param browser     - The browser from which to extract cookies
+     * @param ttlMillis   - How long a previous success stays valid
+     * @return A CompletableFuture with the authentication result
+     */
+    public static CompletableFuture<AuthResult> verifyBrowserAuthCached(String platformKey, String browser,
+            long ttlMillis) {
+        if (ChromiumDetector.isChromiumBased(browser)) {
+            Long last = VERIFIED_AT.get(cacheKey(platformKey, browser));
+            if (last != null && System.currentTimeMillis() - last < ttlMillis) {
+                return CompletableFuture.completedFuture(
+                        new AuthResult(true, "Session successfully validated via " + browser + "!"));
+            }
+        }
+        return verifyBrowserAuth(platformKey, browser);
+    }
+
+    /**
+     * Generates a cache key for storing the last successful authentication time for a given platform and browser.
+     * 
+     * @param platformKey - The platform key for which to generate the cache key
+     * @param browser - The browser for which to generate the cache key
+     * @return The generated cache key as a string
+     */
+    private static String cacheKey(String platformKey, String browser) {
+        return (platformKey == null ? "" : platformKey.toLowerCase(Locale.ROOT)) + "|"
+                + (browser == null ? "" : browser.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Verifies the authentication status for the specified platform and browser in a blocking manner.
+     * 
+     * @param platformKey - The platform key for which to verify authentication
+     * @param browser - The browser from which to extract cookies for verification
+     * @return The result of the authentication verification as an AuthResult object
+     */
+    private static AuthResult verifyBrowserAuthBlocking(String platformKey, String browser) {
+        {
             System.out.println("\n[AuthVerificationService] Starting verification");
             System.out.println("[AuthVerificationService] Plataform: " + platformKey);
             System.out.println("[AuthVerificationService] Browser: " + browser);
@@ -265,7 +327,7 @@ public class AuthVerificationService {
                     } catch (IOException ignored) {}
                 }
             }
-        });
+        }
     }
 
     /**
