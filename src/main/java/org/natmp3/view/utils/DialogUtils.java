@@ -1,6 +1,6 @@
 package org.natmp3.view.utils;
 
-import javafx.scene.control.Dialog;
+import javafx.scene.control.Alert;
 import javafx.stage.Stage;
 
 /**
@@ -30,6 +30,32 @@ public final class DialogUtils {
 
         child.setX(x);
         child.setY(y);
+    }
+
+    /**
+     * Shows the given alert centered on the currently focused stage, if any.
+     * 
+     * @param alert - The alert to be shown centered on the currently focused stage.
+     */
+    public static void showCenteredAlert(Alert alert) {
+        Stage owner = Stage.getWindows().stream()
+                .filter(window -> window instanceof Stage && window.isShowing() && window.isFocused())
+                .map(window -> (Stage) window)
+                .findFirst()
+                .orElse(null);
+
+        if (owner != null) {
+            alert.initOwner(owner);
+        }
+
+        alert.setOnShown(e -> {
+            Stage alertStage = (Stage) alert.getDialogPane().getScene().getWindow();
+            if (owner != null) {
+                DialogUtils.centerDialog(owner, alertStage);
+            }
+        });
+
+        alert.showAndWait();
     }
 
     /**

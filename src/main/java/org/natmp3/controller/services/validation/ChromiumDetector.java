@@ -2,6 +2,8 @@ package org.natmp3.controller.services.validation;
 
 import java.util.Set;
 
+import org.natmp3.model.BrowserSpec;
+
 /**
  * Utility class for detecting Chromium-based browsers and platform-specific behaviors.
  */
@@ -31,7 +33,7 @@ public class ChromiumDetector {
      */
     public static boolean isChromiumBased(String browserName) {
         if (browserName == null) return false;
-        String normalized = browserName.trim().toLowerCase();
+        String normalized = BrowserSpec.name(browserName);
         return CHROMIUM_BROWSERS.stream().anyMatch(normalized::contains);
     }
 

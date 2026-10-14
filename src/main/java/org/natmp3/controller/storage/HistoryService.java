@@ -79,7 +79,7 @@ public class HistoryService {
                         boolean deleted = f.delete();
                         if (!deleted) {
                             try {
-                                java.nio.file.Files.delete(f.toPath());
+                                Files.delete(f.toPath());
                             } catch (Exception ignore) {}
                         }
                     }
