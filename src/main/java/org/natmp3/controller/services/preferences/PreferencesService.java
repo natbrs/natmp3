@@ -1,6 +1,7 @@
 package org.natmp3.controller.services.preferences;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -25,9 +26,9 @@ public class PreferencesService {
     private final AuthPreferencesRepository authRepo;
 
     /**
-     * Array of supported platform keys for authentication preferences.
+     * Supported platform keys for authentication preferences.
      */
-    private static final String[] PLATFORM_KEYS = {
+    public static final List<String> PLATFORM_KEYS = List.of(
         PLATFORM_YOUTUBE,
         PLATFORM_TIKTOK,
         PLATFORM_VIMEO,
@@ -35,7 +36,7 @@ public class PreferencesService {
         PLATFORM_INSTAGRAM,
         PLATFORM_FACEBOOK,
         PLATFORM_TWITTER
-    };
+    );
     
     /**
      * Constructor for PreferencesService.

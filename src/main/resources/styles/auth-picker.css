@@ -1,0 +1,58 @@
+/* Authentication settings: browser trigger button and browser picker modal */
+.auth-browser-trigger {
+    -fx-alignment: center-left;
+    -fx-pref-width: 210;
+    -fx-min-width: 210;
+    -fx-max-width: 210;
+}
+.auth-browser-trigger-text.placeholder {
+    -fx-opacity: 0.6;
+}
+
+.browser-picker-root {
+    /*-fx-background-color: -fx-control-inner-background; */
+}
+.browser-picker-header {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+.browser-picker-hint {
+    -fx-text-fill: -fx-mid-text-color;
+}
+.browser-picker-section-title {
+    -fx-font-weight: bold;
+}
+.browser-picker-section {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-color: -fx-box-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 8 12 8 12;
+}
+.browser-picker-row {
+    -fx-alignment: center-left;
+    -fx-padding: 3 0 3 0;
+}
+.browser-picker-path {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-mid-text-color;
+}
+.browser-picker-empty {
+    -fx-text-fill: -fx-mid-text-color;
+    -fx-font-style: italic;
+}
+.browser-picker-error {
+    -fx-text-fill: #c62828;
+}
+.browser-picker-remove {
+    -fx-background-color: transparent;
+    -fx-padding: 4 8 4 8;
+}
+.browser-picker-remove:hover {
+    -fx-background-color: derive(-fx-control-inner-background, -10%);
+}
+.browser-picker-footer {
+    -fx-border-color: -fx-box-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 10 16 10 16;
+}

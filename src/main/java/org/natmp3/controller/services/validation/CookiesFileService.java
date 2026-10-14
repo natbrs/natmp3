@@ -549,6 +549,59 @@ public final class CookiesFileService {
     }
 
     /**
+     * Converts raw cookie content (Netscape or HTTP header format) into a Cookie header value,
+     * keeping only the platform's non-expired cookies when the content carries domains.
+     *
+     * @param platformKey   - The key identifying the platform
+     * @param cookieContent - Raw cookie content
+     * @return The Cookie header value, or an empty string if nothing usable was found
+     */
+    public static String toCookieHeader(String platformKey, String cookieContent) {
+        if (cookieContent == null || cookieContent.isBlank()) {
+            return "";
+        }
+        List<String> pairs = new ArrayList<>();
+        long now = System.currentTimeMillis() / 1000L;
+        for (String rawLine : cookieContent.split("\\R")) {
+            String line = rawLine == null ? "" : rawLine.trim();
+            if (line.isEmpty() || (line.startsWith("#") && !line.startsWith("#HttpOnly_"))) {
+                continue;
+            }
+            if (line.contains("\t")) {
+                String[] parts = line.split("\t");
+                if (parts.length < 7 || parts[5].isBlank() || parts[6].isBlank()
+                        || !isDomainForPlatform(parts[0], platformKey)) {
+                    continue;
+                }
+                try {
+                    long exp = Long.parseLong(parts[4].trim());
+                    if (exp > 0 && exp < now)
+                        continue;
+                } catch (NumberFormatException ignored) {
+                }
+                pairs.add(parts[5].trim() + "=" + parts[6].trim());
+            } else {
+                for (String pair : line.split(";")) {
+                    int eq = pair.indexOf('=');
+                    if (eq <= 0) {
+                        continue;
+                    }
+                    String name = pair.substring(0, eq).trim();
+                    int colon = name.indexOf(':');
+                    if (colon >= 0) {
+                        name = name.substring(colon + 1).trim();
+                    }
+                    String value = pair.substring(eq + 1).trim();
+                    if (!name.isEmpty() && !value.isEmpty()) {
+                        pairs.add(name + "=" + value);
+                    }
+                }
+            }
+        }
+        return String.join("; ", pairs);
+    }
+
+    /**
      * Checks if a domain string belongs to the given platform.
      *
      * @param domain      - The cookie domain
@@ -593,14 +646,14 @@ public final class CookiesFileService {
             case "twitter" ->
                 names.contains("auth_token") && names.contains("ct0");
             case "instagram" ->
-                names.contains("sessionid") || names.contains("ds_user_id");
+                names.contains("sessionid");
             case "facebook" ->
                 names.contains("c_user") && names.contains("xs");
             case "tiktok" ->
                 names.contains("sessionid") || names.contains("sessionid_ss")
                         || names.contains("sid_tt");
             case "soundcloud" ->
-                names.contains("oauth_token") || names.contains("a");
+                names.contains("oauth_token");
             case "vimeo" ->
                 names.contains("vimeo") || names.contains("vimeo_session")
                         || names.contains("auth_token");

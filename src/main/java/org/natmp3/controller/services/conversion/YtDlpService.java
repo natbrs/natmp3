@@ -9,6 +9,7 @@ import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.CookiesFileService;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.model.BrowserSpec;
 
 /**
  * Service responsible for yt-dlp argument composition extensions.
@@ -86,7 +87,7 @@ public class YtDlpService {
         }
         if (hasBrowserConfigured) {
             args.add("--cookies-from-browser");
-            args.add(browser.toLowerCase(Locale.ROOT));
+            args.add(BrowserSpec.toYtDlpArgument(browser));
             System.out.println("[YtDlpService] Extracting cookies directly from browser: " + browser);
         }
     }

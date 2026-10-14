@@ -33,14 +33,15 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.scene.Node;
 
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /*
  * MainView class to set up and launch the main application window.
@@ -54,6 +55,12 @@ public class MainView extends Application {
     private ToolPathService toolPathService;
     private PreferencesService preferencesService;
     private static final long CHROMIUM_RECHECK_MILLIS = TimeUnit.HOURS.toMillis(12);
+    private static final long SESSION_CHECK_INTERVAL_SECONDS = 60;
+    private static final long FOCUS_RECHECK_MIN_MILLIS = TimeUnit.SECONDS.toMillis(15);
+    private static final int FAILURES_BEFORE_UNLINK = 2;
+
+    private final Map<String, Integer> consecutiveFailures = new ConcurrentHashMap<>();
+    private final AtomicLong lastSessionCheckAt = new AtomicLong();
 
     /**
      * Scheduled executor service for periodic session checks.
@@ -111,65 +118,78 @@ public class MainView extends Application {
             if (preferencesService != null && preferencesService.isFirstRunAuthSetupRequired()) {
                 showInitialAuthPrompt(primaryStage);
             }
-            startPeriodicSessionVerification();
+            startPeriodicSessionVerification(primaryStage);
         });
     }
 
     /**
      * Starts periodic sequential verification of all configured platform authentication sessions.
+     * 
+     * @param primaryStage - The primary stage of the application, used to attach focus listeners for session re-checks.
      */
-    private void startPeriodicSessionVerification() {
-        // A single failed check is often transient (5xx, locked browser DB); unlink only after repeated failures
-        final Map<String, Integer> consecutiveFailures = new HashMap<>();
-        final int failuresBeforeUnlink = 3;
-        sessionCheckScheduler.scheduleWithFixedDelay(() -> {
-            if (preferencesService == null) return;
-            Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
-            if (platformBrowsers == null || platformBrowsers.isEmpty()) return;
-
-            ResourceBundle messages = LanguageConfig.getInstance().getResources();
-            for (Map.Entry<String, String> entry : platformBrowsers.entrySet()) {
-                String platformKey = entry.getKey();
-                String browser = entry.getValue();
-
-                if (browser == null || browser.isBlank()
-                        || PreferencesService.BROWSER_NONE.equalsIgnoreCase(browser.trim())) {
-                    continue;
-                }
-
-                try {
-                    var result = AuthVerificationService
-                            .verifyBrowserAuthCached(platformKey, browser, CHROMIUM_RECHECK_MILLIS)
-                            .get();
-
-                    if (result.authenticated()) {
-                        consecutiveFailures.remove(platformKey);
-                    } else if (result.retryable()) {
-                        System.out.println("[MainView] Session check inconclusive for " + platformKey + ": "
-                                + result.message());
-                    } else {
-                        int failures = consecutiveFailures.merge(platformKey, 1, Integer::sum);
-                        System.out.println("[MainView] Session check failed for " + platformKey + " (" + failures
-                                + "/" + failuresBeforeUnlink + "): " + result.message());
-                        if (failures < failuresBeforeUnlink) {
-                            continue;
-                        }
-                        consecutiveFailures.remove(platformKey);
-                        // Automatically reset platform authentication to 'none' and clean up cookies
-                        preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
-                        org.natmp3.controller.services.validation.CookiesFileService.deleteCookies(platformKey);
-
-                        String platformLabel = AuthDialog.platformLabelFor(platformKey, messages);
-                        String browserLabel = AuthDialog.browserLabelFromValue(browser, messages);
-                        Platform.runLater(() -> {
-                            AuthDialog.showAuthFailedDialog(platformLabel, browserLabel, result.message());
-                        });
-                        break;
-                    }
-                } catch (Exception ignored) {
-                }
+    private void startPeriodicSessionVerification(Stage primaryStage) {
+        // Re-check when the user comes back to the app (e.g. after logging out in the browser)
+        primaryStage.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
+            if (isFocused && System.currentTimeMillis() - lastSessionCheckAt.get() > FOCUS_RECHECK_MIN_MILLIS) {
+                sessionCheckScheduler.execute(this::verifyLinkedSessions);
             }
-        }, 5, 180, TimeUnit.SECONDS);
+        });
+        sessionCheckScheduler.scheduleWithFixedDelay(this::verifyLinkedSessions, 5, SESSION_CHECK_INTERVAL_SECONDS,
+                TimeUnit.SECONDS);
+    }
+
+    /**
+     * Verifies, one platform at a time, every linked platform session. Runs on the single session-check thread.
+     */
+    private void verifyLinkedSessions() {
+        lastSessionCheckAt.set(System.currentTimeMillis());
+        if (preferencesService == null) return;
+        Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
+        if (platformBrowsers == null || platformBrowsers.isEmpty()) return;
+
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        for (Map.Entry<String, String> entry : platformBrowsers.entrySet()) {
+            String platformKey = entry.getKey();
+            String browser = entry.getValue();
+
+            if (browser == null || browser.isBlank()
+                    || PreferencesService.BROWSER_NONE.equalsIgnoreCase(browser.trim())) {
+                continue;
+            }
+
+            try {
+                var result = AuthVerificationService
+                        .verifyBrowserAuthCached(platformKey, browser, CHROMIUM_RECHECK_MILLIS)
+                        .get();
+
+                if (result.authenticated()) {
+                    consecutiveFailures.remove(platformKey);
+                } else if (result.retryable()) {
+                    System.out.println("[MainView] Session check inconclusive for " + platformKey + ": "
+                            + result.message());
+                } else {
+                    // A confirmed logout is only acted on twice in a row, to ignore browser cookie-write lag
+                    int failures = consecutiveFailures.merge(platformKey, 1, Integer::sum);
+                    System.out.println("[MainView] Session check failed for " + platformKey + " (" + failures
+                            + "/" + FAILURES_BEFORE_UNLINK + "): " + result.message());
+                    if (failures < FAILURES_BEFORE_UNLINK) {
+                        continue;
+                    }
+                    consecutiveFailures.remove(platformKey);
+                    // Automatically reset platform authentication to 'none' and clean up cookies
+                    preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
+                    org.natmp3.controller.services.validation.CookiesFileService.deleteCookies(platformKey);
+
+                    String platformLabel = AuthDialog.platformLabelFor(platformKey, messages);
+                    String browserLabel = AuthDialog.browserLabelFromValue(browser, messages);
+                    Platform.runLater(() -> {
+                        AuthDialog.showAuthFailedDialog(platformLabel, browserLabel, result.message());
+                    });
+                    break;
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     /**

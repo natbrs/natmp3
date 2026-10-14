@@ -10,6 +10,8 @@ import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.CookiesFileService;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.model.BrowserSpec;
+import org.natmp3.view.utils.DialogUtils;
 
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
@@ -72,10 +74,15 @@ public final class AuthDialog {
         String currentBrowser = preferencesService.getPlatformBrowser(platformKey);
         // TikTok anti-bot responses are transient and do not mean the session expired
         boolean transientTikTok = "tiktok".equals(platformKey);
-        if (!transientTikTok && currentBrowser != null
-                && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser)) {
+        boolean hasBrowser = currentBrowser != null
+                && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser);
+        if (!transientTikTok && hasBrowser) {
             preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
             CookiesFileService.deleteCookies(platformKey);
+        }
+        // An already linked TikTok session is not the problem, so do not ask the user to set it up again
+        if (transientTikTok && (hasBrowser || CookiesFileService.getCookieFile(platformKey) != null)) {
+            return;
         }
 
         long now = System.currentTimeMillis();
@@ -181,8 +188,11 @@ public final class AuthDialog {
 
         ButtonType open = new ButtonType(msg.getString("dialog.auth_issue.open"), ButtonBar.ButtonData.OK_DONE);
         ButtonType later = new ButtonType(msg.getString("dialog.auth_issue.later"), ButtonBar.ButtonData.CANCEL_CLOSE);
-
         alert.getButtonTypes().setAll(open, later);
+
+        DialogUtils.showCenteredAlert(alert);
+        
+        alert.getResult();
 
         alert.showAndWait().ifPresent(type -> {
             if (type == open && authSettingsCallback != null) {
@@ -300,14 +310,17 @@ public final class AuthDialog {
     }
 
     /**
-     * Returns the translated label of the browser based on its internal identifier.
+     * Returns the translated label of the browser based on its stored value. Custom profiles are
+     * labelled with their engine and directory name.
      * 
-     * @param value - The internal identifier of the browser (e.g., "chrome",
-     *              "firefox")
+     * @param value - The stored browser value (e.g., "chrome", "firefox", "chromium:/path")
      * @param msg   - The resource bundle containing localized strings
      * @return The translated label of the browser, or "None" if not recognized
      */
     public static String browserLabelFromValue(String value, ResourceBundle msg) {
+        if (BrowserSpec.isCustom(value)) {
+            return customBrowserLabel(value, msg);
+        }
         String v = value != null ? value.toLowerCase() : PreferencesService.BROWSER_NONE;
         return switch (v) {
             case "chrome" -> msg.getString("preferences.auth.browser.chrome");
@@ -315,31 +328,30 @@ public final class AuthDialog {
             case "safari" -> msg.getString("preferences.auth.browser.safari");
             case "brave" -> msg.getString("preferences.auth.browser.brave");
             case "edge" -> msg.getString("preferences.auth.browser.edge");
+            case "opera" -> msg.getString("preferences.auth.browser.opera");
+            case "vivaldi" -> msg.getString("preferences.auth.browser.vivaldi");
+            case "opera-gx" -> msg.getString("preferences.auth.browser.opera-gx");
+            case "librewolf" -> msg.getString("preferences.auth.browser.librewolf");
+            case "arc" -> msg.getString("preferences.auth.browser.arc");
+            case "chromium" -> msg.getString("preferences.auth.browser.chromium");
             default -> msg.getString("preferences.auth.browser.none");
         };
     }
 
     /**
-     * Returns the browser value corresponding to a given display label using the
-     * provided resource bundle.
+     * Builds the label of a custom browser profile, e.g. "Firefox (abcd.default-release)".
      * 
-     * @param label    - Display label for the browser (e.g., "Chrome", "Firefox")
-     * @param messages - Resource bundle for labels
-     * @return Browser value (e.g., "chrome", "firefox") or "none" if not recognized
+     * @param value - The custom browser value
+     * @param msg   - The resource bundle containing localized strings
+     * @return The label combining the engine name and the profile directory name
      */
-    public static String browserValueFromLabel(String label, ResourceBundle messages) {
-        if (label == null || label.isBlank())
-            return PreferencesService.BROWSER_NONE;
-        if (label.equals(messages.getString("preferences.auth.browser.chrome")))
-            return "chrome";
-        if (label.equals(messages.getString("preferences.auth.browser.firefox")))
-            return "firefox";
-        if (label.equals(messages.getString("preferences.auth.browser.safari")))
-            return "safari";
-        if (label.equals(messages.getString("preferences.auth.browser.brave")))
-            return "brave";
-        if (label.equals(messages.getString("preferences.auth.browser.edge")))
-            return "edge";
-        return PreferencesService.BROWSER_NONE;
+    private static String customBrowserLabel(String value, ResourceBundle msg) {
+        String engineLabel = BrowserSpec.customEngine(value)
+                .map(engine -> msg.getString("preferences.auth.browser." + engine.ytDlpName()))
+                .orElse(BrowserSpec.name(value));
+        String directoryName = BrowserSpec.profilePath(value)
+                .map(path -> path.getFileName() != null ? path.getFileName().toString() : path.toString())
+                .orElse("");
+        return directoryName.isBlank() ? engineLabel : engineLabel + " (" + directoryName + ")";
     }
 }
