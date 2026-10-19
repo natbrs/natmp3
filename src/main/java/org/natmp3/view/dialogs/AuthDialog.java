@@ -69,18 +69,13 @@ public final class AuthDialog {
             platformKey = "youtube";
         }
 
-        // Automatically reset invalid/expired session to 'none' and clear cookies
         PreferencesService preferencesService = new PreferencesService();
         String currentBrowser = preferencesService.getPlatformBrowser(platformKey);
-        // TikTok anti-bot responses are transient and do not mean the session expired
+
         boolean transientTikTok = "tiktok".equals(platformKey);
         boolean hasBrowser = currentBrowser != null
                 && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser);
-        if (!transientTikTok && hasBrowser) {
-            preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
-            CookiesFileService.deleteCookies(platformKey);
-        }
-        // An already linked TikTok session is not the problem, so do not ask the user to set it up again
+        System.out.println("[AuthDialog] Auth issue on " + platformKey + " (session kept): " + line);
         if (transientTikTok && (hasBrowser || CookiesFileService.getCookieFile(platformKey) != null)) {
             return;
         }
@@ -89,7 +84,6 @@ public final class AuthDialog {
         Long last = LAST_ALERT_TS.get(platformKey);
         if (last != null && (now - last) < ALERT_DEBOUNCE_MS)
             return;
-
         LAST_ALERT_TS.put(platformKey, now);
 
         final String finalPlatform = platformKey;
@@ -325,7 +319,7 @@ public final class AuthDialog {
         return switch (v) {
             case "chrome" -> msg.getString("preferences.auth.browser.chrome");
             case "firefox" -> msg.getString("preferences.auth.browser.firefox");
-            case "safari" -> msg.getString("preferences.auth.browser.safari");
+            // case "safari" -> msg.getString("preferences.auth.browser.safari");
             case "brave" -> msg.getString("preferences.auth.browser.brave");
             case "edge" -> msg.getString("preferences.auth.browser.edge");
             case "opera" -> msg.getString("preferences.auth.browser.opera");

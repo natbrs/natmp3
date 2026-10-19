@@ -26,6 +26,15 @@ public class ChromiumDetector {
     }
 
     /**
+     * Checks if the current operating system is macOS.
+     * 
+     * @return {@code true} if the current operating system is macOS, {@code false} otherwise
+     */
+    public static boolean isMac() {
+        return System.getProperty("os.name").toLowerCase().contains("mac");
+    }
+
+    /**
      * Determines if the given browser name corresponds to a Chromium-based browser.
      * 
      * @param browserName - Name of the browser to check
@@ -37,6 +46,18 @@ public class ChromiumDetector {
         return CHROMIUM_BROWSERS.stream().anyMatch(normalized::contains);
     }
 
+    // /**
+    //  * Determines if the given browser name corresponds to Safari.
+    //  * 
+    //  * @param browserName Name of the browser to check
+    //  * @return {@code true} if the browser is Safari, {@code false} otherwise
+    //  */
+    // public static boolean isSafari(String browserName) {
+    //     if (browserName == null) return false;
+    //     String normalized = BrowserSpec.name(browserName);
+    //     return normalized.contains("safari");
+    // }
+
     /**
      * Determines if manual cookie checking is required based on the selected browser and operating system.
      * 
@@ -44,6 +65,9 @@ public class ChromiumDetector {
      * @return {@code true} if manual cookie checking is required, {@code false} otherwise
      */
     public static boolean requiresManualCookieCheck(String selectedBrowser) {
-        return isWindows() && isChromiumBased(selectedBrowser);
+        boolean isWindowsChromium = isWindows() && isChromiumBased(selectedBrowser);
+        // boolean isMacSafari = isMac() && isSafari(selectedBrowser);
+
+        return isWindowsChromium; //|| isMacSafari;
     }
 }

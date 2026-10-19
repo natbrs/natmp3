@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.natmp3.config.UserDirs;
 import org.natmp3.model.BrowserEngine;
 import org.natmp3.model.BrowserProfile;
 
@@ -48,7 +49,7 @@ public class BrowserDetectionService {
     public BrowserDetectionService(BrowserProfileValidator validator) {
         this.validator = validator;
         this.os = currentOs();
-        this.home = Paths.get(System.getProperty("user.home", ""));
+        this.home = Paths.get(UserDirs.getUserHome());
     }
 
     /**
@@ -126,20 +127,31 @@ public class BrowserDetectionService {
     private List<Candidate> macCandidates() {
         Path support = home.resolve("Library").resolve("Application Support");
         return List.of(
-                new Candidate("chrome", BrowserEngine.CHROMIUM, List.of(support.resolve("Google").resolve("Chrome"))),
-                new Candidate("firefox", BrowserEngine.FIREFOX, List.of(support.resolve("Firefox").resolve("Profiles"))),
-                new Candidate("safari", BrowserEngine.WEBKIT, List.of(
-                        Paths.get("/Applications/Safari.app"),
-                        Paths.get("/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"),
-                        home.resolve("Library").resolve("Cookies").resolve("Cookies.binarycookies"))),
-                new Candidate("brave", BrowserEngine.CHROMIUM, List.of(support.resolve("BraveSoftware").resolve("Brave-Browser"))),
-                new Candidate("edge", BrowserEngine.CHROMIUM, List.of(support.resolve("Microsoft Edge"))),
-                new Candidate("opera", BrowserEngine.CHROMIUM, List.of(support.resolve("com.operasoftware.Opera"))),
-                new Candidate("vivaldi", BrowserEngine.CHROMIUM, List.of(support.resolve("Vivaldi"))),
-                new Candidate("opera-gx", BrowserEngine.CHROMIUM, List.of(support.resolve("com.operasoftware.OperaGX"))),
-                new Candidate("librewolf", BrowserEngine.FIREFOX, List.of(support.resolve("LibreWolf").resolve("Profiles"))),
-                new Candidate("arc", BrowserEngine.CHROMIUM, List.of(support.resolve("Arc"))),
-                new Candidate("chromium", BrowserEngine.CHROMIUM, List.of(support.resolve("Chromium")))
+                new Candidate("chrome", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("Google").resolve("Chrome"))),
+                new Candidate("firefox", BrowserEngine.FIREFOX, List.of(
+                        support.resolve("Firefox").resolve("Profiles"),
+                        support.resolve("Firefox"))),
+                // new Candidate("safari", BrowserEngine.WEBKIT, List.of(
+                //         Paths.get("/Applications/Safari.app"),
+                //         Paths.get("/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"),
+                //         home.resolve("Library").resolve("Cookies").resolve("Cookies.binarycookies"))),
+                new Candidate("brave", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("BraveSoftware").resolve("Brave-Browser"))),
+                new Candidate("edge", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("Microsoft Edge"))),
+                new Candidate("opera", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("com.operasoftware.Opera"))),
+                new Candidate("vivaldi", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("Vivaldi"))),
+                new Candidate("opera-gx", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("com.operasoftware.OperaGX"))),
+                new Candidate("librewolf", BrowserEngine.FIREFOX, List.of(
+                        support.resolve("LibreWolf").resolve("Profiles"))),
+                new Candidate("arc", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("Arc"))),
+                new Candidate("chromium", BrowserEngine.CHROMIUM, List.of(
+                        support.resolve("Chromium")))
         );
     }
 

@@ -6,6 +6,7 @@ import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.preferences.AuthVerificationService;
 import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.services.validation.CookiesFileService;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.view.build.LayoutBuilder;
 import org.natmp3.view.build.MenuBarBuilder;
@@ -178,8 +179,7 @@ public class MainView extends Application {
                     consecutiveFailures.remove(platformKey);
                     // Automatically reset platform authentication to 'none' and clean up cookies
                     preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
-                    org.natmp3.controller.services.validation.CookiesFileService.deleteCookies(platformKey);
-
+                    CookiesFileService.deleteCookies(platformKey);
                     String platformLabel = AuthDialog.platformLabelFor(platformKey, messages);
                     String browserLabel = AuthDialog.browserLabelFromValue(browser, messages);
                     Platform.runLater(() -> {
