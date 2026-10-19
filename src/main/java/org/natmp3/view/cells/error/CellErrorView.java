@@ -20,6 +20,7 @@ import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.view.dialogs.LogDialog;
 
+import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
 import javafx.beans.value.ChangeListener;
@@ -108,14 +109,15 @@ public final class CellErrorView {
                         Runnable onLogDeleted,
                         ResourceBundle messages) {
         String title = entry != null ? entry.getTitle() : null;
+        String localizedDisplay = resolveDisplayText(title, messages);
 
-        fullRaw = title != null ? title : "";
+        fullRaw = localizedDisplay != null ? localizedDisplay : "";
         errorTooltip.setText(fullRaw);
 
         String display = shortenForCell(fullRaw, messages);
         fullSingleLine = toSingleLine(display);
 
-        boolean isCancelled = title != null && title.toLowerCase().contains("cancelled by user");
+        boolean isCancelled = looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
         boolean hasLog = !isCancelled && entry != null && (
             (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank())
@@ -168,6 +170,46 @@ public final class CellErrorView {
     }
 
     /**
+     * Resolves the display text for an error entry using the currently active locale.
+     */
+    private static String resolveDisplayText(String raw, ResourceBundle messages) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        if (looksLikeCancellation(raw) && messages != null) {
+            String localized = messages.getString("error.cancelled");
+            if (localized != null && !localized.isBlank()) {
+                return localized;
+            }
+        }
+        return raw;
+    }
+
+    /**
+     * Checks whether an error title looks like a user-cancellation message in any supported locale.
+     * 
+     * @param raw - The raw error title to check
+     * @return true if it looks like a cancellation message, false otherwise
+     */
+    private static boolean looksLikeCancellation(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        String normalized = raw.toLowerCase(Locale.ROOT);
+        return normalized.contains("cancelled by user")
+            || normalized.contains("cancelada")
+            || normalized.contains("cancelado")
+            || normalized.contains("cancelled")
+            || normalized.contains("canceled")
+            || normalized.contains("annul")
+            || normalized.contains("abbrechen")
+            || normalized.contains("abgebrochen")
+            || normalized.contains("キャンセル")
+            || normalized.contains("отмен")
+            || normalized.contains("取消");
+    }
+
+    /**
      * Shortens the error message for display in the cell, while keeping the full message in the tooltip and logs.
      * 
      * @param raw - The original error message
@@ -192,7 +234,7 @@ public final class CellErrorView {
 
             // Keep it short and stable
             if ("pt".equalsIgnoreCase(lang)) {
-                return "ERROR: [TikTok] HTTP 403: Acesso negado";
+                return "ERROR: [TikTok] HTTP 403: Acess denied.";
             }
             return "ERROR: [TikTok] HTTP 403: Forbidden";
         }
@@ -219,18 +261,12 @@ public final class CellErrorView {
 
     /**
      * Computes the character limit for error message display.
-     * 
+     *
      * @param widthPx - Available width in pixels
-     * @return Character limit based on width
+     * @return Character limit used for cell display
      */
     private static int computeErrorCharLimit(double widthPx) {
-        double w = widthPx > 0 ? widthPx : AppConfig.WINDOW_WIDTH;
-        double scale = w / (double) AppConfig.WINDOW_WIDTH;
-        int base = 140;
-        int limit = (int) Math.round(base * scale);
-        if (limit < 40)  limit = 40;
-        if (limit > 260) limit = 260;
-        return limit;
+        return 40;
     }
 
     /**

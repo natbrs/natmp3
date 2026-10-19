@@ -7,7 +7,7 @@ import java.io.File;
  */
 public class AppConfig {
     public static final String DEFAULT_DOWNLOAD_DIR = getDownloadDir();
-    public static final int WINDOW_WIDTH = 480;
+    public static final int WINDOW_WIDTH = 475;
     public static final int WINDOW_HEIGHT = 400;
     public static final String APP_TITLE = "NatMP3";
 
@@ -36,21 +36,48 @@ public class AppConfig {
      */
     private static String getDownloadDir() {
         // Get the user's home directory
-        String userHome = System.getProperty("user.home");
+        String userHome = UserDirs.getUserHome();
         
         if (userHome != null && !userHome.isEmpty()) {
-            File systemDownloads = new File(userHome, "Downloads");
+            File systemDownloads = UserDirs.getDownloadsFolder();
             
             // Create a subfolder named "NatMP3" inside the user's official Downloads folder
             File natMp3Dir = new File(systemDownloads, "NatMP3");
             
             // Ensure the folder physically exists on the computer
             if (!natMp3Dir.exists()) {
-                natMp3Dir.mkdirs();
+                UserDirs.mkdirsForUser(natMp3Dir);
             }
             
             return natMp3Dir.getAbsolutePath();
         }
         return "downloads";
+    }
+
+    /**
+     * Defines the application directory based on the operating system.
+     * 
+     * @return The absolute path to the application directory.
+     */
+    public static String getAppDirectory() {
+        String userHome = System.getProperty("user.home");
+        String appData = System.getenv("APPDATA");
+        
+        File dir;
+        if (appData != null && !appData.isEmpty()) {
+            // On Windows, use the APPDATA directory for application data
+            dir = new File(appData, "NatMP3");
+        } else if (userHome != null && !userHome.isEmpty()) {
+            // On Linux/macOS, use /home/username/.natmp3
+            dir = new File(userHome, ".natmp3");
+        } else {
+            dir = new File("natmp3_data");
+        }
+
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        return dir.getAbsolutePath();
     }
 }

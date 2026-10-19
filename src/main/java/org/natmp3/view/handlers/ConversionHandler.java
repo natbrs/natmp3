@@ -4,6 +4,7 @@ import javafx.scene.control.*;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
@@ -203,13 +204,44 @@ public class ConversionHandler {
                 converterController.convertToAudio(youtubeUrl, downloadDirectory, audioFormat, quality);
             }
         } else if (result == PlaylistDialog.Result.ONE) {
-            String singleVideoUrl = removePlaylistParameters(youtubeUrl);
+            String singleUrl = resolveSingleItemFromPlaylist(youtubeUrl);
+            if (singleUrl == null || singleUrl.isBlank()) {
+                singleUrl = removePlaylistParameters(youtubeUrl);
+            }
             if (isVideoFormat) {
-                converterController.convertToMediaSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
+                converterController.convertToMediaSingle(singleUrl, downloadDirectory, audioFormat, quality);
             } else {
-                converterController.convertToAudioSingle(singleVideoUrl, downloadDirectory, audioFormat, quality);
+                converterController.convertToAudioSingle(singleUrl, downloadDirectory, audioFormat, quality);
             }
         }
+    }
+
+    /**
+     * Resolves the URL of the first item in a playlist.
+     * 
+     * @param playlistUrl - The URL of the playlist
+     * @return The URL of the first item in the playlist, or null if it cannot be resolved
+     */
+    private String resolveSingleItemFromPlaylist(String playlistUrl) {
+        if (playlistUrl == null || playlistUrl.isBlank())
+            return null;
+
+        // YouTube: if the URL already has a video + list=, keep only the video
+        String ytOnly = urlValidator.extractIndividualVideoUrl(playlistUrl);
+        if (ytOnly != null && !ytOnly.equals(playlistUrl) && !urlValidator.isPlaylistUrl(ytOnly)) {
+            return ytOnly;
+        }
+
+        // SoundCloud / others: extract the playlist and get the first track
+        try {
+            List<String> urls = converterController.getPlaylistProcessor().extractPlaylistUrls(playlistUrl);
+            if (urls != null && !urls.isEmpty()) {
+                return urls.get(0);
+            }
+        } catch (Exception e) {
+            System.out.println("[ConversionHandler] Could not resolve first playlist item: " + e.getMessage());
+        }
+        return null;
     }
     
     /**

@@ -32,6 +32,7 @@ public class ToolPathService {
 
     private String ffmpegPath;
     private String ytDlpPath;
+    private String denoPath;
 
     /**
      * Constructor that loads tool paths from application.properties or uses defaults if not specified.
@@ -49,6 +50,9 @@ public class ToolPathService {
 
         String ytProp = props.getProperty("yt-dlp.path");
         this.ytDlpPath = (ytProp != null && !ytProp.isBlank()) ? ytProp.trim() : null;
+
+        String denoProp = props.getProperty("deno.path");
+        this.denoPath = (denoProp != null && !denoProp.isBlank()) ? denoProp.trim() : null;
     }
 
     /**
@@ -58,8 +62,15 @@ public class ToolPathService {
      * @return the resolved path to the tool, or null if not found
      */ 
     private String resolveEffectivePath(String toolName) {
-        boolean isFfmpeg = toolName.startsWith("ffmpeg") || toolName.equals("ffprobe");
-        String explicit = isFfmpeg ? ffmpegPath : ytDlpPath;
+        String explicit;
+        if (toolName.startsWith("ffmpeg") || toolName.equals("ffprobe")) {
+            explicit = ffmpegPath;
+        } else if (toolName.equals("deno")) {
+            explicit = denoPath;
+        } else {
+            explicit = ytDlpPath;
+        }
+
         if (explicit != null && !explicit.isBlank()) {
             File f = new File(explicit);
             if (f.exists() && f.isFile() && f.canExecute()) return explicit;
@@ -147,6 +158,29 @@ public class ToolPathService {
     }
 
     /**
+     * Checks the status of Deno by trying to execute it and parsing the version from the output.
+     * 
+     * @param explicitPath - The specific path
+     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
+     */
+    private ToolStatus checkDenoStatus(String explicitPath) {
+        String cmd = (explicitPath != null && !explicitPath.isBlank()) ? explicitPath : "deno";
+
+        String firstLine = runAndReadFirstLine(new String[]{ cmd, "--version" });
+        if (firstLine == null) return ToolStatus.NOT_FOUND;
+
+        // Check for version number in the format "deno 1.34.0" or similar
+        Matcher m = Pattern.compile("deno\\s+([0-9]+)\\.").matcher(firstLine.toLowerCase());
+        if (m.find()) {
+            try {
+                int major = Integer.parseInt(m.group(1));
+                if (major < 1) return ToolStatus.OUTDATED;
+            } catch (NumberFormatException ignored) {}
+        }
+        return ToolStatus.OK;
+    }
+
+    /**
      * Attempts to detect the full path of an executable by running "which"/"where" or searching in known directories.
      * 
      * @param exeName - The name of the executable to find (e.g. "yt-dlp")
@@ -155,7 +189,6 @@ public class ToolPathService {
     private String detectExecutablePath(String exeName) {
         String fullName = IS_WINDOWS ? exeName + ".exe" : exeName;
 
-        // Try to find via system "where" / "which"
         try {
             String[] cmd = IS_WINDOWS ? new String[]{ "where", exeName } : new String[]{ "which", exeName };
             String line = runAndReadFirstLine(cmd);
@@ -167,7 +200,6 @@ public class ToolPathService {
             }
         } catch (Exception ignored) {}
 
-        // Try to find in known installation directories (Python, Homebrew, Flatpak, Snap, etc.)
         List<Path> knownLocations = getKnownLocations(fullName);
         for (Path candidate : knownLocations) {
             File file = candidate.toFile();
@@ -190,25 +222,21 @@ public class ToolPathService {
         String userHome = System.getProperty("user.home", "");
 
         if (IS_MAC) {
-            // Homebrew (Apple Silicon & Intel)
             locations.add(Paths.get("/opt/homebrew/bin", executableName));
             locations.add(Paths.get("/usr/local/bin", executableName));
 
-            // Python user install (Library/Python/3.X/bin)
             Path pythonBase = Paths.get(userHome, "Library", "Python");
             addPythonSubfolderExecutables(pythonBase, "bin", executableName, locations);
 
-            // Other common locations
             locations.add(Paths.get(userHome, ".local", "bin", executableName));
+            locations.add(Paths.get(userHome, ".deno", "bin", executableName));
 
-            // conda / miniforge / miniconda
             locations.add(Paths.get(userHome, "miniforge3", "bin", executableName));
             locations.add(Paths.get(userHome, "miniconda3", "bin", executableName));
             locations.add(Paths.get(userHome, "anaconda3", "bin", executableName));
             locations.add(Paths.get(userHome, "opt", "miniforge3", "bin", executableName));
             locations.add(Paths.get(userHome, "opt", "anaconda3", "bin", executableName));
         } else if (IS_WINDOWS) {
-            // Python on Windows (%APPDATA%\Python\PythonXX\Scripts or Local AppData)
             String appData = System.getenv("APPDATA");
             if (appData != null) {
                 Path pythonAppData = Paths.get(appData, "Python");
@@ -219,27 +247,23 @@ public class ToolPathService {
             if (localAppData != null) {
                 Path pythonLocalAppData = Paths.get(localAppData, "Programs", "Python");
                 addPythonSubfolderExecutables(pythonLocalAppData, "Scripts", executableName, locations);
-                // winget / chocolatey / scoop
                 locations.add(Paths.get(localAppData, "Microsoft", "WinGet", "Links", executableName));
             }
+            locations.add(Paths.get(userHome, ".deno", "bin", executableName)); 
         } else {
-            // Linux (Ubuntu, Debian, Fedora, Arch, etc)
             locations.add(Paths.get("/usr/bin", executableName));
             locations.add(Paths.get("/usr/local/bin", executableName));
 
-            // Default location for 'pip install --user' on Linux
             locations.add(Paths.get(userHome, ".local", "bin", executableName));
+            locations.add(Paths.get(userHome, ".deno", "bin", executableName));
 
-            // In case there are versioned subfolders in ~/.local/lib/python3.X/bin
             Path pythonLinuxLib = Paths.get(userHome, ".local", "lib");
             addPythonSubfolderExecutables(pythonLinuxLib, "bin", executableName, locations);
 
-            // Flatpak and Snap
             locations.add(Paths.get("/var/lib/flatpak/exports/bin", executableName));
             locations.add(Paths.get(userHome, ".local", "share", "flatpak", "exports", "bin", executableName));
             locations.add(Paths.get("/snap/bin", executableName));
 
-            // conda / miniforge / miniconda
             locations.add(Paths.get(userHome, "miniforge3", "bin", executableName));
             locations.add(Paths.get(userHome, "miniconda3", "bin", executableName));
             locations.add(Paths.get(userHome, "anaconda3", "bin", executableName));
@@ -312,6 +336,16 @@ public class ToolPathService {
     }
 
     /**
+     * Returns the path for Deno, either from the property or by detecting it in the system.
+     * 
+     * @return the path to Deno
+     */
+    public String getDenoPath() {
+        String path = resolveEffectivePath("deno");
+        return path != null ? path : "deno";
+    }
+
+    /**
      * Sets the path for ffmpeg.
      * 
      * @param path - The specific path to ffmpeg, or null/blank to use default detection
@@ -345,5 +379,14 @@ public class ToolPathService {
      */
     public ToolStatus getYtDlpStatus() {
         return checkYtDlpStatus(resolveEffectivePath("yt-dlp"));
+    }
+
+    /**
+     * Checks the status of Deno based on its path and version.
+     * 
+     * @return the status of the tool (OK, OUTDATED, NOT_FOUND)
+     */
+    public ToolStatus getDenoStatus() {
+        return checkDenoStatus(resolveEffectivePath("deno"));
     }
 }

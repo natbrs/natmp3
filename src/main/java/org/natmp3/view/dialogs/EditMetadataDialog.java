@@ -13,7 +13,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
-import javafx.scene.control.TextFormatter;
 
 import java.io.File;
 import java.util.List;
@@ -23,6 +22,7 @@ import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
+import org.natmp3.view.utils.DialogUtils;
 
 /**
  * Dialog to edit metadata of a conversion entry
@@ -85,15 +85,15 @@ public final class EditMetadataDialog {
         format = format != null ? format.toLowerCase() : "";
 
         int fieldWidth = 220;
-        TextField tfTitle  = new TextField(s(entry.getTitle()));
-        TextField tfArtist = new TextField(s(entry.getArtist()));
-        TextField tfAlbum  = new TextField(s(entry.getAlbum()));
-        TextField tfYear   = new TextField(s(entry.getYear()));
-        TextField tfGenre  = new TextField(s(entry.getGenre()));
+        TextField tfTitle  = new TextField(DialogUtils.s(entry.getTitle()));
+        TextField tfArtist = new TextField(DialogUtils.s(entry.getArtist()));
+        TextField tfAlbum  = new TextField(DialogUtils.s(entry.getAlbum()));
+        TextField tfYear   = new TextField(DialogUtils.s(entry.getYear()));
+        TextField tfGenre  = new TextField(DialogUtils.s(entry.getGenre()));
         UnaryOperator<TextFormatter.Change> onlyDigits = change ->
             change.getControlNewText().matches("\\d*") ? change : null;
         tfYear.setTextFormatter(new TextFormatter<>(onlyDigits));
-        TextArea  taComment= new TextArea(s(entry.getComment()));
+        TextArea  taComment= new TextArea(DialogUtils.s(entry.getComment()));
         taComment.setWrapText(true);
         taComment.setPrefRowCount(4);
         taComment.setPrefWidth(fieldWidth + 40);
@@ -197,12 +197,12 @@ public final class EditMetadataDialog {
             }
 
             Result res = new Result(
-                n(tfTitle.getText()),
-                n(tfArtist.getText()),
-                n(tfAlbum.getText()),
-                n(tfYear.getText()),
-                n(tfGenre.getText()),
-                n(taComment.getText()),
+                DialogUtils.n(tfTitle.getText()),
+                DialogUtils.n(tfArtist.getText()),
+                DialogUtils.n(tfAlbum.getText()),
+                DialogUtils.n(tfYear.getText()),
+                DialogUtils.n(tfGenre.getText()),
+                DialogUtils.n(taComment.getText()),
                 pendingThumb[0] != null ? pendingThumb[0] : entry.getThumbnail()
             );
 
@@ -285,31 +285,6 @@ public final class EditMetadataDialog {
     }
 
     /**
-     * Utility methods to handle null/empty strings
-     * 
-     * @param v - Input string
-     * @return Non-null string (empty if input was null)
-     */
-    private static String s(String v){ return v==null? "" : v; }
-    private static String n(String v){ v = v==null? "" : v.trim(); return v.isEmpty()? null : v; }
-
-    /**
-     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
-     */
-    private static boolean isWindowsMacLocked(ConversionEntry entry, ConverterController controller) {
-        return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
-    }
-
-    /**
-     * Resolves the real file for a ConversionEntry, using fallback if necessary.
-     */
-    private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
-        return MediaFileHelper.resolveEntryFile(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
-    }
-
-    /**
      * Checks if the file associated with the ConversionEntry exists, using fallback resolution if necessary.
      * 
      * @param entry - The ConversionEntry to check
@@ -326,5 +301,21 @@ public final class EditMetadataDialog {
             if (fallback != null && fallback.exists() && fallback.isFile()) return true;
         }
         return f.exists() && f.isFile();
+    }
+
+    /**
+     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
+     */
+    private static boolean isWindowsMacLocked(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
+    }
+
+    /**
+     * Resolves the real file for a ConversionEntry, using fallback if necessary.
+     */
+    private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
+        return MediaFileHelper.resolveEntryFile(entry,
+            controller != null ? controller::resolveRealFileFallback : null);
     }
 }

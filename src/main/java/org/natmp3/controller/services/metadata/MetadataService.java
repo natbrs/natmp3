@@ -1,5 +1,12 @@
 package org.natmp3.controller.services.metadata;
 
+import org.natmp3.controller.models.AudioMetadata;
+import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.CoverArtService;
+import org.natmp3.controller.services.media.MediaFileHelper;
+import org.natmp3.controller.storage.HistoryManager;
+import org.natmp3.view.utils.FileSize;
+
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
@@ -13,12 +20,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import org.natmp3.controller.models.AudioMetadata;
-import org.natmp3.controller.models.ConversionEntry;
-import org.natmp3.controller.services.media.CoverArtService;
-import org.natmp3.controller.services.media.MediaFileHelper;
-import org.natmp3.controller.storage.HistoryManager;
 
 /**
  * Service that orchestrates metadata extraction, update and persistence for conversion entries.
@@ -162,8 +163,7 @@ public class MetadataService {
                     jf = best;
                 }
             }
-            
-            System.out.println("[MetadataService] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
+            // System.out.println("[MetadataService] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
 
             AudioMetadata metadata = null;
             if (jf.exists()) {
@@ -188,14 +188,31 @@ public class MetadataService {
                 
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
+                String resolvedSize = FileSize.sizeForPath(entry.getFilePath());
+                if (resolvedSize != null && !resolvedSize.isBlank()) {
+                    entry.setSizeDisplay(resolvedSize);
+                }
 
                 // Delete the JSON file after processing to clean up
-                try { jf.delete(); } catch (Exception ignored) {}
+                if (jf != null && jf.exists()) {
+                    if (!jf.delete()) {
+                        final File toDelete = jf;
+                        new Thread(() -> {
+                            try {
+                                Thread.sleep(600);
+                                if (toDelete.exists()) {
+                                    toDelete.delete();
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        }).start();
+                    }
+}
 
                 refreshEntryNowAndSoon(entry);
                 
             } else {
-                System.out.println("[MetadataService] JSON could not be read. Applying fallback with the physical file name.");
+                // System.out.println("[MetadataService] JSON could not be read. Applying fallback with the physical file name.");
                 
                 String cleanTitle = baseName.replaceAll("_320_kbps", "").replace("_", " ").trim();
                 entry.setTitle(cleanTitle);
@@ -222,6 +239,8 @@ public class MetadataService {
                 Platform.runLater(() -> refreshEntry(entry));
             }
             handleMetadataProcessingError(entry, e);
+        } finally {
+            MediaFileHelper.deleteThumbnailSidecars(filePath);
         }
     }
 
@@ -358,6 +377,26 @@ public class MetadataService {
     }
 
     /**
+     * Refreshes immediately and once again after a short delay to catch late file-size visibility.
+     * 
+     * @param entry - Conversion entry
+     */
+    private void refreshEntryNowAndSoon(ConversionEntry entry) {
+        Platform.runLater(() -> {
+            refreshEntry(entry);
+            saveHistory();
+        });
+        POST_REFRESH_EXECUTOR.schedule(() -> Platform.runLater(() -> {
+            refreshEntry(entry);
+            saveHistory();
+        }), 900, TimeUnit.MILLISECONDS);
+        POST_REFRESH_EXECUTOR.schedule(() -> Platform.runLater(() -> {
+            refreshEntry(entry);
+            saveHistory();
+        }), 2200, TimeUnit.MILLISECONDS);
+    }
+
+    /**
      * Refreshes one entry in the observable list.
      * 
      * @param entry - Conversion entry
@@ -379,22 +418,6 @@ public class MetadataService {
         if (historyListView != null) {
             historyListView.refresh();
         }
-    }
-
-    /**
-     * Refreshes immediately and once again after a short delay to catch late file-size visibility.
-     * 
-     * @param entry - Conversion entry
-     */
-    private void refreshEntryNowAndSoon(ConversionEntry entry) {
-        Platform.runLater(() -> {
-            refreshEntry(entry);
-            saveHistory();
-        });
-        POST_REFRESH_EXECUTOR.schedule(() -> Platform.runLater(() -> {
-            refreshEntry(entry);
-            saveHistory();
-        }), 900, TimeUnit.MILLISECONDS);
     }
 
     /**

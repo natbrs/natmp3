@@ -41,17 +41,6 @@ public final class LogDialog {
         show(owner, log, entry, null);
     }
 
-    /*
-     * Shows the log dialog with the provided log content.
-     * 
-     * @param owner - The owner stage of the dialog
-     * @param log - The log content to display
-     * @param entry - The ConversionEntry object (can be null)
-     */
-    public static void show(Stage owner, String log, ConversionEntry entry) {
-        show(owner, log, entry, null);
-    }
-
     /**
      * Shows the log dialog with the provided log content and a delete callback.
      * 
@@ -136,5 +125,16 @@ public final class LogDialog {
         } catch (Exception e) {
             return messages.getString("log.read_error").replace("{0}", e.getMessage());
         }
+    }
+
+    /*
+     * Shows the log dialog with the provided log content.
+     * 
+     * @param owner - The owner stage of the dialog
+     * @param log - The log content to display
+     * @param entry - The ConversionEntry object (can be null)
+     */
+    public static void show(Stage owner, String log, ConversionEntry entry) {
+        show(owner, log, entry, null);
     }
 }

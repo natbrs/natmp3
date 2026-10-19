@@ -248,6 +248,26 @@ public class UrlValidator {
     }
 
     /**
+     * Extracts a normalized platform key used by auth preferences.
+     * 
+     * @param url - URL to classify
+     * @return platform key (youtube, tiktok, vimeo, soundcloud, instagram, facebook, twitter) or null
+     */
+    public String extractPlatformKey(String url) {
+        String host = extractHost(url);
+        if (host == null || host.isBlank()) return null;
+
+        if (host.contains("youtube.com") || host.equals("youtu.be")) return "youtube";
+        if (host.contains("tiktok.com")) return "tiktok";
+        if (host.contains("vimeo.com")) return "vimeo";
+        if (host.contains("soundcloud.com")) return "soundcloud";
+        if (host.contains("instagram.com")) return "instagram";
+        if (host.contains("facebook.com") || host.contains("fb.watch")) return "facebook";
+        if (host.contains("twitter.com") || host.contains("x.com")) return "twitter";
+        return null;
+    }
+
+    /**
      * Platforms that should show instability warning before conversion.
      * Add more hosts here as needed.
      */

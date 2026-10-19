@@ -16,11 +16,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.model.ConversionTask;
 
 /*
  * MediaFileHelper provides utility methods for handling media files.
  */
 public final class MediaFileHelper {
+    private static String outputPath;
     private static final ConcurrentHashMap<String, Object> MEDIA_MUTATION_LOCKS = new ConcurrentHashMap<>();
 
     /**
@@ -281,6 +283,131 @@ public final class MediaFileHelper {
             }
         }
         return f;
+    }
+
+    /**
+     * Cleans up temporary sidecar files (.jpg, .webp, .png, .image, .ytdl, .part)
+     * associated with a media file.
+     * 
+     * @param mediaPath - Path to the media file (e.g., .mp3, .mp4)
+     */
+    public static void cleanupTempSidecarsOnly(String mediaPath) {
+        if (mediaPath == null || mediaPath.isBlank())
+            return;
+        try {
+            String base = mediaPath.replaceAll("\\.[^.]+$", "");
+            deleteQuietly(new File(base + ".image"));
+            deleteQuietly(new File(base + ".ytdl"));
+            deleteQuietly(new File(base + ".part"));
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Deletes thumbnail sidecar images (.jpg/.jpeg/.webp/.png) next to a media file.
+     * 
+     * @param mediaPath - Path to the media file
+     */
+    public static void deleteThumbnailSidecars(String mediaPath) {
+        if (mediaPath == null || mediaPath.isBlank())
+            return;
+        String base = mediaPath.replaceAll("\\.[^.]+$", "");
+        String[] exts = { ".jpg", ".jpeg", ".webp", ".png", ".image" };
+        for (String ext : exts) {
+            deleteQuietly(new File(base + ext));
+        }
+
+        // On Windows, yt-dlp output may show '?' for accented characters, so the exact path can miss
+        // the real file. Fall back to comparing names ignoring non-alphanumeric characters.
+        try {
+            File media = new File(mediaPath);
+            File dir = media.getParentFile();
+            if (dir == null || !dir.isDirectory())
+                return;
+            String target = normalizeSidecarName(media.getName().replaceAll("\\.[^.]+$", ""));
+            if (target.isEmpty())
+                return;
+            File[] candidates = dir.listFiles((d, name) -> {
+                String lower = name.toLowerCase();
+                for (String ext : exts) {
+                    if (lower.endsWith(ext))
+                        return true;
+                }
+                return false;
+            });
+            if (candidates == null)
+                return;
+            for (File c : candidates) {
+                String n = c.getName().replaceAll("\\.[^.]+$", "");
+                if (normalizeSidecarName(n).equals(target)) {
+                    deleteQuietly(c);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Normalizes a sidecar file name by removing non-alphanumeric characters and converting to lowercase.
+     * 
+     * @param name - The original sidecar file name
+     * @return The normalized sidecar file name
+     */
+    private static String normalizeSidecarName(String name) {
+        return name == null ? "" : name.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
+    }
+
+    /**
+     * Extracts the playlist title from a given URL using yt-dlp.
+     * 
+     * @param playlistUrl - The URL of the playlist
+     * @return The extracted playlist title, or null if extraction fails
+     */
+    private static void deleteQuietly(File f) {
+        try {
+            if (f != null && f.exists() && f.isFile()) {
+                if (!f.delete()) {
+                    new Thread(() -> {
+                        try {
+                            Thread.sleep(500);
+                            if (f.exists())
+                                f.delete();
+                        } catch (Exception ignored) {
+                        }
+                    }).start();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Cleans up temporary files associated with a specific run token.
+     * 
+     * @param runToken - The run token identifying temporary files to clean up.
+     */
+    public static void cleanupTempRunTokenArtifacts(String runToken) {
+        if (runToken == null || runToken.isBlank())
+            return;
+        try {
+            File dir = new File(outputPath);
+            if (!dir.isDirectory())
+                return;
+
+            File[] files = dir.listFiles((d, name) -> {
+                if (name == null || !name.contains(runToken))
+                    return false;
+                String lower = name.toLowerCase();
+                return lower.endsWith(".ytdl")
+                        || lower.endsWith(".part")
+                        || lower.endsWith(".image");
+            });
+            if (files == null)
+                return;
+            for (File f : files) {
+                ConversionTask.safeDelete(f);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /**
