@@ -139,7 +139,7 @@ public class AuthPreferencesRepository {
         if (BrowserSpec.isCustom(browser)) return browser.trim();
         String b = browser.trim().toLowerCase(Locale.ROOT);
         return switch (b) {
-            case "chrome", "firefox", "safari", "brave", "edge", 
+            case "chrome", "firefox", "brave", "edge", 
                  "opera", "vivaldi", "opera-gx", "librewolf", "arc", "chromium", 
                  "cookies_file", "none" -> b;
             default -> DEFAULT_BROWSER;

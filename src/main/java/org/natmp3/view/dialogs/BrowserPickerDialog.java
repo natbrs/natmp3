@@ -6,6 +6,7 @@ import java.util.ResourceBundle;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.preferences.BrowserPickerController;
 import org.natmp3.controller.services.preferences.CustomBrowserService.AddResult;
 import org.natmp3.model.BrowserProfile;
@@ -184,7 +185,7 @@ public class BrowserPickerDialog {
     private void addCustomBrowser(ResourceBundle msg) {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle(msg.getString("preferences.auth.picker.chooser.title"));
-        File home = new File(System.getProperty("user.home", ""));
+        File home = new File(UserDirs.getUserHome());
         if (home.isDirectory()) {
             chooser.setInitialDirectory(home);
         }

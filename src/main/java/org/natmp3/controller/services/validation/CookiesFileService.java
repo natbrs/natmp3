@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.natmp3.config.AppConfig;
+import org.natmp3.config.UserDirs;
 
 /**
  * Utility for importing/merging and inspecting a Netscape cookies.txt file.
@@ -32,8 +32,8 @@ import org.natmp3.config.AppConfig;
  */
 public final class CookiesFileService {
 
-    private static final Path COOKIES_DIR = Paths.get(AppConfig.getAppDirectory(), "cookies");
-
+    private static final Path COOKIES_DIR = Paths.get(UserDirs.getUserHome(), ".natmp3", "cookies");
+    
     /**
      * Private constructor to prevent instantiation, as this is a utility class with
      * static methods only.
@@ -612,10 +612,15 @@ public final class CookiesFileService {
         if (domain == null || platformKey == null)
             return false;
         String d = domain.toLowerCase(Locale.ROOT);
+        if (d.startsWith("#httponly_")) {
+            d = d.substring("#httponly_".length());
+        }
         return switch (platformKey.toLowerCase(Locale.ROOT)) {
-            case "youtube" -> d.contains("youtube.com") || d.contains("youtu.be");
-            case "tiktok" -> d.contains("tiktok.com") || d.contains("tiktokv.com") || d.contains("byteoversea.com")
-                    || d.contains("ibytedtos.com");
+            case "youtube" -> d.contains("youtube.com")
+                    || d.contains("youtu.be")
+                    || d.contains("google.com");
+            case "tiktok" -> d.contains("tiktok.com") || d.contains("tiktokv.com")
+                    || d.contains("byteoversea.com") || d.contains("ibytedtos.com");
             case "soundcloud" -> d.contains("soundcloud.com");
             case "vimeo" -> d.contains("vimeo.com");
             case "twitter" -> d.contains("twitter.com") || d.contains("x.com");
