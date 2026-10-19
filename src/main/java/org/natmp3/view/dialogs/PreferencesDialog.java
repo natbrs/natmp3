@@ -4,25 +4,34 @@ import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
 
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.preferences.AuthSetupController;
+import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.ToolPathService;
-// import org.natmp3.view.components.CookiesStatusRow;
+import org.natmp3.view.components.AuthSettingsPane;
 import org.natmp3.view.components.ToolStatusRow;
-
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
+import org.natmp3.view.utils.DialogUtils;
 
 /**
- * PreferencesDialog manages download directory and UI language settings.
+ * PreferencesDialog manages download directory, UI language and authentication settings.
  */
 public class PreferencesDialog {
     private static Stage openStage;
@@ -30,48 +39,88 @@ public class PreferencesDialog {
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
     private final Consumer<String> onLanguageChanged;
-    private final ToolPathService toolPathService;      
+    private final ToolPathService toolPathService;
+    private final boolean forceAuthSetup;
+    private final String focusAuthPlatform;
+    private final AuthSetupController authController;
+    private final AuthSettingsPane authPane;
 
     private String pendingDirectory;
     private String pendingLanguage;
+
     private ComboBox<String> languageComboBox;
     private TextField directoryField;
 
+    private final List<Button> commitButtons = new ArrayList<>();
+
+    /**
+     * Supported language codes for the application.
+     */
     private static final String[] SUPPORTED_LANGUAGE_CODES = {
-        "en", "pt", "es", "fr", "de", "ja", "ru", "zh"
+            "en", "pt", "es", "fr", "de", "ja", "ru", "zh"
     };
 
     /**
      * Constructs the Preferences dialog.
      * 
-     * @param parentStage - Owner stage
-     * @param initialDirectory - Starting download directory
+     * @param parentStage        - Owner stage
+     * @param initialDirectory   - Starting download directory
      * @param onDirectoryChanged - Callback on directory apply
-     * @param onLanguageChanged - Callback on language apply
+     * @param onLanguageChanged  - Callback on language apply
      */
     public PreferencesDialog(Stage parentStage, String initialDirectory,
-        Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
-        ToolPathService toolPathService) {                   
+            Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
+            ToolPathService toolPathService) {
+        this(parentStage, initialDirectory, onDirectoryChanged, onLanguageChanged,
+                toolPathService, new PreferencesService(), false, null);
+    }
+
+    /**
+     * Constructs the Preferences dialog with auth setup behavior controls.
+     * 
+     * @param parentStage        - Owner stage
+     * @param initialDirectory   - Starting download directory
+     * @param onDirectoryChanged - Callback on directory apply
+     * @param onLanguageChanged  - Callback on language apply
+     * @param toolPathService    - Service for tool path management
+     * @param preferencesService - Service for preferences management
+     * @param forceAuthSetup     - Whether to force authentication setup
+     * @param focusAuthPlatform  - Platform key to focus on for authentication
+     */
+    public PreferencesDialog(Stage parentStage, String initialDirectory,
+            Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
+            ToolPathService toolPathService,
+            PreferencesService preferencesService,
+            boolean forceAuthSetup,
+            String focusAuthPlatform) {
         this.parentStage = parentStage;
         this.onDirectoryChanged = onDirectoryChanged;
         this.onLanguageChanged = onLanguageChanged;
-        this.toolPathService = toolPathService;                   
+        this.toolPathService = toolPathService;
+        this.forceAuthSetup = forceAuthSetup;
+        this.focusAuthPlatform = focusAuthPlatform;
+        this.authController = new AuthSetupController(preferencesService);
+        this.authPane = new AuthSettingsPane(parentStage, authController);
 
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
         String curCode = msg.getLocale().getLanguage().toLowerCase();
-        // Support only Portuguese, English, Spanish, French, German, Japanese, Russian, and Chinese, default to English for others
-        if (!curCode.equals("pt") && 
-            !curCode.equals("de") &&
-            !curCode.equals("en") && 
-            !curCode.equals("es") && 
-            !curCode.equals("fr") && 
-            !curCode.equals("ja") && 
-            !curCode.equals("ru") && 
-            !curCode.equals("zh")) {
-            curCode = "en"; 
-        }
         this.pendingDirectory = initialDirectory;
-        this.pendingLanguage = curCode;
+        this.pendingLanguage = isSupportedLanguage(curCode) ? curCode : "en";
+    }
+
+    /**
+     * Checks whether a language code is one of the supported languages.
+     * 
+     * @param code - Lowercase language code
+     * @return true if the application has translations for the language
+     */
+    private static boolean isSupportedLanguage(String code) {
+        for (String supported : SUPPORTED_LANGUAGE_CODES) {
+            if (supported.equals(code)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -83,6 +132,7 @@ public class PreferencesDialog {
     private VBox createLanguageBox(ResourceBundle messages) {
         Label languageLabel = new Label(messages.getString("preferences.language"));
         languageComboBox = new ComboBox<>();
+        languageComboBox.setPrefWidth(170);
 
         rebuildLanguageItems(messages);
 
@@ -104,7 +154,7 @@ public class PreferencesDialog {
         return container;
     }
 
-        /**
+    /**
      * Builds downloads settings box.
      * 
      * @param messages - Resource bundle
@@ -114,13 +164,15 @@ public class PreferencesDialog {
         Label currentDirectoryLabel = new Label(messages.getString("preferences.download.current"));
         directoryField = new TextField(pendingDirectory);
         directoryField.setEditable(false);
+        directoryField.setPrefWidth(250);
 
         Button browseButton = new Button(messages.getString("preferences.download.browse"));
         browseButton.setOnAction(event -> {
             DirectoryChooser chooser = new DirectoryChooser();
             chooser.setTitle(messages.getString("preferences.download.select"));
             File initial = new File(pendingDirectory != null ? pendingDirectory : AppConfig.DEFAULT_DOWNLOAD_DIR);
-            if (initial.exists() && initial.isDirectory()) chooser.setInitialDirectory(initial);
+            if (initial.exists() && initial.isDirectory())
+                chooser.setInitialDirectory(initial);
             File sel = chooser.showDialog(parentStage);
             if (sel != null) {
                 pendingDirectory = sel.getAbsolutePath();
@@ -144,21 +196,17 @@ public class PreferencesDialog {
      * Builds setup settings box for tool paths and statuses.
      * 
      * @param messages - Resource bundle
-     * @return VBox setup section
+     * @return ScrollPane setup section
      */
     private ScrollPane createSetupBox(ResourceBundle messages) {
         Label setupLabel = new Label(messages.getString("preferences.tab.setup"));
 
         ToolStatusRow ffmpegRow = new ToolStatusRow(
-            ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage
-        );
+                ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage);
         ToolStatusRow ytRow = new ToolStatusRow(
-            ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage
-        );
+                ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage);
 
-        // CookiesStatusRow cookiesRow = new CookiesStatusRow(parentStage);
-
-        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow /*, cookiesRow */);
+        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow);
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
 
@@ -193,47 +241,35 @@ public class PreferencesDialog {
         languageComboBox.getItems().setAll(enLabel, ptLabel, esLabel, frLabel, deLabel, jaLabel, ruLabel, zhLabel);
         selectLanguageByCode(pendingLanguage);
     }
-    
+
     /**
      * Restores default pending values.
      */
     private void restoreDefaults() {
         pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
-        
-        // Detect system language and set pendingLanguage accordingly, defaulting to English if unsupported
-        Locale sys = Locale.getDefault();
-        String sysLang = sys.getLanguage().toLowerCase();
-        
-        // Support only Portuguese, English, Spanish, French, German, Japanese, Russian, and Chinese, default to English for others
-        if (sysLang.equals("pt") || 
-        sysLang.equals("de") ||
-        sysLang.equals("en") || 
-        sysLang.equals("es") || 
-        sysLang.equals("fr") || 
-        sysLang.equals("ja") || 
-        sysLang.equals("ru") || 
-        sysLang.equals("zh"))  {
-            pendingLanguage = sysLang;
-        } else {
-            pendingLanguage = "en"; 
-        }
-        
+
+        // Detect system language and set pendingLanguage accordingly, defaulting to
+        // English if unsupported
+        String sysLang = Locale.getDefault().getLanguage().toLowerCase();
+        pendingLanguage = isSupportedLanguage(sysLang) ? sysLang : "en";
+
         // Update UI components to reflect restored defaults
         if (directoryField != null) {
             directoryField.setText(pendingDirectory);
         }
-        
-        // Update language combo box selection based on pendingLanguage
         if (languageComboBox != null) {
             selectLanguageByCode(pendingLanguage);
         }
+        authController.restoreDefaults();
+        authPane.refresh();
     }
 
     /**
-     * Safely retrieves a string from the resource bundle, returning a fallback if the key is missing or the value is blank.
-     *  
-     * @param bundle - Resource bundle to query
-     * @param key - Key to look up
+     * Safely retrieves a string from the resource bundle, returning a fallback if
+     * the key is missing or the value is blank.
+     * 
+     * @param bundle   - Resource bundle to query
+     * @param key      - Key to look up
      * @param fallback - Fallback string if key is missing or value is blank
      * @return The string from the bundle or the fallback
      */
@@ -245,12 +281,14 @@ public class PreferencesDialog {
                     return value;
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return fallback;
     }
 
     /**
-     * Returns the language code corresponding to the given index in the supported languages array.
+     * Returns the language code corresponding to the given index in the supported
+     * languages array.
      * 
      * @param index - Index of the language in the supported languages array
      * @return Language code (e.g., "en", "pt") or "en" if index is out of bounds
@@ -263,10 +301,12 @@ public class PreferencesDialog {
     }
 
     /**
-     * Returns the index of the given language code in the supported languages array, or 0 if not found.
+     * Returns the index of the given language code in the supported languages
+     * array, or 0 if not found.
      * 
      * @param code - Language code to look up (e.g., "en", "pt")
-     * @return Index of the language code in the supported languages array, or 0 if not found
+     * @return Index of the language code in the supported languages array, or 0 if
+     *         not found
      */
     private int languageIndexFromCode(String code) {
         if (code == null) {
@@ -290,56 +330,76 @@ public class PreferencesDialog {
         if (languageComboBox == null) {
             return;
         }
-        int idx = languageIndexFromCode(code);
-        languageComboBox.getSelectionModel().select(idx);
+        languageComboBox.getSelectionModel().select(languageIndexFromCode(code));
     }
 
     /**
      * Applies pending changes.
+     * 
+     * @param showConfirmation - Whether to show a confirmation dialog after applying changes
      */
-    private void applyChanges() {
+    private void applyChanges(boolean showConfirmation) {
+        System.out.println("[PreferencesDialog] Saving preference changes");
+
         if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
             onDirectoryChanged.accept(pendingDirectory);
         }
         if (pendingLanguage != null && onLanguageChanged != null) {
             onLanguageChanged.accept(pendingLanguage);
         }
+        authController.apply();
+
+        System.out.println("[PreferencesDialog] Preference changes saved successfully");
+        if (showConfirmation) {
+            showPreferencesSavedDialog();
+        }
     }
 
     /**
-     * Centers child window.
-     * 
-     * @param owner - Owner stage
-     * @param child - Child stage
+     * Shows a confirmation dialog indicating that preferences have been saved successfully.
      */
-    private void centerWindow(Stage owner, Stage child) {
-        child.initOwner(owner);
-        child.setOnShown(ev -> {
-            child.setX(owner.getX() + (owner.getWidth() - child.getWidth()) / 2);
-            child.setY(owner.getY() + (owner.getHeight() - child.getHeight()) / 2);
-        });
+    private void showPreferencesSavedDialog() {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(messages.getString("preferences.saved.title"));
+        alert.setHeaderText(messages.getString("preferences.saved.header"));
+        alert.setContentText(messages.getString("preferences.saved.body"));
+        if (parentStage != null) {
+            alert.initOwner(parentStage);
+        }
+        alert.showAndWait();
     }
 
     /**
      * Shows the dialog.
      */
     public void show() {
-        if (openStage != null && openStage.isShowing()) {
+        if (!forceAuthSetup && openStage != null && openStage.isShowing()) {
             openStage.toFront();
             openStage.requestFocus();
             return;
         }
 
         Stage settingsStage = new Stage();
-        openStage = settingsStage;
+        if (!forceAuthSetup) {
+            openStage = settingsStage;
+        }
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
-        settingsStage.setTitle(messages.getString("preferences.title"));
+        settingsStage.setTitle(forceAuthSetup
+                ? messages.getString("preferences.auth.required.title")
+                : messages.getString("preferences.title"));
         settingsStage.setResizable(false);
+
+        if (forceAuthSetup) {
+            settingsStage.initModality(Modality.APPLICATION_MODAL);
+            settingsStage.initStyle(StageStyle.UNDECORATED);
+        }
 
         VBox generalBox = createLanguageBox(messages);
         VBox downloadsBox = createDownloadsBox(messages);
         ScrollPane setupScroll = createSetupBox(messages);
+        ScrollPane authScroll = authPane.build();
 
         TabPane tabPane = new TabPane();
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -347,25 +407,62 @@ public class PreferencesDialog {
         Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
         Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
         Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupScroll);
-        tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab);
-
-        Button restoreBtn = new Button(messages.containsKey("preferences.restore") ? messages.getString("preferences.restore") : "Restore defaults");
-        Button applyBtn   = new Button(messages.containsKey("preferences.apply")   ? messages.getString("preferences.apply")   : "Apply");
-        Button cancelBtn  = new Button(messages.containsKey("preferences.cancel")  ? messages.getString("preferences.cancel")  : "Cancel");
-        Button okBtn      = new Button(messages.containsKey("preferences.ok")      ? messages.getString("preferences.ok")      : "OK");
+        Tab authTab = new Tab(messages.getString("preferences.tab.auth"), authScroll);
+        tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab, authTab);
+        if (forceAuthSetup || (focusAuthPlatform != null && !focusAuthPlatform.isBlank())) {
+            tabPane.getSelectionModel().select(authTab);
+        }
+        Button restoreBtn = new Button(
+                messages.containsKey("preferences.restore") ? messages.getString("preferences.restore")
+                        : "Restore defaults");
+        Button applyBtn = new Button(
+                messages.containsKey("preferences.apply") ? messages.getString("preferences.apply") : "Apply");
+        Button cancelBtn = new Button(
+                messages.containsKey("preferences.cancel") ? messages.getString("preferences.cancel") : "Cancel");
+        Button okBtn = new Button(messages.containsKey("preferences.ok") ? messages.getString("preferences.ok") : "OK");
 
         restoreBtn.setOnAction(e -> restoreDefaults());
-        applyBtn.setOnAction(e -> applyChanges());
-        cancelBtn.setOnAction(e -> settingsStage.close());
-        okBtn.setOnAction(e -> { applyChanges(); settingsStage.close(); });
+        applyBtn.setOnAction(e -> applyChanges(true));
+        cancelBtn.setOnAction(e -> {
+            authController.cancelPending();
+            settingsStage.close();
+        });
+        okBtn.setOnAction(e -> {
+            applyChanges(false);
+            settingsStage.close();
+        });
+        commitButtons.add(applyBtn);
+        commitButtons.add(okBtn);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        ToolBar bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
+        ToolBar bottomBar;
+        if (forceAuthSetup) {
+            Button configureBtn = new Button(messages.getString("preferences.auth.required.configure"));
+            Button skipBtn = new Button(messages.getString("preferences.auth.required.skip"));
+            configureBtn.setOnAction(e -> {
+                applyChanges(false);
+                authController.completeSetup();
+                settingsStage.close();
+            });
+            skipBtn.setOnAction(e -> {
+                authController.skipSetup();
+                settingsStage.close();
+            });
+            commitButtons.add(configureBtn);
+            bottomBar = new ToolBar(spacer, skipBtn, configureBtn);
+        } else {
+            bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
+        }
+        authPane.setBusyListener(busy -> commitButtons.forEach(button -> button.setDisable(busy)));
         bottomBar.setPadding(new Insets(4, 8, 4, 8));
-
         VBox root = new VBox(tabPane, bottomBar);
-
+        if (forceAuthSetup) {
+            Label required = new Label(messages.getString("preferences.auth.required.body"));
+            required.setWrapText(true);
+            required.setPadding(new Insets(10, 12, 0, 12));
+            root.getChildren().add(0, required);
+        }
         tabPane.setMaxHeight(Double.MAX_VALUE);
         VBox.setVgrow(tabPane, Priority.ALWAYS);
         VBox.setVgrow(bottomBar, Priority.NEVER);
@@ -373,25 +470,47 @@ public class PreferencesDialog {
         bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
         bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
         root.setPadding(Insets.EMPTY);
-
-        Scene settingsScene = new Scene(root, 480, 240);
+        Scene settingsScene = new Scene(root, 480, forceAuthSetup ? 230 : 300);
+        if (forceAuthSetup) {
+            settingsScene.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                if (ev.getCode() == KeyCode.ESCAPE) {
+                    ev.consume();
+                }
+            });
+        }
         settingsStage.setScene(settingsScene);
         settingsStage.initOwner(parentStage);
-        centerWindow(parentStage, settingsStage);
+        DialogUtils.centerDialog(parentStage, settingsStage);
+        if (forceAuthSetup) {
+            settingsStage.setOnCloseRequest(e -> e.consume());
+        }
+
+        settingsStage.setOnHiding(e -> authController.cancelPending());
         settingsStage.setOnHidden(e -> {
             if (openStage == settingsStage) {
                 openStage = null;
             }
         });
 
+        settingsStage.setOnShown(e -> {
+            if (focusAuthPlatform != null) {
+                authPane.focusPlatform(focusAuthPlatform);
+            }
+        });
+
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
-            settingsStage.setTitle(newRes.getString("preferences.title"));
+            settingsStage.setTitle(forceAuthSetup
+                    ? newRes.getString("preferences.auth.required.title")
+                    : newRes.getString("preferences.title"));
             generalTab.setText(newRes.getString("preferences.tab.general"));
             downloadsTab.setText(newRes.getString("preferences.tab.download"));
             setupTab.setText(newRes.getString("preferences.tab.setup"));
-            restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore") : "Restore defaults");
+            authTab.setText(newRes.getString("preferences.tab.auth"));
+            restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore")
+                    : "Restore defaults");
             applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
-            cancelBtn.setText(newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
+            cancelBtn.setText(
+                    newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
             okBtn.setText(newRes.containsKey("preferences.ok") ? newRes.getString("preferences.ok") : "OK");
         });
 

@@ -2,6 +2,7 @@ package org.natmp3.controller.services.validation;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -32,7 +33,7 @@ public class QualityService {
      * @param q Quality label (e.g., "1080p", "720p")
      * @return Height in pixels or null if not recognized
      */
-    public Integer targetHeightFromQuality(String q) {
+    public static Integer targetHeightFromQuality(String q) {
         if (q == null) return null;
         Matcher m = Pattern.compile("(\\d{3,4})\\s*p").matcher(q.toLowerCase());
         if (m.find()) return Integer.parseInt(m.group(1));
@@ -45,30 +46,35 @@ public class QualityService {
      * @param url - Video URL
      * @return List of available heights in pixels
      */
-    public List<Integer> probeAvailableHeights(String url) {
+    public static List<Integer> probeAvailableHeights(String url) {
         List<Integer> heights = new ArrayList<>();
         try {
             String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
             if (ytDlpPath == null) {
+                System.err.println("[QualityService] yt-dlp path is NULL!");
                 return heights;
             }
-            ProcessBuilder pb = new ProcessBuilder(ytDlpPath, "-F", url);
+            List<String> args = new ArrayList<>();
+            args.add(ytDlpPath);
+            args.add("--dump-json");
+            args.add("--no-playlist");
+            args.add("--extractor-args");
+            args.add("youtube:player_client=ios,android");
+            args.add(url);
+            ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process p = pb.start();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))){
                 String line;
+                Pattern heightPattern = Pattern.compile("\"height\"\\s*:\\s*(\\d+)");
                 while ((line = r.readLine()) != null) {
-                    int xIdx = line.indexOf('x');
-                    if (xIdx > 0) {
-                        String tail = line.substring(xIdx + 1).trim();
-                        int end = 0;
-                        while (end < tail.length() && Character.isDigit(tail.charAt(end))) end++;
-                        if (end > 0) {
-                            try { heights.add(Integer.parseInt(tail.substring(0, end))); } catch (NumberFormatException ignored) {}
-                        }
-                    } else {
-                        Matcher m = Pattern.compile("(\\d{3,4})p").matcher(line);
-                        if (m.find()) heights.add(Integer.parseInt(m.group(1)));
+                    // System.out.println("[QualityService] yt-dlp -F: " + line);
+                    Matcher mHeight = heightPattern.matcher(line);
+                    while (mHeight.find()) {
+                        try {
+                            int h = Integer.parseInt(mHeight.group(1));
+                            if(h>0) heights.add(h);
+                        } catch (NumberFormatException ignored) {}
                     }
                 }
             }
@@ -87,7 +93,7 @@ public class QualityService {
      * @param wanted - Desired height
      * @return Closest available height
      */
-    public int chooseClosestHeight(List<Integer> available, int wanted) {
+    public static int chooseClosestHeight(List<Integer> available, int wanted) {
         if (available == null || available.isEmpty()) return wanted;
         int best = available.get(0);
         int diff = Math.abs(best - wanted);
@@ -103,7 +109,7 @@ public class QualityService {
      * 
      * @param h - Height in pixels
      */
-    public String qualityLabelForHeight(int h) {
+    public static String qualityLabelForHeight(int h) {
         return switch (h) {
             case 2160 -> "2160p";
             case 1440 -> "1440p";

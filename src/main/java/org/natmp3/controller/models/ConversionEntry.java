@@ -17,6 +17,7 @@ public class ConversionEntry{
     private String duration; // format "mm:ss" or "hh:mm:ss"
     private String quality;
     private String format;
+    private String sizeDisplay;
 
     /**
      * Constructor for ConversionEntry
@@ -65,6 +66,8 @@ public class ConversionEntry{
     public void setQuality(String quality) { this.quality = quality; } 
     public String getFormat() { return format; }
     public void setFormat(String format) { this.format = format; }
+    public String getSizeDisplay() { return sizeDisplay; }
+    public void setSizeDisplay(String sizeDisplay) { this.sizeDisplay = sizeDisplay; }
 
     /*
      * Print FFmpeg metadata details

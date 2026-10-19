@@ -2,6 +2,9 @@ package org.natmp3.controller.services.playlist;
 
 import org.json.JSONObject;
 import org.natmp3.config.BinaryExtractor;
+import org.natmp3.controller.services.conversion.YtDlpService;
+import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.services.validation.UrlValidator;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +15,7 @@ import java.util.List;
  * PlaylistProcessor handles extraction and processing of playlist URLs.
  */
 public class PlaylistProcessor {
+    private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
     
     /**
      * Extracts individual video URLs from a playlist URL
@@ -25,18 +29,36 @@ public class PlaylistProcessor {
         if (ytDlpPath == null || ytDlpPath.isBlank()) {
             throw new IllegalStateException("yt-dlp binary not found.");
         }
-        ProcessBuilder pb = new ProcessBuilder(
-            ytDlpPath, "--flat-playlist", "--dump-json", playlistUrl
-        );
+        List<String> args = new ArrayList<>();
+        args.add(ytDlpPath);
+        args.add("--flat-playlist");
+        args.add("--dump-json");
+        args.add("--cookies");
+        args.add("cookies.txt");
+        ytDlpService.injectPlatformAuthArgs(playlistUrl, args);
+        ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
+        args.add(playlistUrl);
+
+        ProcessBuilder pb = new ProcessBuilder(args);
         pb.redirectErrorStream(true);
         Process process = pb.start();
         
         BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
         String line;
         List<String> videoUrls = new ArrayList<>();
+        boolean authAccessFailure = false;
         
         while ((line = reader.readLine()) != null) {
-            if (!line.trim().startsWith("{")) {
+            String trimmed = line.trim();
+            String lower = trimmed.toLowerCase();
+            if (lower.contains("the caller does not have permission")
+                || lower.contains("http error 403")
+                || lower.contains("login required")
+                || lower.contains("private")) {
+                authAccessFailure = true;
+            }
+
+            if (!trimmed.startsWith("{")) {
                 System.out.println("Ignore non-JSON: " + line);
                 continue;
             }
@@ -48,7 +70,10 @@ public class PlaylistProcessor {
             }
         }
         
-        process.waitFor();
+        int exitCode = process.waitFor();
+        if (videoUrls.isEmpty() && (authAccessFailure || exitCode != 0)) {
+            throw new IllegalStateException("Authentication required or access denied for this playlist.");
+        }
         return videoUrls;
     }
 
@@ -64,9 +89,18 @@ public class PlaylistProcessor {
             if (ytDlpPath == null || ytDlpPath.isBlank()) {
                 throw new IllegalStateException("yt-dlp binary not found.");
             }
-            ProcessBuilder pb = new ProcessBuilder(
-                ytDlpPath, "--flat-playlist", "--print", "%(playlist_title)s", playlistUrl
-            );
+            List<String> args = new ArrayList<>();
+            args.add(ytDlpPath);
+            args.add("--flat-playlist");
+            args.add("--print");
+            args.add("%(playlist_title)s");
+            args.add("--cookies");
+            args.add("cookies.txt");
+            ytDlpService.injectPlatformAuthArgs(playlistUrl, args);
+            ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
+            args.add(playlistUrl);
+
+            ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process process = pb.start();
 

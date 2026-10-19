@@ -79,7 +79,7 @@ public class HistoryService {
                         boolean deleted = f.delete();
                         if (!deleted) {
                             try {
-                                java.nio.file.Files.delete(f.toPath());
+                                Files.delete(f.toPath());
                             } catch (Exception ignore) {}
                         }
                     }
@@ -208,7 +208,7 @@ public class HistoryService {
                         if (targetVideoId != null && targetRunToken != null
                                 && diskNameLower.contains("_" + targetVideoId + "_")
                                 && diskNameLower.endsWith("_" + targetRunToken + targetExt)) {
-                            System.out.println("[HistoryService] Real file matched by id/token safely: " + diskFile.getName());
+                            // System.out.println("[HistoryService] Real file matched by id/token safely: " + diskFile.getName());
                             return diskFile;
                         }
 
@@ -232,7 +232,7 @@ public class HistoryService {
                         }
                         
                         if (isMatch || MediaFileHelper.calculateJaccardSimilarity(cleanTarget, cleanDiskName) > 0.82) {
-                            System.out.println("[HistoryService] Real file matched by similarity safely: " + diskFile.getName());
+                            // System.out.println("[HistoryService] Real file matched by similarity safely: " + diskFile.getName());
                             return diskFile;
                         }
                     }
