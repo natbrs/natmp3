@@ -9,7 +9,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -344,10 +346,10 @@ public class CoverArtService {
         try {
             // Create a temporary copy of the source thumbnail to ensure safe cropping
             tempCopy = File.createTempFile("natmp3_thumb_", ".jpg");
-            java.nio.file.Files.copy(
+            Files.copy(
                     sourceThumb.toPath(),
                     tempCopy.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    StandardCopyOption.REPLACE_EXISTING);
 
             String saved = thumbnailManager.cropAndSaveThumbnailFromFile(
                     tempCopy,

@@ -24,3 +24,28 @@
     -fx-font-weight: bold;
 }
 .view-logs-link { -fx-underline: true; -fx-cursor: hand; -fx-padding: 0 24 0 0; }
+
+.list-view .virtual-flow .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 0;
+    -fx-min-width: 0;
+    -fx-max-width: 0;
+}
+
+.list-view .virtual-flow .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.list-view .virtual-flow .scroll-bar:vertical .thumb {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.list-view .virtual-flow .scroll-bar:vertical .increment-button,
+.list-view .virtual-flow .scroll-bar:vertical .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-pref-height: 0;
+    -fx-pref-width: 0;
+}

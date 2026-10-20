@@ -99,9 +99,16 @@ public class ChromiumWarningDialog {
         }
 
         dialog.setScene(scene);
-        if (centerDialogFunction != null) {
-            centerDialogFunction.accept(parentStage, dialog);
-        }
+
+        dialog.setOnShown(ev -> {
+            if (centerDialogFunction != null) {
+                centerDialogFunction.accept(parentStage, dialog);
+            } else if (parentStage != null) {
+                dialog.setX(parentStage.getX() + (parentStage.getWidth() - dialog.getWidth()) / 2);
+                dialog.setY(parentStage.getY() + (parentStage.getHeight() - dialog.getHeight()) / 2);
+            }
+        });
+
         dialog.showAndWait();
 
         return userChoice[0];

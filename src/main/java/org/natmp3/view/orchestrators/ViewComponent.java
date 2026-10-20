@@ -1,5 +1,6 @@
 package org.natmp3.view.orchestrators;
 
+import javafx.collections.ListChangeListener;
 import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
@@ -125,7 +126,7 @@ public class ViewComponent {
         if (converterController == null || filterBar == null || showCountersItem == null) return;
 
         converterController.getConversionHistory().addListener(
-            (javafx.collections.ListChangeListener<ConversionEntry>) c -> {
+            (ListChangeListener<ConversionEntry>) c -> {
                 filterBar.updateFilterCounts(converterController, showCountersItem);
             }
         );

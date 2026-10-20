@@ -4,6 +4,7 @@ import org.natmp3.view.components.InputArea;
 import org.natmp3.view.orchestrators.ViewComponent;
 
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /*
@@ -36,13 +37,14 @@ public class LayoutBuilder {
     public BorderPane buildMainLayout(Runnable handlePasteUrlFromClipboard) {
         BorderPane root = new BorderPane();
         VBox topBox = inputArea.buildInputArea(handlePasteUrlFromClipboard);
-        
+
+        VBox centerBox = new VBox(0, topBox, viewComponent.getFilterBar().getFilterBar(),
+                viewComponent.getHistoryListView());
+
+        VBox.setVgrow(viewComponent.getHistoryListView(), Priority.ALWAYS);
         root.setTop(menuBarBuilder.build());
-        root.setCenter(new VBox(0, topBox, 
-            viewComponent.getFilterBar().getFilterBar(), 
-            viewComponent.getHistoryListView()));
+        root.setCenter(centerBox);
         root.setBottom(viewComponent.getFooterBar().getFooter());
-        
         return root;
     }
 }
