@@ -237,7 +237,7 @@ public final class AuthDialog {
             if (activeStage != null) {
                 alert.initOwner(activeStage);
             }
-
+            DialogUtils.applyTheme(alert);
             alert.showAndWait();
         });
     }
@@ -276,7 +276,7 @@ public final class AuthDialog {
             if (activeStage != null) {
                 alert.initOwner(activeStage);
             }
-
+            DialogUtils.applyTheme(alert);
             alert.showAndWait();
         });
     }

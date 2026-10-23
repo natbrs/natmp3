@@ -8,6 +8,7 @@ import java.text.MessageFormat;
 import java.util.ResourceBundle;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.view.utils.DialogUtils;
 
 /*
  * DuplicateDialog class to show duplicate conversion warnings.
@@ -42,6 +43,7 @@ public final class DuplicateDialog {
         ButtonType okBtn = new ButtonType(msg.getString("duplicate.ok"), ButtonBar.ButtonData.OK_DONE);
         alert.getButtonTypes().setAll(openFolderBtn, okBtn);
 
+        DialogUtils.applyTheme(alert);
         alert.showAndWait().ifPresent(response -> {
             if (response == openFolderBtn && onOpenDownloads != null) {
                 onOpenDownloads.run();

@@ -171,6 +171,7 @@ public final class EditMetadataDialog {
         double height = 320;
 
         Scene scene = new Scene(root, width, height);
+        DialogUtils.applyTheme(scene);
         dlg.setScene(scene);
 
         final Result[] resultHolder = new Result[1];

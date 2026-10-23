@@ -94,7 +94,7 @@ public final class ManualCookieDialog {
         try {
             scene.getStylesheets().add(ManualCookieDialog.class.getResource("/styles/dialogs.css").toExternalForm());
         } catch (Exception ignored) {}
-
+        DialogUtils.applyTheme(scene);
         dialogStage.setScene(scene);
 
         if (owner != null) {

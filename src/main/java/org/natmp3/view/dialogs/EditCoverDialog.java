@@ -7,6 +7,7 @@ import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.CoverEditService;
 import org.natmp3.view.components.CropperPane;
+import org.natmp3.view.utils.DialogUtils;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -167,6 +168,7 @@ public final class EditCoverDialog {
         VBox.setVgrow(content, Priority.ALWAYS);
 
         Scene scene = new Scene(root, 520, 380);
+        DialogUtils.applyTheme(scene);
         dlg.setScene(scene);
         dlg.showAndWait();
         return resultPath[0];
