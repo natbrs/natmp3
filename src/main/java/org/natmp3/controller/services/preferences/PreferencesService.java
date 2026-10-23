@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
+import java.util.prefs.Preferences;
 import org.natmp3.controller.storage.AuthPreferencesRepository;
 
 /**
@@ -23,21 +23,68 @@ public class PreferencesService {
 
     // Constant for "none" browser option
     public static final String BROWSER_NONE = "none";
+
     private final AuthPreferencesRepository authRepo;
+    private final Preferences prefs = Preferences.userNodeForPackage(PreferencesService.class);
+    
+    private static final String PREF_LANGUAGE = "app_language";
+    private static final String PREF_THEME = "app_theme";
+
+    /**
+     * Sets the application's language preference.
+     * 
+     * @param languageCode - The language code to set for the application (e.g., "en", "pt", "auto").
+     */
+    public void setAppLanguage(String languageCode) {
+        if (languageCode == null || languageCode.isBlank()) {
+            languageCode = "auto";
+        }
+        prefs.put(PREF_LANGUAGE, languageCode.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Retrieves the application's current language preference.
+     * 
+     * @return The language code currently set for the application (e.g., "en", "pt", "auto").
+     */
+    public String getAppLanguage() {
+        return prefs.get(PREF_LANGUAGE, "auto");
+    }
+
+    /**
+     * Sets the application's theme preference.
+     * 
+     * @param themeCode - The theme code to set for the application (e.g., "system", "light", "dark").
+     */
+    public void setAppTheme(String themeCode) {
+        if (themeCode == null || themeCode.isBlank()) {
+            themeCode = "system";
+        }
+        prefs.put(PREF_THEME, themeCode.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Retrieves the application's current theme preference (returns "system" by default).
+     * 
+     * @return The theme code currently set for the application (e.g., "system", "light", "dark").
+     */
+    public String getAppTheme() {
+        return prefs.get(PREF_THEME, "system");
+    }
 
     /**
      * Supported platform keys for authentication preferences.
      */
     public static final List<String> PLATFORM_KEYS = List.of(
-        PLATFORM_YOUTUBE,
-        PLATFORM_TIKTOK,
-        PLATFORM_VIMEO,
-        PLATFORM_SOUNDCLOUD,
-        PLATFORM_INSTAGRAM,
-        PLATFORM_FACEBOOK,
-        PLATFORM_TWITTER
+            PLATFORM_YOUTUBE,
+            PLATFORM_TIKTOK,
+            PLATFORM_VIMEO,
+            PLATFORM_SOUNDCLOUD,
+            PLATFORM_INSTAGRAM,
+            PLATFORM_FACEBOOK,
+            PLATFORM_TWITTER
     );
-    
+
     /**
      * Constructor for PreferencesService.
      */
@@ -106,7 +153,7 @@ public class PreferencesService {
         setPlatformBrowsers(map);
     }
 
-    /**
+     /**
      * Retrieves the configured browser for a specific platform from the authentication preferences.
      * 
      * @param platformKey - The key of the platform for which to retrieve the browser.

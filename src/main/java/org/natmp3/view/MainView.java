@@ -34,7 +34,6 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.scene.Node;
 
-import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
@@ -55,6 +54,7 @@ public class MainView extends Application {
     private MainViewHandler eventHandler;
     private ToolPathService toolPathService;
     private PreferencesService preferencesService;
+    private Scene mainScene;
     private static final long CHROMIUM_RECHECK_MILLIS = TimeUnit.HOURS.toMillis(12);
     private static final long SESSION_CHECK_INTERVAL_SECONDS = 60;
     private static final long FOCUS_RECHECK_MIN_MILLIS = TimeUnit.SECONDS.toMillis(15);
@@ -80,12 +80,29 @@ public class MainView extends Application {
     @Override
     public void start(Stage primaryStage) {
         AppInitial.initialize(primaryStage);
+        preferencesService = new PreferencesService();
+
+        String savedLang = preferencesService.getAppLanguage();
+        if (savedLang != null && !savedLang.isBlank()) {
+            LanguageConfig.getInstance().setLanguage(savedLang);
+        }
+
+        if (preferencesService != null) {
+            String savedTheme = preferencesService.getAppTheme();
+            applyTheme(savedTheme);
+        }
         initializeComponents(primaryStage);
         ConverterController converterController = createControllerWithListView(primaryStage);
 
         Scene scene = buildScene();
-        primaryStage.setScene(scene);
+        this.mainScene = scene;
 
+        if (preferencesService != null) {
+            String savedTheme = preferencesService.getAppTheme();
+            applyTheme(savedTheme);
+        }
+        
+        primaryStage.setScene(scene);
         primaryStage.setMinWidth(AppConfig.WINDOW_WIDTH);
         primaryStage.setMinHeight(AppConfig.WINDOW_HEIGHT);
 
@@ -111,9 +128,9 @@ public class MainView extends Application {
         });
         AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
         primaryStage.show();
-
         primaryStage.setMinWidth(primaryStage.getWidth());
         primaryStage.setMinHeight(primaryStage.getHeight());
+        updateUILanguage();
 
         Platform.runLater(() -> {
             if (preferencesService != null && preferencesService.isFirstRunAuthSetupRequired()) {
@@ -270,6 +287,23 @@ public class MainView extends Application {
         
         return controller;
     }
+
+    /**
+     * Apply the selected theme to the main scene.
+     * 
+     * @param themeCode - "system", "dark" ou "light"
+     */
+    public void applyTheme(String themeCode) {
+        if (mainScene == null) return;
+        mainScene.getStylesheets().removeIf(url -> url.contains("dark-theme.css"));
+
+        if ("dark".equalsIgnoreCase(themeCode)) {
+            var darkCssUrl = getClass().getResource("/styles/dark-theme.css");
+            if (darkCssUrl != null) {
+                mainScene.getStylesheets().add(darkCssUrl.toExternalForm());
+            }
+        }
+    }
     
     /**
      * Builds and returns the main scene.
@@ -303,6 +337,7 @@ public class MainView extends Application {
                 viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
             },
             this::applyLanguageCode,
+            this::applyTheme,
             toolPathService,
             preferencesService,
             false,
@@ -326,6 +361,7 @@ public class MainView extends Application {
                 viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
             },
             this::applyLanguageCode,
+            this::applyTheme,
             toolPathService,
             preferencesService,
             false,
@@ -340,23 +376,7 @@ public class MainView extends Application {
      * @param languageCode - The language code to apply (e.g., "en", "pt", "de").
      */
     private void applyLanguageCode(String languageCode) {
-        if ("pt".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("pt", "BR"));
-        } else if ("de".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("de", "DE"));
-        } else if ("es".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("es", "ES"));
-        } else if ("fr".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("fr", "FR"));
-        } else if ("ja".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("ja", "JP"));
-        } else if ("ru".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("ru", "RU"));
-        } else if ("zh".equalsIgnoreCase(languageCode)) {
-            LanguageConfig.getInstance().setLanguage(new Locale("zh", "CN"));
-        } else {
-            LanguageConfig.getInstance().setLanguage(new Locale("en", "US"));
-        }
+        LanguageConfig.getInstance().setLanguage(languageCode);
         updateUILanguage();
     }
 

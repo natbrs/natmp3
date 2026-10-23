@@ -1,6 +1,7 @@
 package org.natmp3.view.dialogs;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.view.utils.DialogUtils;
 
 import java.text.MessageFormat;
 import java.util.ResourceBundle;
@@ -97,9 +98,8 @@ public class ChromiumWarningDialog {
                     ChromiumWarningDialog.class.getResource("/styles/dialogs.css").toExternalForm());
         } catch (Exception ignored) {
         }
-
+        DialogUtils.applyTheme(scene);
         dialog.setScene(scene);
-
         dialog.setOnShown(ev -> {
             if (centerDialogFunction != null) {
                 centerDialogFunction.accept(parentStage, dialog);
@@ -108,9 +108,7 @@ public class ChromiumWarningDialog {
                 dialog.setY(parentStage.getY() + (parentStage.getHeight() - dialog.getHeight()) / 2);
             }
         });
-
         dialog.showAndWait();
-
         return userChoice[0];
     }
 }

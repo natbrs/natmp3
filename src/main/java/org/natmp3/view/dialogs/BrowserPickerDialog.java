@@ -107,6 +107,7 @@ public class BrowserPickerDialog {
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }
+        DialogUtils.applyTheme(scene);
         stage.setScene(scene);
         stage.setOnShown(e -> DialogUtils.centerDialog(owner, stage));
 

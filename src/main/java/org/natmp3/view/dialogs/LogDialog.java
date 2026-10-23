@@ -18,6 +18,7 @@ import java.util.ResourceBundle;
 
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.view.utils.DialogUtils;
 
 /*
  * Dialog for displaying log information related to a conversion entry.
@@ -102,6 +103,7 @@ public final class LogDialog {
 
         VBox root = new VBox(logArea, bottomBar);
         Scene scene = new Scene(root);
+        DialogUtils.applyTheme(scene);
         logStage.setScene(scene);
         if (owner != null) {
             logStage.initOwner(owner);

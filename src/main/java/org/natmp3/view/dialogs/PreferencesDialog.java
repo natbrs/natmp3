@@ -1,6 +1,7 @@
 package org.natmp3.view.dialogs;
 
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
@@ -17,13 +18,13 @@ import javafx.stage.StageStyle;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
 
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.services.preferences.AuthSetupController;
+import org.natmp3.controller.services.preferences.PreferencesHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.view.components.AuthSettingsPane;
@@ -31,7 +32,8 @@ import org.natmp3.view.components.ToolStatusRow;
 import org.natmp3.view.utils.DialogUtils;
 
 /**
- * PreferencesDialog manages download directory, UI language and authentication settings.
+ * PreferencesDialog manages download directory, UI language and authentication
+ * settings.
  */
 public class PreferencesDialog {
     private static Stage openStage;
@@ -39,26 +41,26 @@ public class PreferencesDialog {
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
     private final Consumer<String> onLanguageChanged;
+    private final Consumer<String> onThemeChanged;
+    private final PreferencesService preferencesService;
+    private Scene settingsScene;
+    private final String originalLanguage;
+    private final String originalTheme;
     private final ToolPathService toolPathService;
     private final boolean forceAuthSetup;
     private final String focusAuthPlatform;
     private final AuthSetupController authController;
     private final AuthSettingsPane authPane;
+    private ComboBox<String> themeComboBox;
 
     private String pendingDirectory;
     private String pendingLanguage;
+    private String pendingTheme = "system";
 
     private ComboBox<String> languageComboBox;
     private TextField directoryField;
 
     private final List<Button> commitButtons = new ArrayList<>();
-
-    /**
-     * Supported language codes for the application.
-     */
-    private static final String[] SUPPORTED_LANGUAGE_CODES = {
-            "en", "pt", "es", "fr", "de", "ja", "ru", "zh"
-    };
 
     /**
      * Constructs the Preferences dialog.
@@ -70,8 +72,8 @@ public class PreferencesDialog {
      */
     public PreferencesDialog(Stage parentStage, String initialDirectory,
             Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
-            ToolPathService toolPathService) {
-        this(parentStage, initialDirectory, onDirectoryChanged, onLanguageChanged,
+            Consumer<String> onThemeChanged, ToolPathService toolPathService) {
+        this(parentStage, initialDirectory, onDirectoryChanged, onLanguageChanged, onThemeChanged,
                 toolPathService, new PreferencesService(), false, null);
     }
 
@@ -87,40 +89,26 @@ public class PreferencesDialog {
      * @param forceAuthSetup     - Whether to force authentication setup
      * @param focusAuthPlatform  - Platform key to focus on for authentication
      */
-    public PreferencesDialog(Stage parentStage, String initialDirectory,
-            Consumer<String> onDirectoryChanged, Consumer<String> onLanguageChanged,
-            ToolPathService toolPathService,
-            PreferencesService preferencesService,
-            boolean forceAuthSetup,
-            String focusAuthPlatform) {
+    public PreferencesDialog(Stage parentStage, String initialDirectory, Consumer<String> onDirectoryChanged,
+            Consumer<String> onLanguageChanged, Consumer<String> onThemeChanged, ToolPathService toolPathService,
+            PreferencesService preferencesService, boolean forceAuthSetup, String focusAuthPlatform) {
         this.parentStage = parentStage;
         this.onDirectoryChanged = onDirectoryChanged;
         this.onLanguageChanged = onLanguageChanged;
+        this.onThemeChanged = onThemeChanged;
         this.toolPathService = toolPathService;
+        this.preferencesService = preferencesService;
         this.forceAuthSetup = forceAuthSetup;
         this.focusAuthPlatform = focusAuthPlatform;
         this.authController = new AuthSetupController(preferencesService);
         this.authPane = new AuthSettingsPane(parentStage, authController);
-
-        ResourceBundle msg = LanguageConfig.getInstance().getResources();
-        String curCode = msg.getLocale().getLanguage().toLowerCase();
         this.pendingDirectory = initialDirectory;
-        this.pendingLanguage = isSupportedLanguage(curCode) ? curCode : "en";
-    }
-
-    /**
-     * Checks whether a language code is one of the supported languages.
-     * 
-     * @param code - Lowercase language code
-     * @return true if the application has translations for the language
-     */
-    private static boolean isSupportedLanguage(String code) {
-        for (String supported : SUPPORTED_LANGUAGE_CODES) {
-            if (supported.equals(code)) {
-                return true;
-            }
-        }
-        return false;
+        String savedLang = preferencesService.getAppLanguage();
+        this.originalLanguage = (savedLang != null && !savedLang.isBlank()) ? savedLang : "auto";
+        this.pendingLanguage = this.originalLanguage;
+        String savedTheme = preferencesService.getAppTheme();
+        this.originalTheme = (savedTheme != null && !savedTheme.isBlank()) ? savedTheme : "system";
+        this.pendingTheme = this.originalTheme;
     }
 
     /**
@@ -129,29 +117,62 @@ public class PreferencesDialog {
      * @param messages - Resource bundle
      * @return VBox language section
      */
-    private VBox createLanguageBox(ResourceBundle messages) {
+    private VBox createGeneralBox(ResourceBundle messages) {
+        // Language settings
         Label languageLabel = new Label(messages.getString("preferences.language"));
         languageComboBox = new ComboBox<>();
-        languageComboBox.setPrefWidth(170);
-
+        languageComboBox.setPrefWidth(200);
         rebuildLanguageItems(messages);
-
         languageComboBox.setOnAction(e -> {
             int selectedIndex = languageComboBox.getSelectionModel().getSelectedIndex();
-            pendingLanguage = languageCodeFromIndex(selectedIndex);
+            pendingLanguage = PreferencesHelper.languageCodeFromIndex(selectedIndex);
         });
 
-        HBox languageBox = new HBox(2, languageComboBox);
-        VBox container = new VBox(10, languageLabel, languageBox);
+        HBox languageRow = new HBox(12, languageLabel, languageComboBox);
+        languageRow.setAlignment(Pos.CENTER_LEFT);
+        languageLabel.setMinWidth(110);
+
+        // Theme settings
+        Label themeLabel = new Label(PreferencesHelper.safeGet(messages, "preferences.theme", "Theme:"));
+        themeComboBox = new ComboBox<>();
+        themeComboBox.setPrefWidth(200);
+        rebuildThemeItems(messages);
+        themeComboBox.setOnAction(e -> {
+            int selectedIndex = themeComboBox.getSelectionModel().getSelectedIndex();
+            pendingTheme = PreferencesHelper.themeCodeFromIndex(selectedIndex);
+        });
+
+        HBox themeRow = new HBox(12, themeLabel, themeComboBox);
+        themeRow.setAlignment(Pos.CENTER_LEFT);
+        themeLabel.setMinWidth(110);
+
+        VBox container = new VBox(16, languageRow, themeRow);
         container.getStyleClass().add("settings-box");
         container.setPadding(new Insets(24, 24, 24, 24));
 
+        // Listen for changes in the language resources and update the UI accordingly
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
-            languageLabel.setText(safeGet(newRes, "preferences.language", "Language:"));
+            languageLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.language", "Language:"));
+            themeLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.theme", "Theme:"));
             rebuildLanguageItems(newRes);
+            rebuildThemeItems(newRes);
         });
 
         return container;
+    }
+
+    /**
+     * Rebuilds theme combo box items and selects based on pending theme.
+     * 
+     * @param messages - Resource bundle for labels
+     */
+    private void rebuildThemeItems(ResourceBundle messages) {
+        String systemLabel = PreferencesHelper.safeGet(messages, "preferences.theme.system", "Automatic (System)");
+        String lightLabel = PreferencesHelper.safeGet(messages, "preferences.theme.light", "Light");
+        String darkLabel = PreferencesHelper.safeGet(messages, "preferences.theme.dark", "Dark");
+
+        themeComboBox.getItems().setAll(systemLabel, lightLabel, darkLabel);
+        themeComboBox.getSelectionModel().select(PreferencesHelper.themeIndexFromCode(pendingTheme));
     }
 
     /**
@@ -206,7 +227,7 @@ public class PreferencesDialog {
         ToolStatusRow ytRow = new ToolStatusRow(
                 ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage);
 
-        VBox setupBox = new VBox(10, setupLabel, ffmpegRow, ytRow);
+        VBox setupBox = new VBox(10, ffmpegRow, ytRow);
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
 
@@ -230,6 +251,7 @@ public class PreferencesDialog {
      * @param messages - Resource bundle for labels
      */
     private void rebuildLanguageItems(ResourceBundle messages) {
+        String autoLabel = PreferencesHelper.safeGet(messages, "preferences.language.auto", "Automatic (System)");
         String deLabel = safeGet(messages, "preferences.language.de", "German");
         String enLabel = safeGet(messages, "preferences.language.en", "English");
         String esLabel = safeGet(messages, "preferences.language.es", "Spanish");
@@ -238,8 +260,9 @@ public class PreferencesDialog {
         String ptLabel = safeGet(messages, "preferences.language.pt", "Portuguese");
         String ruLabel = safeGet(messages, "preferences.language.ru", "Russian");
         String zhLabel = safeGet(messages, "preferences.language.zh", "Chinese");
-        languageComboBox.getItems().setAll(enLabel, ptLabel, esLabel, frLabel, deLabel, jaLabel, ruLabel, zhLabel);
-        selectLanguageByCode(pendingLanguage);
+        languageComboBox.getItems().setAll(autoLabel, enLabel, ptLabel, esLabel, frLabel, deLabel, jaLabel, ruLabel,
+                zhLabel);
+        languageComboBox.getSelectionModel().select(PreferencesHelper.languageIndexFromCode(pendingLanguage));
     }
 
     /**
@@ -247,18 +270,18 @@ public class PreferencesDialog {
      */
     private void restoreDefaults() {
         pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
-
-        // Detect system language and set pendingLanguage accordingly, defaulting to
-        // English if unsupported
-        String sysLang = Locale.getDefault().getLanguage().toLowerCase();
-        pendingLanguage = isSupportedLanguage(sysLang) ? sysLang : "en";
+        pendingLanguage = "auto";
+        pendingTheme = "system";
 
         // Update UI components to reflect restored defaults
         if (directoryField != null) {
             directoryField.setText(pendingDirectory);
         }
         if (languageComboBox != null) {
-            selectLanguageByCode(pendingLanguage);
+            languageComboBox.getSelectionModel().select(PreferencesHelper.languageIndexFromCode(pendingLanguage));
+        }
+        if (themeComboBox != null) {
+            themeComboBox.getSelectionModel().select(PreferencesHelper.themeIndexFromCode(pendingTheme));
         }
         authController.restoreDefaults();
         authPane.refresh();
@@ -287,68 +310,32 @@ public class PreferencesDialog {
     }
 
     /**
-     * Returns the language code corresponding to the given index in the supported
-     * languages array.
-     * 
-     * @param index - Index of the language in the supported languages array
-     * @return Language code (e.g., "en", "pt") or "en" if index is out of bounds
-     */
-    private String languageCodeFromIndex(int index) {
-        if (index >= 0 && index < SUPPORTED_LANGUAGE_CODES.length) {
-            return SUPPORTED_LANGUAGE_CODES[index];
-        }
-        return "en";
-    }
-
-    /**
-     * Returns the index of the given language code in the supported languages
-     * array, or 0 if not found.
-     * 
-     * @param code - Language code to look up (e.g., "en", "pt")
-     * @return Index of the language code in the supported languages array, or 0 if
-     *         not found
-     */
-    private int languageIndexFromCode(String code) {
-        if (code == null) {
-            return 0;
-        }
-        String normalized = code.toLowerCase();
-        for (int i = 0; i < SUPPORTED_LANGUAGE_CODES.length; i++) {
-            if (SUPPORTED_LANGUAGE_CODES[i].equals(normalized)) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
-    /**
-     * Selects the language in the combo box based on the given language code.
-     * 
-     * @param code - Language code to select (e.g., "en", "pt")
-     */
-    private void selectLanguageByCode(String code) {
-        if (languageComboBox == null) {
-            return;
-        }
-        languageComboBox.getSelectionModel().select(languageIndexFromCode(code));
-    }
-
-    /**
      * Applies pending changes.
      * 
-     * @param showConfirmation - Whether to show a confirmation dialog after applying changes
+     * @param showConfirmation - Whether to show a confirmation dialog after
+     *                         applying changes
      */
     private void applyChanges(boolean showConfirmation) {
         System.out.println("[PreferencesDialog] Saving preference changes");
-
         if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
             onDirectoryChanged.accept(pendingDirectory);
         }
         if (pendingLanguage != null && onLanguageChanged != null) {
             onLanguageChanged.accept(pendingLanguage);
+            if (preferencesService != null) {
+                preferencesService.setAppLanguage(pendingLanguage);
+            }
         }
-        authController.apply();
 
+        if (pendingTheme != null && onThemeChanged != null) {
+            onThemeChanged.accept(pendingTheme);
+            if (preferencesService != null) {
+                preferencesService.setAppTheme(pendingTheme);
+            }
+            DialogUtils.applyTheme(settingsScene);
+        }
+
+        authController.apply();
         System.out.println("[PreferencesDialog] Preference changes saved successfully");
         if (showConfirmation) {
             showPreferencesSavedDialog();
@@ -356,7 +343,8 @@ public class PreferencesDialog {
     }
 
     /**
-     * Shows a confirmation dialog indicating that preferences have been saved successfully.
+     * Shows a confirmation dialog indicating that preferences have been saved
+     * successfully.
      */
     private void showPreferencesSavedDialog() {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
@@ -396,7 +384,7 @@ public class PreferencesDialog {
             settingsStage.initStyle(StageStyle.UNDECORATED);
         }
 
-        VBox generalBox = createLanguageBox(messages);
+        VBox generalBox = createGeneralBox(messages);
         VBox downloadsBox = createDownloadsBox(messages);
         ScrollPane setupScroll = createSetupBox(messages);
         ScrollPane authScroll = authPane.build();
@@ -424,6 +412,12 @@ public class PreferencesDialog {
         restoreBtn.setOnAction(e -> restoreDefaults());
         applyBtn.setOnAction(e -> applyChanges(true));
         cancelBtn.setOnAction(e -> {
+            if (onLanguageChanged != null) {
+                onLanguageChanged.accept(originalLanguage);
+            }
+            if (onThemeChanged != null) {
+                onThemeChanged.accept(originalTheme);
+            }
             authController.cancelPending();
             settingsStage.close();
         });
@@ -470,7 +464,8 @@ public class PreferencesDialog {
         bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
         bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
         root.setPadding(Insets.EMPTY);
-        Scene settingsScene = new Scene(root, 480, forceAuthSetup ? 230 : 300);
+        settingsScene = new Scene(root, 480, forceAuthSetup ? 230 : 300);
+        DialogUtils.applyTheme(settingsScene);
         if (forceAuthSetup) {
             settingsScene.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
                 if (ev.getCode() == KeyCode.ESCAPE) {
