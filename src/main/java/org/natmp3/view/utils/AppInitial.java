@@ -1,14 +1,17 @@
 package org.natmp3.view.utils;
 
+import javafx.application.Platform;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import java.io.File;
+import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.view.dialogs.ExitPromptDialog;
 
 /*
  * Utility class for initializing the application.
  */
 public class AppInitial {
-    
+
     /**
      * Initializes application settings such as loading fonts,
      * 
@@ -27,14 +30,49 @@ public class AppInitial {
         // Set window title
         primaryStage.setTitle("NatMP3");
     }
-    
+
     /**
      * Sets up a handler to perform actions before the application closes.
      * 
      * @param primaryStage - The main application stage
-     * @param saveAction - The action to perform before closing
+     * @param saveAction   - The action to perform before closing
      */
     public static void setupCloseHandler(Stage primaryStage, Runnable saveAction) {
-        primaryStage.setOnCloseRequest(event -> saveAction.run());
+        PreferencesService preferencesService = new PreferencesService();
+
+        primaryStage.setOnCloseRequest(event -> {
+            String behavior = preferencesService.getCloseBehavior();
+            if (behavior == null || behavior.isBlank()) {
+                behavior = "exit";
+            }
+
+            if ("tray".equalsIgnoreCase(behavior)) {
+                event.consume(); 
+                primaryStage.hide();
+
+                SystemTrayManager.initTray(primaryStage, () -> {
+                    saveAction.run();
+                });
+
+            } else if ("prompt".equalsIgnoreCase(behavior)) {
+                event.consume(); 
+                ExitPromptDialog.ExitChoice choice = ExitPromptDialog.show(primaryStage);
+
+                if (choice == ExitPromptDialog.ExitChoice.EXIT) {
+                    saveAction.run();
+                    Platform.exit();
+                    System.exit(0);
+                } else if (choice == ExitPromptDialog.ExitChoice.TRAY) {
+                    primaryStage.hide();
+                    SystemTrayManager.initTray(primaryStage, () -> {
+                        saveAction.run();
+                    });
+                }
+            } else {
+                saveAction.run();
+                Platform.exit();
+                System.exit(0);
+            }
+        });
     }
 }

@@ -46,19 +46,25 @@ public class PreferencesDialog {
     private Scene settingsScene;
     private final String originalLanguage;
     private final String originalTheme;
+    private final String originalCloseBehavior;
     private final ToolPathService toolPathService;
     private final boolean forceAuthSetup;
     private final String focusAuthPlatform;
     private final AuthSetupController authController;
     private final AuthSettingsPane authPane;
+
+    private ComboBox<String> languageComboBox;
     private ComboBox<String> themeComboBox;
+    private ComboBox<String> closeBehaviorComboBox;
 
     private String pendingDirectory;
     private String pendingLanguage;
     private String pendingTheme = "system";
+    private String pendingCloseBehavior = "exit";
 
-    private ComboBox<String> languageComboBox;
     private TextField directoryField;
+
+    private boolean confirmedChanges = false;
 
     private final List<Button> commitButtons = new ArrayList<>();
 
@@ -90,8 +96,8 @@ public class PreferencesDialog {
      * @param focusAuthPlatform  - Platform key to focus on for authentication
      */
     public PreferencesDialog(Stage parentStage, String initialDirectory, Consumer<String> onDirectoryChanged,
-            Consumer<String> onLanguageChanged, Consumer<String> onThemeChanged, ToolPathService toolPathService,
-            PreferencesService preferencesService, boolean forceAuthSetup, String focusAuthPlatform) {
+            Consumer<String> onLanguageChanged, Consumer<String> onThemeChanged,
+            ToolPathService toolPathService, PreferencesService preferencesService, boolean forceAuthSetup, String focusAuthPlatform) {
         this.parentStage = parentStage;
         this.onDirectoryChanged = onDirectoryChanged;
         this.onLanguageChanged = onLanguageChanged;
@@ -109,6 +115,9 @@ public class PreferencesDialog {
         String savedTheme = preferencesService.getAppTheme();
         this.originalTheme = (savedTheme != null && !savedTheme.isBlank()) ? savedTheme : "system";
         this.pendingTheme = this.originalTheme;
+        String savedClose = preferencesService.getCloseBehavior();
+        this.originalCloseBehavior = (savedClose != null && !savedClose.isBlank()) ? savedClose : "exit";
+        this.pendingCloseBehavior = this.originalCloseBehavior;
     }
 
     /**
@@ -127,7 +136,6 @@ public class PreferencesDialog {
             int selectedIndex = languageComboBox.getSelectionModel().getSelectedIndex();
             pendingLanguage = PreferencesHelper.languageCodeFromIndex(selectedIndex);
         });
-
         HBox languageRow = new HBox(12, languageLabel, languageComboBox);
         languageRow.setAlignment(Pos.CENTER_LEFT);
         languageLabel.setMinWidth(110);
@@ -141,12 +149,30 @@ public class PreferencesDialog {
             int selectedIndex = themeComboBox.getSelectionModel().getSelectedIndex();
             pendingTheme = PreferencesHelper.themeCodeFromIndex(selectedIndex);
         });
-
         HBox themeRow = new HBox(12, themeLabel, themeComboBox);
         themeRow.setAlignment(Pos.CENTER_LEFT);
         themeLabel.setMinWidth(110);
 
-        VBox container = new VBox(16, languageRow, themeRow);
+        // Close Behavior settings
+        Label closeBehaviorLabel = new Label(
+                PreferencesHelper.safeGet(messages, "preferences.close.behavior", "On Close:"));
+        closeBehaviorComboBox = new ComboBox<>();
+        closeBehaviorComboBox.setPrefWidth(200);
+        rebuildCloseBehaviorItems(messages);
+        closeBehaviorComboBox.setOnAction(e -> {
+            int selectedIndex = closeBehaviorComboBox.getSelectionModel().getSelectedIndex();
+            pendingCloseBehavior = switch (selectedIndex) {
+                case 0 -> "tray";
+                case 1 -> "prompt";
+                default -> "exit";
+            };
+        });
+        HBox closeBehaviorRow = new HBox(12, closeBehaviorLabel, closeBehaviorComboBox);
+        closeBehaviorRow.setAlignment(Pos.CENTER_LEFT);
+        closeBehaviorLabel.setMinWidth(110);
+
+        // Container for all general settings
+        VBox container = new VBox(16, languageRow, themeRow, closeBehaviorRow);
         container.getStyleClass().add("settings-box");
         container.setPadding(new Insets(24, 24, 24, 24));
 
@@ -154,8 +180,10 @@ public class PreferencesDialog {
         LanguageConfig.getInstance().resourcesProperty().addListener((obs, oldRes, newRes) -> {
             languageLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.language", "Language:"));
             themeLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.theme", "Theme:"));
+            closeBehaviorLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.close.behavior", "On Close:"));
             rebuildLanguageItems(newRes);
             rebuildThemeItems(newRes);
+            rebuildCloseBehaviorItems(newRes);
         });
 
         return container;
@@ -173,6 +201,25 @@ public class PreferencesDialog {
 
         themeComboBox.getItems().setAll(systemLabel, lightLabel, darkLabel);
         themeComboBox.getSelectionModel().select(PreferencesHelper.themeIndexFromCode(pendingTheme));
+    }
+
+    /**
+     * Rebuilds close behavior combo box items.
+     * 
+     * @param messages - Resource bundle for labels
+     */
+    private void rebuildCloseBehaviorItems(ResourceBundle messages) {
+        String trayLabel = PreferencesHelper.safeGet(messages, "preferences.close.tray", "Minimize to tray");
+        String promptLabel = PreferencesHelper.safeGet(messages, "preferences.close.prompt", "Ask every time");
+        String exitLabel = PreferencesHelper.safeGet(messages, "preferences.close.exit", "Exit application");
+        closeBehaviorComboBox.getItems().setAll(trayLabel, promptLabel, exitLabel);
+
+        int index = switch (pendingCloseBehavior) {
+            case "tray" -> 0;
+            case "prompt" -> 1;
+            default -> 2;
+        };
+        closeBehaviorComboBox.getSelectionModel().select(index);
     }
 
     /**
@@ -272,6 +319,7 @@ public class PreferencesDialog {
         pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
         pendingLanguage = "auto";
         pendingTheme = "system";
+        pendingCloseBehavior = "exit";
 
         // Update UI components to reflect restored defaults
         if (directoryField != null) {
@@ -282,6 +330,9 @@ public class PreferencesDialog {
         }
         if (themeComboBox != null) {
             themeComboBox.getSelectionModel().select(PreferencesHelper.themeIndexFromCode(pendingTheme));
+        }
+        if (closeBehaviorComboBox != null) {
+            closeBehaviorComboBox.getSelectionModel().select(2);
         }
         authController.restoreDefaults();
         authPane.refresh();
@@ -333,6 +384,10 @@ public class PreferencesDialog {
                 preferencesService.setAppTheme(pendingTheme);
             }
             DialogUtils.applyTheme(settingsScene);
+        }
+
+        if (pendingCloseBehavior != null && preferencesService != null) {
+            preferencesService.setCloseBehavior(pendingCloseBehavior);
         }
 
         authController.apply();
@@ -415,13 +470,23 @@ public class PreferencesDialog {
             if (onLanguageChanged != null) {
                 onLanguageChanged.accept(originalLanguage);
             }
+            if (preferencesService != null) {
+                preferencesService.setAppLanguage(originalLanguage);
+            }
             if (onThemeChanged != null) {
                 onThemeChanged.accept(originalTheme);
+                preferencesService.setAppTheme(originalTheme);
+                DialogUtils.applyTheme(settingsScene);
             }
+            if (preferencesService != null) {
+                preferencesService.setCloseBehavior(originalCloseBehavior);
+            }
+
             authController.cancelPending();
             settingsStage.close();
         });
         okBtn.setOnAction(e -> {
+            confirmedChanges = true;
             applyChanges(false);
             settingsStage.close();
         });
@@ -480,7 +545,23 @@ public class PreferencesDialog {
             settingsStage.setOnCloseRequest(e -> e.consume());
         }
 
-        settingsStage.setOnHiding(e -> authController.cancelPending());
+        settingsStage.setOnHiding(e -> {
+            if (!confirmedChanges) {
+                if (onLanguageChanged != null) {
+                    onLanguageChanged.accept(originalLanguage);
+                }
+                if (onThemeChanged != null) {
+                    onThemeChanged.accept(originalTheme);
+                    if (preferencesService != null) {
+                        preferencesService.setAppTheme(originalTheme);
+                    }
+                }
+                if (preferencesService != null) {
+                    preferencesService.setCloseBehavior(originalCloseBehavior);
+                }
+            }
+            authController.cancelPending();
+        });
         settingsStage.setOnHidden(e -> {
             if (openStage == settingsStage) {
                 openStage = null;
