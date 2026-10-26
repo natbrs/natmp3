@@ -11,7 +11,6 @@ import org.natmp3.controller.storage.AuthPreferencesRepository;
  * Business service for application preferences related to authentication setup.
  */
 public class PreferencesService {
-
     // Constants for platform keys
     public static final String PLATFORM_YOUTUBE = "youtube";
     public static final String PLATFORM_TIKTOK = "tiktok";
@@ -26,14 +25,15 @@ public class PreferencesService {
 
     private final AuthPreferencesRepository authRepo;
     private final Preferences prefs = Preferences.userNodeForPackage(PreferencesService.class);
-    
     private static final String PREF_LANGUAGE = "app_language";
     private static final String PREF_THEME = "app_theme";
+    private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
 
     /**
      * Sets the application's language preference.
      * 
-     * @param languageCode - The language code to set for the application (e.g., "en", "pt", "auto").
+     * @param languageCode - The language code to set for the application (e.g.,
+     *                     "en", "pt", "auto").
      */
     public void setAppLanguage(String languageCode) {
         if (languageCode == null || languageCode.isBlank()) {
@@ -45,7 +45,8 @@ public class PreferencesService {
     /**
      * Retrieves the application's current language preference.
      * 
-     * @return The language code currently set for the application (e.g., "en", "pt", "auto").
+     * @return The language code currently set for the application (e.g., "en",
+     *         "pt", "auto").
      */
     public String getAppLanguage() {
         return prefs.get(PREF_LANGUAGE, "auto");
@@ -54,7 +55,8 @@ public class PreferencesService {
     /**
      * Sets the application's theme preference.
      * 
-     * @param themeCode - The theme code to set for the application (e.g., "system", "light", "dark").
+     * @param themeCode - The theme code to set for the application (e.g., "system",
+     *                  "light", "dark").
      */
     public void setAppTheme(String themeCode) {
         if (themeCode == null || themeCode.isBlank()) {
@@ -64,9 +66,11 @@ public class PreferencesService {
     }
 
     /**
-     * Retrieves the application's current theme preference (returns "system" by default).
+     * Retrieves the application's current theme preference (returns "system" by
+     * default).
      * 
-     * @return The theme code currently set for the application (e.g., "system", "light", "dark").
+     * @return The theme code currently set for the application (e.g., "system",
+     *         "light", "dark").
      */
     public String getAppTheme() {
         return prefs.get(PREF_THEME, "system");
@@ -82,8 +86,7 @@ public class PreferencesService {
             PLATFORM_SOUNDCLOUD,
             PLATFORM_INSTAGRAM,
             PLATFORM_FACEBOOK,
-            PLATFORM_TWITTER
-    );
+            PLATFORM_TWITTER);
 
     /**
      * Constructor for PreferencesService.
@@ -102,25 +105,53 @@ public class PreferencesService {
     }
 
     /**
-     * Checks if the first-run authentication setup is required based on stored preferences.
+     * Retrieves the application's close behavior preference.
      * 
-     * @return boolean - True if the first-run authentication setup is required, false otherwise.
+     * @return The close behavior currently set for the application (e.g., "tray",
+     *         "prompt", "exit").
+     */
+    public String getCloseBehavior() {
+        return prefs.get(PREF_CLOSE_BEHAVIOR, "exit");
+    }
+
+    /**
+     * Sets the application's close behavior preference.
+     * 
+     * @param behavior - The close behavior to set for the application (e.g., "tray",
+     *                 "prompt", "exit").
+     */
+    public void setCloseBehavior(String behavior) {
+        if (behavior == null || behavior.isBlank()) {
+            behavior = "exit";
+        }
+        prefs.put(PREF_CLOSE_BEHAVIOR, behavior.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Checks if the first-run authentication setup is required based on stored
+     * preferences.
+     * 
+     * @return boolean - True if the first-run authentication setup is required,
+     *         false otherwise.
      */
     public boolean isFirstRunAuthSetupRequired() {
         return !authRepo.isFirstRunCompleted();
     }
 
     /**
-     * Marks the first-run authentication setup as completed in the preferences repository.
+     * Marks the first-run authentication setup as completed in the preferences
+     * repository.
      */
     public void markFirstRunAuthSetupCompleted() {
         authRepo.setFirstRunCompleted(true);
     }
 
     /**
-     * Retrieves the current platform authentication preferences from the repository.
+     * Retrieves the current platform authentication preferences from the
+     * repository.
      * 
-     * @return Map<String, String> - A map of platform keys to their configured browsers.
+     * @return Map<String, String> - A map of platform keys to their configured
+     *         browsers.
      */
     public Map<String, String> getPlatformBrowsers() {
         return authRepo.loadPlatformBrowsers();
@@ -144,29 +175,35 @@ public class PreferencesService {
      * Sets the browser for a specific platform in the authentication preferences.
      * 
      * @param platformKey - The key of the platform for which to set the browser.
-     * @param browser - The browser to set for the specified platform.
+     * @param browser     - The browser to set for the specified platform.
      */
     public void setPlatformBrowser(String platformKey, String browser) {
-        if (platformKey == null || platformKey.isBlank()) return;
+        if (platformKey == null || platformKey.isBlank())
+            return;
         Map<String, String> map = getPlatformBrowsers();
         map.put(platformKey.trim().toLowerCase(Locale.ROOT), normalizeBrowser(browser));
         setPlatformBrowsers(map);
     }
 
-     /**
-     * Retrieves the configured browser for a specific platform from the authentication preferences.
+    /**
+     * Retrieves the configured browser for a specific platform from the
+     * authentication preferences.
      * 
-     * @param platformKey - The key of the platform for which to retrieve the browser.
-     * @return String - The configured browser for the specified platform, or "none" if not set.
+     * @param platformKey - The key of the platform for which to retrieve the
+     *                    browser.
+     * @return String - The configured browser for the specified platform, or "none"
+     *         if not set.
      */
     public String getPlatformBrowser(String platformKey) {
-        if (platformKey == null || platformKey.isBlank()) return BROWSER_NONE;
+        if (platformKey == null || platformKey.isBlank())
+            return BROWSER_NONE;
         Map<String, String> map = getPlatformBrowsers();
         return normalizeBrowser(map.get(platformKey.trim().toLowerCase(Locale.ROOT)));
     }
 
     /**
-     * Clears all platform authentication preferences by setting their browsers to "none".
+     * Clears all platform authentication preferences by setting their browsers to
+     * "none".
      */
     public void clearAuthBrowsersToNone() {
         Map<String, String> noneMap = new HashMap<>();
