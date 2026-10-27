@@ -26,7 +26,7 @@ public class SystemTrayManager {
         if (isInitialized || !SystemTray.isSupported()) {
             return;
         }
-
+     
         Platform.setImplicitExit(false);
         SystemTray tray = SystemTray.getSystemTray();
 

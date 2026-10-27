@@ -115,7 +115,9 @@ public final class AuthDialog {
                 || lower.contains("members-only")
                 || lower.contains("only available to members")
                 || lower.contains("permission denied")
-                || (lower.contains("error:") && (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") || lower.contains("forbidden")))
+                || (lower.contains("error:")
+                        && (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized")
+                                || lower.contains("forbidden") || lower.contains("address is blocked")))
                 || (lower.contains("[tiktok]") && lower.contains("unexpected response from webpage request"));
 
         if (explicitAuthFailure) {
@@ -127,7 +129,8 @@ public final class AuthDialog {
             return false;
         }
 
-        return lower.contains("error:") && (lower.contains("login") || lower.contains("sign in") || lower.contains("private"));
+        return lower.contains("error:")
+                && (lower.contains("login") || lower.contains("sign in") || lower.contains("private"));
     }
 
     /**
@@ -170,25 +173,13 @@ public final class AuthDialog {
         alert.setHeaderText(msg.getString("dialog.auth_issue.header"));
         alert.setContentText(msg.getString("dialog.auth_issue.body").replace("{0}", platformLabel));
 
-        Stage activeStage = Stage.getWindows().stream()
-                .filter(window -> window instanceof Stage && window.isShowing() && window.isFocused())
-                .map(window -> (Stage) window)
-                .findFirst()
-                .orElse(null);
-
-        if (activeStage != null) {
-            alert.initOwner(activeStage);
-        }
-
         ButtonType open = new ButtonType(msg.getString("dialog.auth_issue.open"), ButtonBar.ButtonData.OK_DONE);
         ButtonType later = new ButtonType(msg.getString("dialog.auth_issue.later"), ButtonBar.ButtonData.CANCEL_CLOSE);
         alert.getButtonTypes().setAll(open, later);
 
-        DialogUtils.showCenteredAlert(alert);
-        
-        alert.getResult();
+        DialogUtils.applyTheme(alert);
 
-        alert.showAndWait().ifPresent(type -> {
+        DialogUtils.showCenteredAlert(alert).ifPresent(type -> {
             if (type == open && authSettingsCallback != null) {
                 authSettingsCallback.accept(platformKey);
             }
@@ -304,10 +295,12 @@ public final class AuthDialog {
     }
 
     /**
-     * Returns the translated label of the browser based on its stored value. Custom profiles are
+     * Returns the translated label of the browser based on its stored value. Custom
+     * profiles are
      * labelled with their engine and directory name.
      * 
-     * @param value - The stored browser value (e.g., "chrome", "firefox", "chromium:/path")
+     * @param value - The stored browser value (e.g., "chrome", "firefox",
+     *              "chromium:/path")
      * @param msg   - The resource bundle containing localized strings
      * @return The translated label of the browser, or "None" if not recognized
      */
@@ -333,7 +326,8 @@ public final class AuthDialog {
     }
 
     /**
-     * Builds the label of a custom browser profile, e.g. "Firefox (abcd.default-release)".
+     * Builds the label of a custom browser profile, e.g. "Firefox
+     * (abcd.default-release)".
      * 
      * @param value - The custom browser value
      * @param msg   - The resource bundle containing localized strings
