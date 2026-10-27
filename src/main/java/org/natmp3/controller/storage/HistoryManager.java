@@ -10,6 +10,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.conversion.ConversionDuplicator;
 
 /*
  * Manages saving and loading of conversion history to/from a JSON file.
@@ -57,7 +58,7 @@ public class HistoryManager {
             jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
             String format = entry.getFormat();
             if (format == null || format.isBlank()) {
-                format = org.natmp3.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(entry);
+                format = ConversionDuplicator.detectFormatFromEntry(entry);
             }
             format = format != null ? format.toLowerCase() : "";
             jsonObject.put("format", format);

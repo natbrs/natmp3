@@ -14,6 +14,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.stage.Window;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -97,7 +98,8 @@ public class PreferencesDialog {
      */
     public PreferencesDialog(Stage parentStage, String initialDirectory, Consumer<String> onDirectoryChanged,
             Consumer<String> onLanguageChanged, Consumer<String> onThemeChanged,
-            ToolPathService toolPathService, PreferencesService preferencesService, boolean forceAuthSetup, String focusAuthPlatform) {
+            ToolPathService toolPathService, PreferencesService preferencesService, boolean forceAuthSetup,
+            String focusAuthPlatform) {
         this.parentStage = parentStage;
         this.onDirectoryChanged = onDirectoryChanged;
         this.onLanguageChanged = onLanguageChanged;
@@ -407,8 +409,12 @@ public class PreferencesDialog {
         alert.setTitle(messages.getString("preferences.saved.title"));
         alert.setHeaderText(messages.getString("preferences.saved.header"));
         alert.setContentText(messages.getString("preferences.saved.body"));
-        if (parentStage != null) {
-            alert.initOwner(parentStage);
+
+        Window owner = settingsScene != null && settingsScene.getWindow() != null
+                ? settingsScene.getWindow()
+                : parentStage;
+        if (owner != null) {
+            alert.initOwner(owner);
         }
         alert.showAndWait();
     }
@@ -433,9 +439,8 @@ public class PreferencesDialog {
                 ? messages.getString("preferences.auth.required.title")
                 : messages.getString("preferences.title"));
         settingsStage.setResizable(false);
-
+        settingsStage.initModality(forceAuthSetup ? Modality.APPLICATION_MODAL : Modality.WINDOW_MODAL);
         if (forceAuthSetup) {
-            settingsStage.initModality(Modality.APPLICATION_MODAL);
             settingsStage.initStyle(StageStyle.UNDECORATED);
         }
 
@@ -452,9 +457,11 @@ public class PreferencesDialog {
         Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupScroll);
         Tab authTab = new Tab(messages.getString("preferences.tab.auth"), authScroll);
         tabPane.getTabs().addAll(generalTab, downloadsTab, setupTab, authTab);
+
         if (forceAuthSetup || (focusAuthPlatform != null && !focusAuthPlatform.isBlank())) {
             tabPane.getSelectionModel().select(authTab);
         }
+
         Button restoreBtn = new Button(
                 messages.containsKey("preferences.restore") ? messages.getString("preferences.restore")
                         : "Restore defaults");
@@ -462,10 +469,12 @@ public class PreferencesDialog {
                 messages.containsKey("preferences.apply") ? messages.getString("preferences.apply") : "Apply");
         Button cancelBtn = new Button(
                 messages.containsKey("preferences.cancel") ? messages.getString("preferences.cancel") : "Cancel");
-        Button okBtn = new Button(messages.containsKey("preferences.ok") ? messages.getString("preferences.ok") : "OK");
+        Button okBtn = new Button(
+                messages.containsKey("preferences.ok") ? messages.getString("preferences.ok") : "OK");
 
         restoreBtn.setOnAction(e -> restoreDefaults());
         applyBtn.setOnAction(e -> applyChanges(true));
+
         cancelBtn.setOnAction(e -> {
             if (onLanguageChanged != null) {
                 onLanguageChanged.accept(originalLanguage);
@@ -481,40 +490,49 @@ public class PreferencesDialog {
             if (preferencesService != null) {
                 preferencesService.setCloseBehavior(originalCloseBehavior);
             }
-
-            authController.cancelPending();
+            authController.restoreOriginal();
             settingsStage.close();
         });
+
         okBtn.setOnAction(e -> {
             confirmedChanges = true;
             applyChanges(false);
             settingsStage.close();
         });
+
         commitButtons.add(applyBtn);
         commitButtons.add(okBtn);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+
         ToolBar bottomBar;
         if (forceAuthSetup) {
             Button configureBtn = new Button(messages.getString("preferences.auth.required.configure"));
             Button skipBtn = new Button(messages.getString("preferences.auth.required.skip"));
+
             configureBtn.setOnAction(e -> {
+                confirmedChanges = true;
                 applyChanges(false);
                 authController.completeSetup();
                 settingsStage.close();
             });
             skipBtn.setOnAction(e -> {
+                confirmedChanges = true;
                 authController.skipSetup();
                 settingsStage.close();
             });
+
             commitButtons.add(configureBtn);
             bottomBar = new ToolBar(spacer, skipBtn, configureBtn);
         } else {
             bottomBar = new ToolBar(restoreBtn, spacer, applyBtn, cancelBtn, okBtn);
         }
+
         authPane.setBusyListener(busy -> commitButtons.forEach(button -> button.setDisable(busy)));
+
         bottomBar.setPadding(new Insets(4, 8, 4, 8));
+
         VBox root = new VBox(tabPane, bottomBar);
         if (forceAuthSetup) {
             Label required = new Label(messages.getString("preferences.auth.required.body"));
@@ -522,6 +540,7 @@ public class PreferencesDialog {
             required.setPadding(new Insets(10, 12, 0, 12));
             root.getChildren().add(0, required);
         }
+
         tabPane.setMaxHeight(Double.MAX_VALUE);
         VBox.setVgrow(tabPane, Priority.ALWAYS);
         VBox.setVgrow(bottomBar, Priority.NEVER);
@@ -529,8 +548,10 @@ public class PreferencesDialog {
         bottomBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
         bottomBar.setMaxHeight(Region.USE_PREF_SIZE);
         root.setPadding(Insets.EMPTY);
+
         settingsScene = new Scene(root, 480, forceAuthSetup ? 230 : 300);
         DialogUtils.applyTheme(settingsScene);
+
         if (forceAuthSetup) {
             settingsScene.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
                 if (ev.getCode() == KeyCode.ESCAPE) {
@@ -538,9 +559,11 @@ public class PreferencesDialog {
                 }
             });
         }
+
         settingsStage.setScene(settingsScene);
         settingsStage.initOwner(parentStage);
         DialogUtils.centerDialog(parentStage, settingsStage);
+
         if (forceAuthSetup) {
             settingsStage.setOnCloseRequest(e -> e.consume());
         }
@@ -559,9 +582,12 @@ public class PreferencesDialog {
                 if (preferencesService != null) {
                     preferencesService.setCloseBehavior(originalCloseBehavior);
                 }
+                authController.restoreOriginal(); 
+            } else {
+                authController.cancelPending();
             }
-            authController.cancelPending();
         });
+
         settingsStage.setOnHidden(e -> {
             if (openStage == settingsStage) {
                 openStage = null;
@@ -584,7 +610,8 @@ public class PreferencesDialog {
             authTab.setText(newRes.getString("preferences.tab.auth"));
             restoreBtn.setText(newRes.containsKey("preferences.restore") ? newRes.getString("preferences.restore")
                     : "Restore defaults");
-            applyBtn.setText(newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
+            applyBtn.setText(
+                    newRes.containsKey("preferences.apply") ? newRes.getString("preferences.apply") : "Apply");
             cancelBtn.setText(
                     newRes.containsKey("preferences.cancel") ? newRes.getString("preferences.cancel") : "Cancel");
             okBtn.setText(newRes.containsKey("preferences.ok") ? newRes.getString("preferences.ok") : "OK");

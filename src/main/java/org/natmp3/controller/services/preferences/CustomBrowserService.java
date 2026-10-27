@@ -11,11 +11,14 @@ import org.natmp3.model.BrowserProfile;
 import org.natmp3.model.BrowserSpec;
 
 /**
- * Manages the browsers added manually by the user from local profile directories.
+ * Manages the browsers added manually by the user from local profile
+ * directories.
  */
 public class CustomBrowserService {
 
-    public enum AddStatus { ADDED, INVALID_PROFILE, DUPLICATE }
+    public enum AddStatus {
+        ADDED, INVALID_PROFILE, DUPLICATE
+    }
 
     /**
      * Outcome of an attempt to add a custom browser.
@@ -45,6 +48,24 @@ public class CustomBrowserService {
     public CustomBrowserService(BrowserProfileValidator validator, AuthPreferencesRepository repository) {
         this.validator = validator;
         this.repository = repository;
+    }
+
+    /**
+     * Captures the stored custom browsers so they can be restored later.
+     *
+     * @return A copy of the stored custom browser values
+     */
+    public List<String> snapshot() {
+        return new ArrayList<>(repository.loadCustomBrowsers());
+    }
+
+    /**
+     * Replaces the stored custom browsers with a previously captured list.
+     *
+     * @param values - The custom browser values to store
+     */
+    public void restore(List<String> values) {
+        repository.saveCustomBrowsers(values == null ? List.of() : values);
     }
 
     /**
