@@ -1,10 +1,15 @@
 package org.natmp3.view.utils;
 
+import java.util.Optional;
+
 import org.natmp3.controller.services.preferences.PreferencesService;
 
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 /**
  * Utility class for reusable user notifications.
@@ -14,7 +19,8 @@ public final class DialogUtils {
     /**
      * Private constructor to prevent instantiation of this utility class.
      */
-    private DialogUtils() {}
+    private DialogUtils() {
+    }
 
     /**
      * Centers child window.
@@ -23,7 +29,8 @@ public final class DialogUtils {
      * @param child - Child stage
      */
     public static void centerDialog(Stage parent, Stage child) {
-        if (parent == null || child == null) return;
+        if (parent == null || child == null)
+            return;
 
         double childWidth = child.getWidth() > 0 ? child.getWidth() : child.getScene().getWidth();
         double childHeight = child.getHeight() > 0 ? child.getHeight() : child.getScene().getHeight();
@@ -40,38 +47,52 @@ public final class DialogUtils {
      * 
      * @param alert - The alert to be shown centered on the currently focused stage.
      */
-    public static void showCenteredAlert(Alert alert) {
+    public static Optional<ButtonType> showCenteredAlert(Alert alert) {
         Stage owner = Stage.getWindows().stream()
                 .filter(window -> window instanceof Stage && window.isShowing() && window.isFocused())
                 .map(window -> (Stage) window)
                 .findFirst()
-                .orElse(null);
+                .orElseGet(() -> Stage.getWindows().stream()
+                        .filter(window -> window instanceof Stage && window.isShowing())
+                        .map(window -> (Stage) window)
+                        .findFirst()
+                        .orElse(null));
 
         if (owner != null) {
             alert.initOwner(owner);
         }
 
         alert.setOnShown(e -> {
-            Stage alertStage = (Stage) alert.getDialogPane().getScene().getWindow();
-            if (owner != null) {
-                DialogUtils.centerDialog(owner, alertStage);
+            if (alert.getDialogPane() != null && alert.getDialogPane().getScene() != null) {
+                Window win = alert.getDialogPane().getScene().getWindow();
+                if (win instanceof Stage alertStage) {
+                    alert.getDialogPane().autosize();
+
+                    if (owner != null) {
+                        Platform.runLater(() -> {
+                            DialogUtils.centerDialog(owner, alertStage);
+                        });
+                    }
+                }
             }
         });
 
-        alert.showAndWait();
+        return alert.showAndWait();
     }
 
     /**
      * Applies the current application theme to the given scene.
      * 
-     * @param scene - The scene to which the current application theme should be applied.
+     * @param scene - The scene to which the current application theme should be
+     *              applied.
      */
     public static void applyTheme(Scene scene) {
-        if (scene == null) return;
+        if (scene == null)
+            return;
         try {
             PreferencesService prefsService = new PreferencesService();
             scene.getStylesheets().removeIf(url -> url.contains("dark-theme.css"));
-            
+
             if ("dark".equalsIgnoreCase(prefsService.getAppTheme())) {
                 var darkCssUrl = DialogUtils.class.getResource("/styles/dark-theme.css");
                 if (darkCssUrl != null) {
@@ -83,9 +104,11 @@ public final class DialogUtils {
     }
 
     /**
-     * Applies the current application theme to the given alert's scene, if available.
+     * Applies the current application theme to the given alert's scene, if
+     * available.
      * 
-     * @param alert - The alert whose scene should have the current application theme applied.
+     * @param alert - The alert whose scene should have the current application
+     *              theme applied.
      */
     public static void applyTheme(Alert alert) {
         if (alert != null && alert.getDialogPane() != null) {
@@ -99,6 +122,12 @@ public final class DialogUtils {
      * @param v - Input string
      * @return Non-null string (empty if input was null)
      */
-    public static String s(String v){ return v==null? "" : v; }
-    public static String n(String v){ v = v==null? "" : v.trim(); return v.isEmpty()? null : v; }
+    public static String s(String v) {
+        return v == null ? "" : v;
+    }
+
+    public static String n(String v) {
+        v = v == null ? "" : v.trim();
+        return v.isEmpty() ? null : v;
+    }
 }

@@ -19,12 +19,14 @@ import org.natmp3.view.cells.render.CellRenderer;
 import java.util.ResourceBundle;
 
 /**
- * Factory responsible for building and configuring the Nodes of the ConversionCell.
+ * Factory responsible for building and configuring the Nodes of the
+ * ConversionCell.
  */
 public final class CellPartsFactory {
 
     // Private constructor to prevent instantiation
-    private CellPartsFactory() {}
+    private CellPartsFactory() {
+    }
 
     /**
      * Container for all parts of the ConversionCell.
@@ -77,36 +79,35 @@ public final class CellPartsFactory {
         public final VBox rightBox;
 
         private Parts(
-            HBox hbox,
-            ImageView thumbnailView,
-            StackPane thumbnailWrapper,
-            Label durationLabel,
-            FontIcon titleIcon,
-            FontIcon artistIcon,
-            FontIcon albumIcon,
-            FontIcon yearIcon,
-            FontIcon genreIcon,
-            Label titleValue,
-            Label artistValue,
-            Label albumValue,
-            Label yearValue,
-            Label genreValue,
-            Label formatLabel,
-            Label sizeLabel,
-            Label qualityLabel,
-            Region sizeSpacer,
-            HBox titleBox,
-            HBox artistBox,
-            HBox albumBox,
-            HBox yearBox,
-            HBox genreBox,
-            HBox sizeBox,
-            Button openFolderButton,
-            ProgressBar progressBar,
-            Label percentLabel,
-            Label loadingLabel,
-            VBox rightBox
-        ) {
+                HBox hbox,
+                ImageView thumbnailView,
+                StackPane thumbnailWrapper,
+                Label durationLabel,
+                FontIcon titleIcon,
+                FontIcon artistIcon,
+                FontIcon albumIcon,
+                FontIcon yearIcon,
+                FontIcon genreIcon,
+                Label titleValue,
+                Label artistValue,
+                Label albumValue,
+                Label yearValue,
+                Label genreValue,
+                Label formatLabel,
+                Label sizeLabel,
+                Label qualityLabel,
+                Region sizeSpacer,
+                HBox titleBox,
+                HBox artistBox,
+                HBox albumBox,
+                HBox yearBox,
+                HBox genreBox,
+                HBox sizeBox,
+                Button openFolderButton,
+                ProgressBar progressBar,
+                Label percentLabel,
+                Label loadingLabel,
+                VBox rightBox) {
             this.hbox = hbox;
 
             this.thumbnailView = thumbnailView;
@@ -147,41 +148,42 @@ public final class CellPartsFactory {
         }
 
         /**
-         * Converts this Parts object to a CellRenderer.Parts, which is the actual type used by the CellRenderer.
+         * Converts this Parts object to a CellRenderer.Parts, which is the actual type
+         * used by the CellRenderer.
          * 
-         * @return A CellRenderer.Parts object containing the same Nodes as this Parts object.
+         * @return A CellRenderer.Parts object containing the same Nodes as this Parts
+         *         object.
          */
         public CellRenderer.Parts toRendererParts() {
             return new CellRenderer.Parts(
-                hbox,
-                thumbnailView,
-                thumbnailWrapper,
-                durationLabel,
-                titleIcon,
-                artistIcon,
-                albumIcon,
-                yearIcon,
-                genreIcon,
-                titleValue,
-                artistValue,
-                albumValue,
-                yearValue,
-                genreValue,
-                formatLabel,
-                sizeLabel,
-                qualityLabel,
-                sizeSpacer,
-                titleBox,
-                artistBox,
-                albumBox,
-                yearBox,
-                genreBox,
-                sizeBox,
-                openFolderButton,
-                progressBar,
-                percentLabel,
-                loadingLabel
-            );
+                    hbox,
+                    thumbnailView,
+                    thumbnailWrapper,
+                    durationLabel,
+                    titleIcon,
+                    artistIcon,
+                    albumIcon,
+                    yearIcon,
+                    genreIcon,
+                    titleValue,
+                    artistValue,
+                    albumValue,
+                    yearValue,
+                    genreValue,
+                    formatLabel,
+                    sizeLabel,
+                    qualityLabel,
+                    sizeSpacer,
+                    titleBox,
+                    artistBox,
+                    albumBox,
+                    yearBox,
+                    genreBox,
+                    sizeBox,
+                    openFolderButton,
+                    progressBar,
+                    percentLabel,
+                    loadingLabel);
         }
     }
 
@@ -256,20 +258,17 @@ public final class CellPartsFactory {
         genreValue.getStyleClass().add("meta-label-genre");
 
         // Ellipsis/widths
-        titleValue.setMinWidth(180);
-        titleValue.setMaxWidth(180);
+        titleValue.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(titleValue, Priority.ALWAYS);
         titleValue.setEllipsisString("...");
-        titleValue.setWrapText(false);
 
-        artistValue.setMinWidth(140);
-        artistValue.setMaxWidth(140);
+        artistValue.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(artistValue, Priority.ALWAYS);
         artistValue.setEllipsisString("...");
-        artistValue.setWrapText(false);
 
-        albumValue.setMinWidth(140);
-        albumValue.setMaxWidth(140);
+        albumValue.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(albumValue, Priority.ALWAYS);
         albumValue.setEllipsisString("...");
-        albumValue.setWrapText(false);
 
         yearValue.setMinWidth(0);
         yearValue.setMaxWidth(Double.MAX_VALUE);
@@ -296,7 +295,7 @@ public final class CellPartsFactory {
         HBox albumBox = new HBox(6, albumIcon, albumValue);
         HBox yearBox = new HBox(6, yearIcon, yearValue);
         HBox genreBox = new HBox(6, genreIcon, genreValue);
-        
+
         HBox sizeBox = new HBox(6, qualityLabel, sizeSpacer, formatLabel);
         sizeBox.setAlignment(Pos.CENTER);
 
@@ -322,25 +321,25 @@ public final class CellPartsFactory {
         Label loadingLabel = new Label(loading);
 
         return new Parts(
-        hbox, thumb, thumbWrapper, durationLabel,
-        titleIcon, artistIcon, albumIcon, yearIcon, genreIcon,
-        titleValue, artistValue, albumValue, yearValue, genreValue,
-        formatLabel, sizeLabel, qualityLabel, sizeSpacer,
-        titleBox, artistBox, albumBox, yearBox, genreBox, sizeBox,
-        openFolderButton, progressBar, percentLabel, loadingLabel, rightBox
-        );
+                hbox, thumb, thumbWrapper, durationLabel,
+                titleIcon, artistIcon, albumIcon, yearIcon, genreIcon,
+                titleValue, artistValue, albumValue, yearValue, genreValue,
+                formatLabel, sizeLabel, qualityLabel, sizeSpacer,
+                titleBox, artistBox, albumBox, yearBox, genreBox, sizeBox,
+                openFolderButton, progressBar, percentLabel, loadingLabel, rightBox);
     }
 
     /**
      * Gets a string from the resource bundle with a fallback value.
      * 
-     * @param rb Resource bundle
-     * @param key Key to look up
+     * @param rb       Resource bundle
+     * @param key      Key to look up
      * @param fallback Fallback value if key not found or blank
      * @return Localized string or fallback
      */
     private static String getOr(ResourceBundle rb, String key, String fallback) {
-        if (rb == null || key == null) return fallback;
+        if (rb == null || key == null)
+            return fallback;
         try {
             String v = rb.getString(key);
             return (v == null || v.isBlank()) ? fallback : v;
