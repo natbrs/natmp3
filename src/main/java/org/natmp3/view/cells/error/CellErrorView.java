@@ -29,7 +29,8 @@ import javafx.geometry.Pos;
 import javafx.scene.control.OverrunStyle;
 
 /**
- * ConversionCellErrorView is a component to display error information for a conversion entry.
+ * ConversionCellErrorView is a component to display error information for a
+ * conversion entry.
  */
 public final class CellErrorView {
     private final VBox root = new VBox();
@@ -58,7 +59,6 @@ public final class CellErrorView {
         errorLabel.setWrapText(false);
         errorLabel.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(errorLabel, Priority.ALWAYS);
-
         errorLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
 
         viewLogsLabel = new Label(LanguageConfig.getInstance().getString("cell.view_logs"));
@@ -97,46 +97,46 @@ public final class CellErrorView {
     /**
      * Sets the error information with "View logs" link and retry button actions.
      * 
-     * @param entry - The conversion entry
+     * @param entry         - The conversion entry
      * @param ownerSupplier - Supplies the owner stage
-     * @param onRetry - Callback for retry action
-     * @param onLogDeleted - Callback when log is deleted
-     * @param messages - Resource bundle for i18n
+     * @param onRetry       - Callback for retry action
+     * @param onLogDeleted  - Callback when log is deleted
+     * @param messages      - Resource bundle for i18n
      */
-    public void setError(ConversionEntry entry,
-                        Supplier<Stage> ownerSupplier,
-                        Runnable onRetry,
-                        Runnable onLogDeleted,
-                        ResourceBundle messages) {
+    public void setError(ConversionEntry entry, Supplier<Stage> ownerSupplier, Runnable onRetry, Runnable onLogDeleted, ResourceBundle messages) {
         String title = entry != null ? entry.getTitle() : null;
         String localizedDisplay = resolveDisplayText(title, messages);
-
+        
         fullRaw = localizedDisplay != null ? localizedDisplay : "";
         errorTooltip.setText(fullRaw);
-
+        
         String display = shortenForCell(fullRaw, messages);
         fullSingleLine = toSingleLine(display);
+        
+        double currentWidth = resolveWidthPx(null);
+        int maxLen = computeErrorCharLimit(currentWidth > 0 ? currentWidth : AppConfig.WINDOW_WIDTH);
+        errorLabel.setText(ellipsize(fullSingleLine, maxLen));
 
         boolean isCancelled = looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
         boolean hasLog = !isCancelled && entry != null && (
-            (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank())
-                || (entry.getErrorLog() != null && !entry.getErrorLog().isBlank())
+            (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank()) || 
+            (entry.getErrorLog() != null && !entry.getErrorLog().isBlank())
         );
+        
         viewLogsLabel.setVisible(hasLog);
         viewLogsLabel.setManaged(hasLog);
+        
         if (hasLog) {
             viewLogsLabel.setOnMouseClicked(e -> {
                 Stage owner = ownerSupplier != null ? ownerSupplier.get() : null;
-                String log = entry.getErrorLog() != null && !entry.getErrorLog().isEmpty()
-                    ? entry.getErrorLog()
-                    : LogDialog.readLogFile(entry.getErrorLogPath());
-
+                String log = entry.getErrorLog() != null && !entry.getErrorLog().isEmpty() ? entry.getErrorLog() : LogDialog.readLogFile(entry.getErrorLogPath());
                 LogDialog.show(owner, log, entry, onLogDeleted);
             });
         } else {
             viewLogsLabel.setOnMouseClicked(null);
         }
+        
         retryButton.setOnAction(e -> {
             if (onRetry != null) onRetry.run();
         });
@@ -170,7 +170,8 @@ public final class CellErrorView {
     }
 
     /**
-     * Resolves the display text for an error entry using the currently active locale.
+     * Resolves the display text for an error entry using the currently active
+     * locale.
      */
     private static String resolveDisplayText(String raw, ResourceBundle messages) {
         if (raw == null || raw.isBlank()) {
@@ -186,7 +187,8 @@ public final class CellErrorView {
     }
 
     /**
-     * Checks whether an error title looks like a user-cancellation message in any supported locale.
+     * Checks whether an error title looks like a user-cancellation message in any
+     * supported locale.
      * 
      * @param raw - The raw error title to check
      * @return true if it looks like a cancellation message, false otherwise
@@ -197,44 +199,47 @@ public final class CellErrorView {
         }
         String normalized = raw.toLowerCase(Locale.ROOT);
         return normalized.contains("cancelled by user")
-            || normalized.contains("cancelada")
-            || normalized.contains("cancelado")
-            || normalized.contains("cancelled")
-            || normalized.contains("canceled")
-            || normalized.contains("annul")
-            || normalized.contains("abbrechen")
-            || normalized.contains("abgebrochen")
-            || normalized.contains("キャンセル")
-            || normalized.contains("отмен")
-            || normalized.contains("取消");
+                || normalized.contains("cancelada")
+                || normalized.contains("cancelado")
+                || normalized.contains("cancelled")
+                || normalized.contains("canceled")
+                || normalized.contains("annul")
+                || normalized.contains("abbrechen")
+                || normalized.contains("abgebrochen")
+                || normalized.contains("キャンセル")
+                || normalized.contains("отмен")
+                || normalized.contains("取消");
     }
 
     /**
-     * Shortens the error message for display in the cell, while keeping the full message in the tooltip and logs.
+     * Shortens the error message for display in the cell, while keeping the full
+     * message in the tooltip and logs.
      * 
-     * @param raw - The original error message
+     * @param raw      - The original error message
      * @param messages - The resource bundle containing localized messages
      * @return The shortened error message for display in the cell
      */
     private static String shortenForCell(String raw, ResourceBundle messages) {
-        if (raw == null) return "";
+        if (raw == null)
+            return "";
 
         String s = raw.trim();
-        if (s.isEmpty()) return "";
+        if (s.isEmpty())
+            return "";
 
-        // Detect TikTok 403 errors and return a fixed message instead of the raw log 
+        // Detect TikTok 403 errors and return a fixed message instead of the raw log
         boolean isTikTok = containsIgnoreCase(s, "[tiktok]") || containsIgnoreCase(s, "tiktok");
         boolean is403 = containsIgnoreCase(s, "http error 403") || containsIgnoreCase(s, "403: forbidden");
 
         if (isTikTok && is403) {
             // optional: small PT/EN adjustment without touching i18n files
             String lang = (messages != null && messages.getLocale() != null)
-                ? messages.getLocale().getLanguage()
-                : null;
+                    ? messages.getLocale().getLanguage()
+                    : null;
 
             // Keep it short and stable
             if ("pt".equalsIgnoreCase(lang)) {
-                return "ERROR: [TikTok] HTTP 403: Acess denied.";
+                return "ERROR: [TikTok] HTTP 403: Access denied.";
             }
             return "ERROR: [TikTok] HTTP 403: Forbidden";
         }
@@ -249,7 +254,8 @@ public final class CellErrorView {
      * @param cell - The cell to update.
      */
     public void updateForCell(ListCell<?> cell) {
-        if (cell == null) return;
+        if (cell == null)
+            return;
         if (!cell.getProperties().containsKey(KEY_WIDTH_LISTENER)) {
             ChangeListener<Number> l = (obs, o, n) -> updateForWidth(resolveWidthPx(cell));
             cell.getProperties().put(KEY_WIDTH_LISTENER, l);
@@ -266,7 +272,8 @@ public final class CellErrorView {
      * @return Character limit used for cell display
      */
     private static int computeErrorCharLimit(double widthPx) {
-        return 40;
+        int estimatedChars = (int) ((widthPx - 200) / 7.5);
+        return Math.max(15, estimatedChars); 
     }
 
     /**
@@ -290,10 +297,13 @@ public final class CellErrorView {
      * @return true if failed, false otherwise
      */
     public static boolean isFailedEntry(ConversionEntry entry) {
-        if (entry == null) return false;
-        if (isErrorTitle(entry.getTitle())) return true;
+        if (entry == null)
+            return false;
+        if (isErrorTitle(entry.getTitle()))
+            return true;
         String errorLogPath = entry.getErrorLogPath();
-        if (errorLogPath != null && !errorLogPath.isBlank()) return true;
+        if (errorLogPath != null && !errorLogPath.isBlank())
+            return true;
         String errorLog = entry.getErrorLog();
         return errorLog != null && !errorLog.isBlank();
     }
@@ -315,23 +325,27 @@ public final class CellErrorView {
      * @param text - The input text to convert.
      */
     private static String toSingleLine(String text) {
-        if (text == null) return "";
+        if (text == null)
+            return "";
         return text.replace('\n', ' ')
-            .replace('\r', ' ')
-            .replaceAll("\\s+", " ")
-            .trim();
+                .replace('\r', ' ')
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     /**
-     * Truncates the given text to fit within the specified maximum length, adding "..." if needed.
+     * Truncates the given text to fit within the specified maximum length, adding
+     * "..." if needed.
      * 
-     * @param text - The text to truncate.
+     * @param text   - The text to truncate.
      * @param maxLen - The maximum allowed length of the text.
      * @return The truncated text if it exceeds maxLen, otherwise the original text.
      */
     private static String ellipsize(String text, int maxLen) {
-        if (text == null) return "";
-        if (maxLen <= 0 || text.length() <= maxLen) return text;
+        if (text == null)
+            return "";
+        if (maxLen <= 0 || text.length() <= maxLen)
+            return text;
         int cutLen = Math.max(0, maxLen - 3);
         String cut = text.substring(0, cutLen).trim();
         return cut + "...";
@@ -344,20 +358,24 @@ public final class CellErrorView {
      * @return True if the title indicates an error, false otherwise.
      */
     public static boolean isErrorTitle(String title) {
-        if (title == null) return false;
+        if (title == null)
+            return false;
         String v = title.trim().toLowerCase();
         return v.startsWith("error:") || v.startsWith("erro:");
     }
 
     /**
-     * Checks if the given error message contains the specified needle, ignoring case.
+     * Checks if the given error message contains the specified needle, ignoring
+     * case.
      * 
-     * @param s - The string to search within.
+     * @param s      - The string to search within.
      * @param needle - The substring to search for.
-     * @return True if the needle is found in the string, ignoring case, false otherwise.
+     * @return True if the needle is found in the string, ignoring case, false
+     *         otherwise.
      */
     private static boolean containsIgnoreCase(String s, String needle) {
-        if (s == null || needle == null) return false;
+        if (s == null || needle == null)
+            return false;
         return s.toLowerCase().contains(needle.toLowerCase());
     }
 
