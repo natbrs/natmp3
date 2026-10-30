@@ -93,7 +93,8 @@ public class YtDlpService {
     }
 
     /**
-     * Injects platform-specific resilience arguments for yt-dlp based on the URL platform.
+     * Injects platform-specific resilience arguments for yt-dlp based on the URL
+     * platform.
      * 
      * @param url  - the URL to check for platform
      * @param args - the list of yt-dlp arguments to modify
@@ -152,6 +153,26 @@ public class YtDlpService {
             args.add("--write-thumbnail");
             args.add("--convert-thumbnails");
             args.add("jpg");
+        }
+    }
+
+    /**
+     * Injects the arguments a metadata probe needs to see what the real download
+     * will see:
+     * the platform's cookies and, for YouTube, the same clients and JS runtime.
+     *
+     * @param url  - The media URL
+     * @param args - The yt-dlp argument list to modify
+     */
+    public void injectProbeArgs(String url, List<String> args) {
+        if (url == null || url.isBlank() || args == null)
+            return;
+
+        injectPlatformAuthArgs(url, args);
+
+        String platform = normalizePlatform(urlValidator.extractPlatformKey(url));
+        if ("youtube".equals(platform)) {
+            injectPlatformResilienceArgs(url, args);
         }
     }
 

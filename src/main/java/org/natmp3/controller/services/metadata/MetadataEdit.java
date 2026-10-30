@@ -27,7 +27,7 @@ public class MetadataEdit {
         if (mediaPath == null || entry == null) return;
         File in = new File(mediaPath);
         if (!in.exists() || !in.isFile()) {
-            File resolved = MediaFileHelper.resolveRealFileFallback(in, entry.getTitle());
+            File resolved = MediaFileHelper.resolveRealFile(in, entry.getTitle());
             if (resolved != null) {
                 in = resolved;
             }
