@@ -52,13 +52,13 @@ public class ConversionService {
     private final Consumer<String> statusCallback;
     private final ListView<ConversionEntry> historyListView;
     private final ObservableList<ConversionEntry> conversionHistory;
-    
+
     private final UrlValidator urlValidator;
     private final PlaylistProcessor playlistProcessor;
-    private final MetadataProcessor metadataProcessor; 
-    private final ThumbnailManager thumbnailManager;   
-    private final HistoryManager historyManager;      
-    private final CoverArtService coverArtService; 
+    private final MetadataProcessor metadataProcessor;
+    private final ThumbnailManager thumbnailManager;
+    private final HistoryManager historyManager;
+    private final CoverArtService coverArtService;
     private final ConversionDuplicator conversionDuplicator;
     private final MetadataService metadataService;
     private final HistoryService historyService;
@@ -68,7 +68,7 @@ public class ConversionService {
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
     private static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase().contains("win");
-    
+
     // Batch conversion state
     private int pendingBatchConversions = 0;
     private boolean isBatch = false;
@@ -79,17 +79,17 @@ public class ConversionService {
     /**
      * Constructor for ConversionService
      * 
-     * @param historyListView - ListView to display conversion history
+     * @param historyListView   - ListView to display conversion history
      * @param conversionHistory - ObservableList for conversion history
-     * @param statusCallback - Callback to update status messages
+     * @param statusCallback    - Callback to update status messages
      */
-    public ConversionService(ListView<ConversionEntry> historyListView, 
-        ObservableList<ConversionEntry> conversionHistory,
-        Consumer<String> statusCallback) {
+    public ConversionService(ListView<ConversionEntry> historyListView,
+            ObservableList<ConversionEntry> conversionHistory,
+            Consumer<String> statusCallback) {
         this.historyListView = historyListView;
         this.conversionHistory = conversionHistory;
         this.statusCallback = statusCallback;
-        
+
         // Initialize ALL specialized processors
         this.urlValidator = new UrlValidator();
         this.playlistProcessor = new PlaylistProcessor();
@@ -97,34 +97,32 @@ public class ConversionService {
         this.thumbnailManager = new ThumbnailManager();
         this.historyManager = new HistoryManager();
         this.coverArtService = new CoverArtService(
-            thumbnailManager,
-            metadataProcessor,
-            urlValidator,
-            historyListView,
-            conversionHistory,          
-            conversionExecutor,       
-            historyManager,             
-            metadataEdit                
-        );
+                thumbnailManager,
+                metadataProcessor,
+                urlValidator,
+                historyListView,
+                conversionHistory,
+                conversionExecutor,
+                historyManager,
+                metadataEdit);
         this.conversionDuplicator = new ConversionDuplicator();
         this.metadataService = new MetadataService(
-            metadataProcessor,
-            metadataEdit,
-            coverArtService,
-            historyListView,
-            conversionHistory,
-            historyManager,
-            conversionExecutor
-        );
+                metadataProcessor,
+                metadataEdit,
+                coverArtService,
+                historyListView,
+                conversionHistory,
+                historyManager,
+                conversionExecutor);
         this.historyService = new HistoryService(conversionHistory, historyListView, historyManager);
     }
-    
+
     /**
      * Convert video/playlist to audio
      * 
-     * @param url - Source URL
+     * @param url               - Source URL
      * @param downloadDirectory - Output directory
-     * @param audioFormat - Format (mp3|wav|flac|aac)
+     * @param audioFormat       - Format (mp3|wav|flac|aac)
      */
     public void convertToAudio(String url, String downloadDirectory, String audioFormat, String quality) {
         String normUrl = urlValidator.normalizeUrl(url);
@@ -134,7 +132,8 @@ public class ConversionService {
             DuplicateDialog.show(videoTitle, audioFormat, () -> {
                 try {
                     OsActions.openFolder(new File(downloadDirectory));
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             });
             return;
         }
@@ -146,13 +145,13 @@ public class ConversionService {
         }
         convertSingleToAudio(normUrl, downloadDirectory, audioFormat, quality);
     }
-    
+
     /**
      * Convert video/playlist to media (audio/video)
      * 
-     * @param url - Source URL
+     * @param url               - Source URL
      * @param downloadDirectory - Output directory
-     * @param format - Format (mp3|wav|flac|aac|mp4|mkv|mov|avi)
+     * @param format            - Format (mp3|wav|flac|aac|mp4|mkv|mov|avi)
      */
     public void convertToMedia(String url, String downloadDirectory, String format, String quality) {
         String normUrl = urlValidator.normalizeUrl(url);
@@ -169,16 +168,16 @@ public class ConversionService {
 
         convertSingleToMedia(normUrl, downloadDirectory, format, effectiveQuality, false);
     }
-    
 
     /**
      * Convert playlist to audio format
      * 
-     * @param playlistUrl - Playlist URL
+     * @param playlistUrl       - Playlist URL
      * @param downloadDirectory - Output directory
-     * @param audioFormat - Audio format
+     * @param audioFormat       - Audio format
      */
-    private void convertPlaylistToAudio(String playlistUrl, String downloadDirectory, String audioFormat, String quality) {
+    private void convertPlaylistToAudio(String playlistUrl, String downloadDirectory, String audioFormat,
+            String quality) {
         try {
             List<String> videoUrls = playlistProcessor.extractPlaylistUrls(playlistUrl);
             if (!playlistProcessor.hasValidUrls(videoUrls)) {
@@ -187,8 +186,8 @@ public class ConversionService {
 
             String playlistTitle = playlistProcessor.extractPlaylistTitle(playlistUrl);
             currentBatchTitle = (playlistTitle != null && !playlistTitle.isBlank())
-                ? playlistTitle
-                : MediaFileHelper.extractTitleFromFilename(playlistUrl);
+                    ? playlistTitle
+                    : MediaFileHelper.extractTitleFromFilename(playlistUrl);
             isBatch = true;
             pendingBatchConversions = videoUrls.size();
             updateStatus("[[BATCH:START]] " + currentBatchTitle);
@@ -202,13 +201,13 @@ public class ConversionService {
             updateStatus("Error: " + (e.getMessage() != null ? e.getMessage() : "Playlist processing failed."));
         }
     }
-    
+
     /**
      * Convert playlist to media format
      * 
-     * @param playlistUrl - Playlist URL
+     * @param playlistUrl       - Playlist URL
      * @param downloadDirectory - Output directory
-     * @param format - Media format
+     * @param format            - Media format
      */
     private void convertPlaylistToMedia(String playlistUrl, String downloadDirectory, String format, String quality) {
         isBatch = true;
@@ -221,8 +220,8 @@ public class ConversionService {
 
             String playlistTitle = playlistProcessor.extractPlaylistTitle(playlistUrl);
             currentBatchTitle = (playlistTitle != null && !playlistTitle.isBlank())
-                ? playlistTitle
-                : MediaFileHelper.extractTitleFromFilename(playlistUrl);
+                    ? playlistTitle
+                    : MediaFileHelper.extractTitleFromFilename(playlistUrl);
             updateStatus("[[BATCH:START]] " + currentBatchTitle);
             for (String entryUrl : videoUrls) {
                 convertSingleToMedia(entryUrl, downloadDirectory, format, quality);
@@ -238,31 +237,30 @@ public class ConversionService {
     /**
      * Convert single video to audio with full metadata processing
      * 
-     * @param url - Video URL
-     * @param downloadDirectory - Output directory
-     * @param audioFormat - Audio format
-     * @param quality - Quality setting
+     * @param url                - Video URL
+     * @param downloadDirectory  - Output directory
+     * @param audioFormat        - Audio format
+     * @param quality            - Quality setting
      * @param skipDuplicateCheck - If true, bypass duplicate validation (for retry)
      */
-    public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality, boolean skipDuplicateCheck) {
+    public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality,
+            boolean skipDuplicateCheck) {
         if (!skipDuplicateCheck && conversionDuplicator.isDuplicate(conversionHistory, url, format, quality)) {
             String videoTitle = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-            Platform.runLater(() ->
-                DuplicateDialog.show(videoTitle, format, this::openDownloadsFolder)
-            );
+            Platform.runLater(() -> DuplicateDialog.show(videoTitle, format, this::openDownloadsFolder));
             return;
         }
         ConversionEntry entry = createAndRegisterEntry(url, format, quality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, quality,
-            outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null);
+                outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null);
         executeConversionTask(entry, task);
     }
 
     /**
      * Executes a conversion task and manages its lifecycle.
      * 
-     * @param entry - ConversionEntry associated with the task 
-     * @param task - ConversionTask instance
+     * @param entry - ConversionEntry associated with the task
+     * @param task  - ConversionTask instance
      */
     private void executeConversionTask(ConversionEntry entry, ConversionTask task) {
         ConversionTask existing = runningTasks.putIfAbsent(entry, task);
@@ -282,14 +280,22 @@ public class ConversionService {
             if (success) {
                 try {
                     String format = ConversionDuplicator.detectFormatFromEntry(entry);
-                    if (entry.getFilePath() == null || entry.getFilePath().isBlank()) {
+                    String verified = task.getLastOutputFile();
+                    boolean currentIsReal = entry.getFilePath() != null && !entry.getFilePath().isBlank()
+                            && new File(entry.getFilePath()).isFile();
+                    if (!currentIsReal && verified != null && new File(verified).isFile()) {
+                        updateEntryOutputState(entry, verified);
+                    } else if (entry.getFilePath() == null || entry.getFilePath().isBlank()) {
                         String candidate = MediaFileHelper.findMostRecentFile(task.getOutputPath(), format);
-                        if (candidate != null) entry.setFilePath(candidate);
+                        if (candidate != null)
+                            entry.setFilePath(candidate);
                     }
+
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 deleteLeftoverTempCopy(entry.getFilePath());
                 String doneTitle = entry.getTitle();
                 if (doneTitle == null || doneTitle.isBlank()) {
@@ -302,7 +308,8 @@ public class ConversionService {
                 if (!isBatch) {
                     try {
                         task.cleanupArtifactsAfterFailure();
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
 
                 // capture full log and path
@@ -311,27 +318,37 @@ public class ConversionService {
                 entry.setFilePath(null);
 
                 String currentTitle = entry.getTitle();
-                if (currentTitle == null || currentTitle.isBlank() || !CellErrorView.isErrorTitle(currentTitle)) {
-                    String err = task.getStatus();
-                    if (err == null || err.isBlank() || !CellErrorView.isErrorTitle(err)) {
-                        err = "ERROR: "
-                                + (fullLog != null && fullLog.contains("ERROR:") ? extractFirstErrorLine(fullLog)
-                                        : DEFAULT_FAILURE_MESSAGE);
+                boolean hasErrorTitle = currentTitle != null && !currentTitle.isBlank()
+                        && CellErrorView.isErrorTitle(currentTitle);
+                String finalTitle = currentTitle;
+                if (!hasErrorTitle || isGenericFailureTitle(currentTitle)) {
+                    String specific = (fullLog != null && fullLog.contains("ERROR:"))
+                            ? normalizeDisplayError(extractFirstErrorLine(fullLog))
+                            : null;
+                    if (specific != null && !specific.isBlank() && !specific.equals(DEFAULT_FAILURE_MESSAGE)) {
+                        finalTitle = specific;
+                    } else if (!hasErrorTitle) {
+                        String err = task.getStatus();
+                        finalTitle = (err != null && !err.isBlank() && CellErrorView.isErrorTitle(err))
+                                ? err
+                                : "ERROR: " + DEFAULT_FAILURE_MESSAGE;
                     }
-                    entry.setTitle(err);
                 }
+                entry.setTitle(finalTitle);
 
                 // save error log to disk for easier debugging by advanced users (optional)
                 try {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
-                        ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
-                        : "error_" + System.currentTimeMillis();
+                            ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
+                            : "error_" + System.currentTimeMillis();
                     Path dir = Paths.get("error_logs");
-                    if (!Files.exists(dir)) Files.createDirectories(dir);
+                    if (!Files.exists(dir))
+                        Files.createDirectories(dir);
                     Path file = dir.resolve(baseName + ".log");
                     Files.write(file, (fullLog != null ? fullLog : "").getBytes());
                     entry.setErrorLogPath(file.toString());
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
 
                 // update status and entry state
                 if (!isBatch) {
@@ -340,15 +357,23 @@ public class ConversionService {
                 }
                 Platform.runLater(() -> {
                     entry.setCompleted(true);
-                    if (historyListView != null) historyListView.refresh();
-                    try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+                    if (historyListView != null)
+                        historyListView.refresh();
+                    try {
+                        historyManager.saveConversionHistory(conversionHistory);
+                    } catch (Exception ignored) {
+                    }
                 });
             }
 
             Platform.runLater(() -> {
                 entry.setCompleted(true);
-                if (historyListView != null) historyListView.refresh();
-                try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+                if (historyListView != null)
+                    historyListView.refresh();
+                try {
+                    historyManager.saveConversionHistory(conversionHistory);
+                } catch (Exception ignored) {
+                }
             });
             runningTasks.remove(entry, task);
             handleBatchCompletion();
@@ -356,10 +381,24 @@ public class ConversionService {
     }
 
     /**
+     * Checks whether a failure title is generic.
+     * 
+     * @param title - The failure title to check.
+     * @return true if the title is generic.
+     */
+    private boolean isGenericFailureTitle(String title) {
+        if (title == null)
+            return true;
+        String t = title.trim().toLowerCase();
+        return t.equals(DEFAULT_FAILURE_MESSAGE.trim().toLowerCase()) || t.contains("failed to download media");
+    }
+
+    /**
      * Extracts the first error line from a log string.
      * 
      * @param log - The log string to extract the error from.
-     * @return The first error line found in the log, or a default failure message if none is found.
+     * @return The first error line found in the log, or a default failure message
+     *         if none is found.
      */
     private String extractFirstErrorLine(String log) {
         if (log == null)
@@ -375,21 +414,24 @@ public class ConversionService {
     /**
      * Processes output from audio conversion tasks
      * 
-     * @param outputLine - Output line from yt-dlp
-     * @param entry - Conversion entry
+     * @param outputLine        - Output line from yt-dlp
+     * @param entry             - Conversion entry
      * @param downloadDirectory - Download directory
-     * @param audioFormat - Audio format
+     * @param audioFormat       - Audio format
      */
-    private void processAudioConversionOutput(String outputLine, ConversionEntry entry, String downloadDirectory, String audioFormat) {
-        if (outputLine == null) return;
+    private void processAudioConversionOutput(String outputLine, ConversionEntry entry, String downloadDirectory,
+            String audioFormat) {
+        if (outputLine == null)
+            return;
 
         String lower = outputLine.toLowerCase();
 
         // Handle as error only if not a "recoverable" error
         if (lower.startsWith("error:")) {
             if (isRecoverableFsRuntimeError(lower)
-                || lower.contains("requested format is not available")
-                || lower.contains("yt-dlp exited with code")) {
+                    || lower.contains("requested format is not available")
+                    || lower.contains("unable to obtain file audio codec")
+                    || lower.contains("yt-dlp exited with code")) {
                 return;
             }
             handleConversionError(outputLine, entry);
@@ -403,15 +445,19 @@ public class ConversionService {
             String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
             updateEntryOutputState(entry, path);
         }
-        if (outputLine.startsWith("Deleting original file") || outputLine.startsWith("[ConversionService] Adding metadata to ")) {
+        if (outputLine.startsWith("Deleting original file")
+                || outputLine.startsWith("[ConversionService] Adding metadata to ")) {
             if (IS_WINDOWS) {
-                    try { coverArtService.postProcessAudioWithCover(entry); } catch (Exception ignored) {}
+                try {
+                    coverArtService.postProcessAudioWithCover(entry);
+                } catch (Exception ignored) {
+                }
             }
         } else if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
         }
     }
-    
+
     /**
      * Processes output from media conversion tasks
      * 
@@ -431,6 +477,7 @@ public class ConversionService {
         if (lower.startsWith("error:") || lower.contains("error:")) {
             if (isRecoverableFsRuntimeError(lower)
                     || lower.contains("requested format is not available")
+                    || lower.contains("unable to obtain file audio codec")
                     || lower.contains("yt-dlp exited with code")) {
                 // ignore recoverable errors; fallback may still work
                 return;
@@ -521,13 +568,15 @@ public class ConversionService {
     }
 
     /**
-     * Updates entry output path/format and immediately refreshes UI and persisted history.
+     * Updates entry output path/format and immediately refreshes UI and persisted
+     * history.
      * 
-     * @param entry - The conversion entry to update.
+     * @param entry    - The conversion entry to update.
      * @param filePath - The new file path to set for the entry.
      */
     private void updateEntryOutputState(ConversionEntry entry, String filePath) {
-        if (entry == null || filePath == null || filePath.isBlank()) return;
+        if (entry == null || filePath == null || filePath.isBlank())
+            return;
         entry.setFilePath(filePath);
         String ext = MediaFileHelper.getFileExtension(filePath);
         if (ext != null && !ext.isBlank()) {
@@ -540,13 +589,18 @@ public class ConversionService {
             entry.setSizeDisplay(null);
         }
         Platform.runLater(() -> {
-            if (historyListView != null) historyListView.refresh();
-            try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+            if (historyListView != null)
+                historyListView.refresh();
+            try {
+                historyManager.saveConversionHistory(conversionHistory);
+            } catch (Exception ignored) {
+            }
         });
     }
 
     /**
-     * Returns true for containers that use a WEBM intermediate before final conversion.
+     * Returns true for containers that use a WEBM intermediate before final
+     * conversion.
      * 
      * @param format - Media format
      */
@@ -555,47 +609,54 @@ public class ConversionService {
     }
 
     /**
-     * Returns true when destination path points to a fragment/intermediate media file.
+     * Returns true when destination path points to a fragment/intermediate media
+     * file.
      * 
      * @param path - Destination path
      */
     private boolean isIntermediateDestination(String path) {
-        if (path == null || path.isBlank()) return false;
+        if (path == null || path.isBlank())
+            return false;
         String lower = path.toLowerCase();
         return lower.matches(".*\\.f\\d+\\..+");
     }
 
     /**
-     * Detects transient filesystem move/rename errors that can happen during post-processing
+     * Detects transient filesystem move/rename errors that can happen during
+     * post-processing
      * even when the final output ends up being produced successfully.
      * 
      * @param lower - Lowercase output line from yt-dlp
      * @return true if the error is likely recoverable, false otherwise
      */
     private boolean isRecoverableFsRuntimeError(String lower) {
-        if (lower == null || lower.isBlank()) return false;
+        if (lower == null || lower.isBlank())
+            return false;
 
         boolean fsMoveIssue = lower.contains("->")
-            && (lower.contains("access is denied") || lower.contains("no such file or directory"));
-        if (!fsMoveIssue) return false;
+                && (lower.contains("access is denied") || lower.contains("no such file or directory"));
+        if (!fsMoveIssue)
+            return false;
 
         return lower.contains(".temp.")
-            || lower.contains(".part")
-            || lower.contains(".webm")
-            || lower.contains(".m4a")
-            || lower.contains(".mp3")
-            || lower.contains(".mp4");
+                || lower.contains(".part")
+                || lower.contains(".webm")
+                || lower.contains(".m4a")
+                || lower.contains(".mp3")
+                || lower.contains(".mp4");
     }
 
     /**
      * Retry a failed conversion (compatible with ConverterController calls)
      * 
-     * @param entry - Failed entry
+     * @param entry             - Failed entry
      * @param downloadDirectory - Destination directory
      */
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
-        if (entry == null) return;
-        if (runningTasks.containsKey(entry)) return;
+        if (entry == null)
+            return;
+        if (runningTasks.containsKey(entry))
+            return;
 
         RetryTarget retryTarget = resolveRetryTarget(entry, downloadDirectory);
         if (retryTarget.filePath == null || retryTarget.filePath.isBlank()) {
@@ -605,7 +666,8 @@ public class ConversionService {
                 handleConversionError("Error: Could not resolve retry target file.", entry);
                 return;
             }
-            String freshFormat = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
+            String freshFormat = entry.getFormat() != null ? entry.getFormat()
+                    : ConversionDuplicator.detectFormatFromEntry(entry);
             String freshQuality = entry.getQuality() != null ? entry.getQuality() : "Best";
             entry.setErrorLog(null);
             entry.setErrorLogPath(null);
@@ -615,8 +677,12 @@ public class ConversionService {
             entry.setFormat(freshFormat);
             entry.setQuality(freshQuality);
             Platform.runLater(() -> {
-                if (historyListView != null) historyListView.refresh();
-                try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+                if (historyListView != null)
+                    historyListView.refresh();
+                try {
+                    historyManager.saveConversionHistory(conversionHistory);
+                } catch (Exception ignored) {
+                }
             });
             runConversionOnExistingEntry(entry, downloadDirectory, freshFormat, freshQuality);
             return;
@@ -634,20 +700,27 @@ public class ConversionService {
         }
 
         String url = entry.getYoutubeUrl();
-        String format = entry.getFormat() != null ? entry.getFormat() : ConversionDuplicator.detectFormatFromEntry(entry);
+        String format = entry.getFormat() != null ? entry.getFormat()
+                : ConversionDuplicator.detectFormatFromEntry(entry);
         String quality = entry.getQuality() != null ? entry.getQuality() : "Best";
 
         boolean duplicated = conversionDuplicator.isDuplicateExcludingEntry(
-            conversionHistory, entry, url, format, quality
-        );
+                conversionHistory, entry, url, format, quality);
         if (duplicated) {
             String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
             DuplicateDialog.show(title, format, () -> {
-                try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {}
+                try {
+                    OsActions.openFolder(new File(downloadDirectory));
+                } catch (Exception ignored) {
+                }
             });
             Platform.runLater(() -> {
-                if (historyListView != null) historyListView.refresh();
-                try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+                if (historyListView != null)
+                    historyListView.refresh();
+                try {
+                    historyManager.saveConversionHistory(conversionHistory);
+                } catch (Exception ignored) {
+                }
             });
             return;
         }
@@ -660,8 +733,12 @@ public class ConversionService {
         entry.setQuality(quality);
 
         Platform.runLater(() -> {
-            if (historyListView != null) historyListView.refresh();
-            try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+            if (historyListView != null)
+                historyListView.refresh();
+            try {
+                historyManager.saveConversionHistory(conversionHistory);
+            } catch (Exception ignored) {
+            }
         });
 
         runConversionOnExistingEntry(entry, downloadDirectory, format, quality);
@@ -670,44 +747,70 @@ public class ConversionService {
     /**
      * Resolves quality with user consent and duplicate check
      * 
-     * @param url - Video URL
-     * @param format - Media format
-     * @param requestedQuality - Requested quality
+     * @param url               - Video URL
+     * @param format            - Media format
+     * @param requestedQuality  - Requested quality
      * @param downloadDirectory - Download directory
      * @return Effective quality or null if cancelled
      */
-    private String resolveQualityWithUserConsent(String url, String format, String requestedQuality, String downloadDirectory) {
+    private String resolveQualityWithUserConsent(String url, String format, String requestedQuality,
+            String downloadDirectory) {
         if (qualityService.isAudioOnlySource(url)) {
             if (conversionDuplicator.isDuplicate(conversionHistory, url, format, requestedQuality)) {
                 String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-                DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
+                DuplicateDialog.show(title, format, () -> {
+                    try {
+                        OsActions.openFolder(new File(downloadDirectory));
+                    } catch (Exception ignored) {
+                    }
+                });
                 return null;
             }
             return requestedQuality;
         }
 
-        Integer wanted = qualityService.targetHeightFromQuality(requestedQuality);
-        List<Integer> available = qualityService.probeAvailableHeights(url);
-
+        Integer wanted = QualityService.targetHeightFromQuality(requestedQuality);
+        boolean isTikTok = url != null && url.toLowerCase().contains("tiktok.com");
         String effective = requestedQuality;
-        if (wanted != null && available != null && !available.isEmpty() && !available.contains(wanted)) {
-            int chosen = qualityService.chooseClosestHeight(available, wanted);
-            final String adjustedQuality = qualityService.qualityLabelForHeight(chosen);
 
-            if (conversionDuplicator.isDuplicate(conversionHistory, url, format, adjustedQuality)) {
-                String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-                DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
-                return null;
+        if (wanted != null && !isTikTok) {
+            List<String> probeArgs = new ArrayList<>();
+            ytDlpService.injectProbeArgs(url, probeArgs);
+
+            List<Integer> tiers = QualityService.toTiers(QualityService.probeAvailableHeights(url, probeArgs));
+            int wantedTier = QualityService.tierForHeight(wanted);
+
+            if (!tiers.isEmpty() && !tiers.contains(wantedTier)) {
+                int chosen = QualityService.chooseClosestHeight(tiers, wantedTier);
+                final String adjustedQuality = QualityService.qualityLabelForHeight(chosen);
+
+                if (conversionDuplicator.isDuplicate(conversionHistory, url, format, adjustedQuality)) {
+                    String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
+                    DuplicateDialog.show(title, format, () -> {
+                        try {
+                            OsActions.openFolder(new File(downloadDirectory));
+                        } catch (Exception ignored) {
+                        }
+                    });
+                    return null;
+                }
+
+                boolean ok = (qualityConfirmProvider != null)
+                        && qualityConfirmProvider.confirm(requestedQuality, adjustedQuality);
+                if (!ok)
+                    return null;
+                effective = adjustedQuality;
             }
-
-            boolean ok = (qualityConfirmProvider != null) && qualityConfirmProvider.confirm(requestedQuality, adjustedQuality);
-            if (!ok) return null;
-            effective = adjustedQuality;
         }
 
         if (conversionDuplicator.isDuplicate(conversionHistory, url, format, effective)) {
             String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
-            DuplicateDialog.show(title, format, () -> { try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {} });
+            DuplicateDialog.show(title, format, () -> {
+                try {
+                    OsActions.openFolder(new File(downloadDirectory));
+                } catch (Exception ignored) {
+                }
+            });
             return null;
         }
         return effective;
@@ -716,17 +819,21 @@ public class ConversionService {
     /**
      * Convert single video to media format
      * 
-     * @param url - Video URL
-     * @param downloadDirectory - Output directory
-     * @param format - Media format
-     * @param quality - Quality setting
+     * @param url                - Video URL
+     * @param downloadDirectory  - Output directory
+     * @param format             - Media format
+     * @param quality            - Quality setting
      * @param skipDuplicateCheck - If true, bypass duplicate validation (for retry)
      */
-    public void convertSingleToMedia(String url, String downloadDirectory, String format, String quality, boolean skipDuplicateCheck) {
+    public void convertSingleToMedia(String url, String downloadDirectory, String format, String quality,
+            boolean skipDuplicateCheck) {
         if (!skipDuplicateCheck && conversionDuplicator.isDuplicate(conversionHistory, url, format, quality)) {
             String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
             DuplicateDialog.show(title, format, () -> {
-                try { OsActions.openFolder(new File(downloadDirectory)); } catch (Exception ignored) {}
+                try {
+                    OsActions.openFolder(new File(downloadDirectory));
+                } catch (Exception ignored) {
+                }
             });
             return;
         }
@@ -735,40 +842,41 @@ public class ConversionService {
 
         ConversionEntry entry = createAndRegisterEntry(url, format, effectiveQuality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, effectiveQuality,
-            outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null);
+                outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null);
         executeConversionTask(entry, task);
     }
 
     /**
      * Runs the conversion on an existing entry.
      * 
-     * @param entry - Conversion entry to process
+     * @param entry             - Conversion entry to process
      * @param downloadDirectory - Download directory
-     * @param format - Media format
-     * @param quality - Quality setting
+     * @param format            - Media format
+     * @param quality           - Quality setting
      */
-    private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format, String quality) {
+    private void runConversionOnExistingEntry(ConversionEntry entry, String downloadDirectory, String format,
+            String quality) {
         boolean isVideoFormat = "mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
                 || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format);
         String retryTemplate = buildRetryOutputTemplate(entry, downloadDirectory);
 
         ConversionTask task = new ConversionTask(
-            entry.getYoutubeUrl(), downloadDirectory, format, quality,
-            outputLine -> {
-                if (isVideoFormat) {
-                    processMediaConversionOutput(outputLine, entry, downloadDirectory, format);
-                } else {
-                    processAudioConversionOutput(outputLine, entry, downloadDirectory, format);
-                }
-            },
-            null,
-            retryTemplate
-        );
+                entry.getYoutubeUrl(), downloadDirectory, format, quality,
+                outputLine -> {
+                    if (isVideoFormat) {
+                        processMediaConversionOutput(outputLine, entry, downloadDirectory, format);
+                    } else {
+                        processAudioConversionOutput(outputLine, entry, downloadDirectory, format);
+                    }
+                },
+                null,
+                retryTemplate);
         executeConversionTask(entry, task);
     }
 
     /**
-     * For retries, keep writing to the same base filename to replace the original file.
+     * For retries, keep writing to the same base filename to replace the original
+     * file.
      */
     private String buildRetryOutputTemplate(ConversionEntry entry, String downloadDirectory) {
         if (entry == null) {
@@ -797,10 +905,12 @@ public class ConversionService {
     }
 
     /**
-     * Resolves the retry target file path and existing file for a given conversion entry. 
+     * Resolves the retry target file path and existing file for a given conversion
+     * entry.
      * 
-     * @param entry - Conversion entry to resolve
-     * @param downloadDirectory - Download directory to use if the entry's file path is invalid
+     * @param entry             - Conversion entry to resolve
+     * @param downloadDirectory - Download directory to use if the entry's file path
+     *                          is invalid
      * @return RetryTarget containing the resolved file path and existing file
      */
     private RetryTarget resolveRetryTarget(ConversionEntry entry, String downloadDirectory) {
@@ -812,7 +922,8 @@ public class ConversionService {
         File raw = new File(fp);
         File parent = raw.getParentFile();
         if (parent == null || !parent.exists()) {
-            parent = (downloadDirectory != null && !downloadDirectory.isBlank()) ? new File(downloadDirectory) : raw.getParentFile();
+            parent = (downloadDirectory != null && !downloadDirectory.isBlank()) ? new File(downloadDirectory)
+                    : raw.getParentFile();
         }
 
         File resolved = raw;
@@ -822,7 +933,7 @@ public class ConversionService {
                 resolved = candidate;
             }
         }
-        
+
         if (resolved != null && !resolved.exists()) {
             resolved = null;
         }
@@ -834,7 +945,8 @@ public class ConversionService {
     }
 
     /**
-     * Finds an existing file in the parent directory that matches the suffix of the raw target file.
+     * Finds an existing file in the parent directory that matches the suffix of the
+     * raw target file.
      * 
      * @param rawTarget - The raw target file to match against
      * @param parentDir - The parent directory to search for existing files
@@ -844,27 +956,34 @@ public class ConversionService {
         try {
             String rawName = rawTarget.getName();
             int dot = rawName.lastIndexOf('.');
-            if (dot <= 0) return null;
+            if (dot <= 0)
+                return null;
 
             String stem = rawName.substring(0, dot);
             String ext = rawName.substring(dot + 1).toLowerCase();
 
-            Pattern p = Pattern.compile("_(\\d+_kbps|best|\\d{3,4}p)_([A-Za-z0-9_-]{6,20})_(\\d{10,20})$", Pattern.CASE_INSENSITIVE);
+            Pattern p = Pattern.compile("_(\\d+_kbps|best|\\d{3,4}p)_([A-Za-z0-9_-]{6,20})_(\\d{10,20})$",
+                    Pattern.CASE_INSENSITIVE);
             Matcher m = p.matcher(stem);
-            if (!m.find()) return null;
+            if (!m.find())
+                return null;
 
             String suffix = stem.substring(m.start());
             File[] files = parentDir.listFiles((dir, name) -> {
-                if (name == null) return false;
+                if (name == null)
+                    return false;
                 String lower = name.toLowerCase();
-                if (!lower.endsWith("." + ext)) return false;
+                if (!lower.endsWith("." + ext))
+                    return false;
                 int nameDot = name.lastIndexOf('.');
-                if (nameDot <= 0) return false;
+                if (nameDot <= 0)
+                    return false;
                 String nameStem = name.substring(0, nameDot);
                 return nameStem.endsWith(suffix);
             });
 
-            if (files == null || files.length == 0) return null;
+            if (files == null || files.length == 0)
+                return null;
 
             File best = files[0];
             for (int i = 1; i < files.length; i++) {
@@ -879,7 +998,8 @@ public class ConversionService {
     }
 
     /**
-     * Represents the target file for a retry operation, including the resolved file path and any existing file.
+     * Represents the target file for a retry operation, including the resolved file
+     * path and any existing file.
      */
     private static final class RetryTarget {
         private final String filePath;
@@ -887,8 +1007,8 @@ public class ConversionService {
 
         /**
          * Constructor for RetryTarget
-         *  
-         * @param filePath - Resolved file path for retry
+         * 
+         * @param filePath     - Resolved file path for retry
          * @param existingFile - Existing file that may be replaced during retry
          */
         private RetryTarget(String filePath, File existingFile) {
@@ -900,9 +1020,9 @@ public class ConversionService {
     /**
      * Handles video conversion completion
      * 
-     * @param entry - Conversion entry
+     * @param entry             - Conversion entry
      * @param downloadDirectory - Download directory
-     * @param format - Video format
+     * @param format            - Video format
      */
     private void handleVideoConversionComplete(ConversionEntry entry, String downloadDirectory, String format) {
         Thread videoThread = new Thread(() -> {
@@ -919,11 +1039,11 @@ public class ConversionService {
         videoThread.start();
     }
 
-        /**
+    /**
      * Creates a new ConversionEntry, registers it in the history, and returns it.
      * 
-     * @param url - YouTube URL for the conversion
-     * @param format - Desired output format (e.g., "mp3", "mp4")
+     * @param url     - YouTube URL for the conversion
+     * @param format  - Desired output format (e.g., "mp3", "mp4")
      * @param quality - Desired quality (e.g., "best", "128k")
      * @return The created ConversionEntry instance
      */
@@ -950,7 +1070,7 @@ public class ConversionService {
      * Handles download progress
      * 
      * @param outputLine - Output line containing progress
-     * @param entry - Conversion entry
+     * @param entry      - Conversion entry
      */
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
         Pattern PROGRESS_PATTERN = Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
@@ -968,7 +1088,7 @@ public class ConversionService {
     }
 
     /**
-     * Cancels a conversion 
+     * Cancels a conversion
      * 
      * @param entry - Conversion entry to cancel
      */
@@ -982,17 +1102,20 @@ public class ConversionService {
             String thumb = entry != null ? entry.getThumbnail() : null;
             if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
                 File t = new File(thumb);
-                if (t.exists()) t.delete();
+                if (t.exists())
+                    t.delete();
                 entry.setThumbnail(null);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         if (entry != null) {
             entry.setFilePath(null);
             entry.setProgress(0.0);
             String cancelMessage = LanguageConfig.getInstance().getString("error.cancelled");
             if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().startsWith("Loading")) {
-                entry.setTitle(cancelMessage != null && !cancelMessage.isBlank() ? cancelMessage : "Error: Conversion cancelled by user.");
+                entry.setTitle(cancelMessage != null && !cancelMessage.isBlank() ? cancelMessage
+                        : "Error: Conversion cancelled by user.");
             }
             entry.setCompleted(false);
         }
@@ -1006,11 +1129,13 @@ public class ConversionService {
      * @return true if the URL can be converted, false otherwise
      */
     public boolean canConvertUrl(String url) {
-        if (url == null || url.trim().isEmpty()) return false;
+        if (url == null || url.trim().isEmpty())
+            return false;
 
         try {
             String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
-            if (ytDlpPath == null) return false;
+            if (ytDlpPath == null)
+                return false;
 
             List<String> args = new ArrayList<>();
             args.add(ytDlpPath);
@@ -1025,20 +1150,22 @@ public class ConversionService {
             ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process p = pb.start();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     String lower = line.toLowerCase();
                     if (lower.contains("there is no video in this post")
-                        || lower.contains("there is no audio in this post")
-                        || lower.contains("no video could be found in this tweet")
-                        || lower.contains("unsupported url")) {
+                            || lower.contains("there is no audio in this post")
+                            || lower.contains("no video could be found in this tweet")
+                            || lower.contains("unsupported url")) {
                         return false;
                     }
                 }
             }
             p.waitFor();
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         return true;
     }
@@ -1047,13 +1174,14 @@ public class ConversionService {
      * Handles conversion errors
      * 
      * @param errorLine - Error message
-     * @param entry - Conversion entry
+     * @param entry     - Conversion entry
      */
     private void handleConversionError(String errorLine, ConversionEntry entry) {
-        if (entry == null) return;
+        if (entry == null)
+            return;
         String lineForLog = (errorLine != null && !errorLine.isBlank())
-            ? normalizeDisplayError(errorLine)
-            : DEFAULT_FAILURE_MESSAGE;
+                ? normalizeDisplayError(errorLine)
+                : DEFAULT_FAILURE_MESSAGE;
 
         boolean isCancelled = lineForLog != null && lineForLog.toLowerCase().contains("cancelled by user");
 
@@ -1069,7 +1197,7 @@ public class ConversionService {
     }
 
     /**
-     * Normalizes error messages for display purposes, removing unnecessary 
+     * Normalizes error messages for display purposes, removing unnecessary
      * prefixes and standardizing certain known error patterns.
      *
      * @param rawLine - The raw error message line
@@ -1088,7 +1216,12 @@ public class ConversionService {
             lower = cleaned.toLowerCase();
         }
 
-        // Keep TikTok cell compact: map verbose "Unexpected response..." to the same short 403 text.
+        if (lower.contains("unable to obtain file audio codec")) {
+            return "ERROR: This video has no audio track to extract.";
+        }
+
+        // Keep TikTok cell compact: map verbose "Unexpected response..." to the same
+        // short 403 text.
         if (lower.contains("[tiktok]") && lower.contains("unexpected response from webpage request")) {
             String id = "";
             int tiktokIdx = cleaned.indexOf("[TikTok]");
@@ -1101,7 +1234,7 @@ public class ConversionService {
             }
             if (!id.isBlank()) {
                 return "ERROR: [TikTok] " + id
-                    + ": Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)";
+                        + ": Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)";
             }
             return "ERROR: [TikTok] Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)";
         }
@@ -1109,17 +1242,17 @@ public class ConversionService {
         return cleaned;
     }
 
-
     /*
      * Handles batch completion logic
      */
     private void handleBatchCompletion() {
-        if (!isBatch) return;
+        if (!isBatch)
+            return;
         pendingBatchConversions--;
         if (pendingBatchConversions <= 0) {
             String title = (currentBatchTitle != null && !currentBatchTitle.isBlank())
-                ? currentBatchTitle
-                : "Playlist";
+                    ? currentBatchTitle
+                    : "Playlist";
             updateStatus("[[BATCH:DONE]] " + title);
             isBatch = false;
             currentBatchTitle = null;
@@ -1130,10 +1263,10 @@ public class ConversionService {
     /**
      * Convert single video to media format
      * 
-     * @param url - Video URL
+     * @param url               - Video URL
      * @param downloadDirectory - Output directory
-     * @param format - Media format
-     * @param quality - Quality setting
+     * @param format            - Media format
+     * @param quality           - Quality setting
      */
     public void convertSingleToMedia(String url, String downloadDirectory, String format, String quality) {
         String normUrl = urlValidator.normalizeUrl(url);
@@ -1164,9 +1297,9 @@ public class ConversionService {
     /**
      * Converts a single video from URL to audio format.
      *
-     * @param url - The video URL to convert
+     * @param url               - The video URL to convert
      * @param downloadDirectory - The directory to save the audio file
-     * @param audioFormat - The desired audio format (e.g., mp3, wav)
+     * @param audioFormat       - The desired audio format (e.g., mp3, wav)
      */
     public void convertSingleToAudio(String url, String downloadDirectory, String audioFormat) {
         convertSingleToAudio(url, downloadDirectory, audioFormat, null);
@@ -1175,9 +1308,9 @@ public class ConversionService {
     /**
      * Converts a single video from URL to media format.
      * 
-     * @param url - The video URL to convert
+     * @param url               - The video URL to convert
      * @param downloadDirectory - The directory to save the media file
-     * @param format - The desired media format (mp4, mkv, mov, avi)
+     * @param format            - The desired media format (mp4, mkv, mov, avi)
      */
     public void convertSingleToMedia(String url, String downloadDirectory, String format) {
         convertSingleToMedia(url, downloadDirectory, format, null);
@@ -1186,9 +1319,9 @@ public class ConversionService {
     /**
      * Convert video/playlist to audio format
      * 
-     * @param url - Source URL
+     * @param url               - Source URL
      * @param downloadDirectory - Output directory
-     * @param audioFormat - Format (mp3|wav|flac|aac)
+     * @param audioFormat       - Format (mp3|wav|flac|aac)
      */
     public void convertToAudio(String url, String downloadDirectory, String audioFormat) {
         convertToAudio(url, downloadDirectory, audioFormat, null);
@@ -1197,9 +1330,9 @@ public class ConversionService {
     /**
      * Convert video/playlist to media format
      * 
-     * @param url - Source URL
+     * @param url               - Source URL
      * @param downloadDirectory - Output directory
-     * @param format - Format (mp4|mkv|mov|avi)
+     * @param format            - Format (mp4|mkv|mov|avi)
      */
     public void convertToMedia(String url, String downloadDirectory, String format) {
         convertToMedia(url, downloadDirectory, format, null);
@@ -1211,17 +1344,18 @@ public class ConversionService {
      * @param message - The status message to display
      */
     private void updateStatus(String message) {
-        if (statusCallback == null || message == null) return;
+        if (statusCallback == null || message == null)
+            return;
         Platform.runLater(() -> statusCallback.accept(message));
     }
 
     /**
      * Convert single video to audio with full metadata processing
      * 
-     * @param url - Video URL
+     * @param url               - Video URL
      * @param downloadDirectory - Output directory
-     * @param format - Media format
-     * @param quality - Desired quality
+     * @param format            - Media format
+     * @param quality           - Desired quality
      */
     public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality) {
         convertSingleToAudio(url, downloadDirectory, format, quality, false);
@@ -1239,9 +1373,9 @@ public class ConversionService {
     /**
      * Updates the cover art for a conversion entry.
      *
-     * @param entry - The conversion entry to update
+     * @param entry        - The conversion entry to update
      * @param newImagePath - The path to the new cover art image
-     * @param embed - Whether to embed the cover art in the file
+     * @param embed        - Whether to embed the cover art in the file
      */
     public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
         coverArtService.updateCoverArt(entry, newImagePath, embed);
@@ -1250,9 +1384,9 @@ public class ConversionService {
     /**
      * Updates a metadata field for a conversion entry.
      *
-     * @param entry - The conversion entry to update
-     * @param field - The metadata field name
-     * @param value - The new field value
+     * @param entry       - The conversion entry to update
+     * @param field       - The metadata field name
+     * @param value       - The new field value
      * @param writeToFile - Whether to persist changes to file
      */
     public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
@@ -1269,9 +1403,10 @@ public class ConversionService {
     }
 
     /**
-     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * Persists all current metadata fields and an optional updated cover in one
+     * save flow.
      * 
-     * @param entry - The conversion entry whose metadata should be persisted
+     * @param entry     - The conversion entry whose metadata should be persisted
      * @param coverPath - Optional cover art path to embed
      */
     public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
@@ -1279,23 +1414,28 @@ public class ConversionService {
     }
 
     /**
-     * Removes the "name.temp.ext" copy yt-dlp leaves behind when its final rename fails (Windows file lock).
+     * Removes the "name.temp.ext" copy yt-dlp leaves behind when its final rename
+     * fails (Windows file lock).
      * 
-     * @param filePath - Path to the original file whose leftover temp copy should be deleted.
+     * @param filePath - Path to the original file whose leftover temp copy should
+     *                 be deleted.
      */
     private void deleteLeftoverTempCopy(String filePath) {
-        if (filePath == null || filePath.isBlank()) return;
+        if (filePath == null || filePath.isBlank())
+            return;
         try {
             File f = new File(filePath);
             String name = f.getName();
             int dot = name.lastIndexOf('.');
-            if (dot <= 0 || name.toLowerCase().contains(".temp.")) return;
+            if (dot <= 0 || name.toLowerCase().contains(".temp."))
+                return;
             File temp = new File(f.getParentFile(),
                     name.substring(0, dot) + ".temp" + name.substring(dot));
             if (temp.isFile() && f.isFile()) {
                 Files.deleteIfExists(temp.toPath());
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
     /**
@@ -1352,18 +1492,17 @@ public class ConversionService {
     /*
      * Quality confirmation provider interface
      */
-    public interface QualityConfirmProvider { 
-        boolean confirm(String requestedQuality, String adjustedQuality); 
+    public interface QualityConfirmProvider {
+        boolean confirm(String requestedQuality, String adjustedQuality);
     }
 
-    
     /**
      * Sets the quality confirmation provider
      * 
      * @param provider - QualityConfirmProvider instance
      */
-    public void setQualityConfirmProvider(QualityConfirmProvider provider) { 
-        this.qualityConfirmProvider = provider; 
+    public void setQualityConfirmProvider(QualityConfirmProvider provider) {
+        this.qualityConfirmProvider = provider;
     }
 
     /**
