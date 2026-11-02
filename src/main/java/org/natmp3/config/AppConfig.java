@@ -34,7 +34,7 @@ public class AppConfig {
      * 
      * @return The absolute path to the initial download directory.
      */
-    private static String getDownloadDir() {
+    public static String getDownloadDir() {
         // Get the user's home directory
         String userHome = UserDirs.getUserHome();
         

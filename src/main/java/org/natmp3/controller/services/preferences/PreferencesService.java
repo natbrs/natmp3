@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.prefs.Preferences;
+
+import org.natmp3.config.AppConfig;
 import org.natmp3.controller.storage.AuthPreferencesRepository;
 
 /**
@@ -25,9 +27,30 @@ public class PreferencesService {
 
     private final AuthPreferencesRepository authRepo;
     private final Preferences prefs = Preferences.userNodeForPackage(PreferencesService.class);
+    private static final String PREF_DOWNLOAD_DIR = "download_directory";
     private static final String PREF_LANGUAGE = "app_language";
     private static final String PREF_THEME = "app_theme";
     private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
+
+    /**
+     * Retrieves the application's current download directory.
+     * 
+     * @return The download directory currently set for the application.
+     */
+    public String getDownloadDirectory() {
+        return prefs.get(PREF_DOWNLOAD_DIR, AppConfig.getDownloadDir());
+    }
+
+    /**
+     * Sets the application's download directory.
+     * 
+     * @param dir - The download directory to set for the application.
+     */
+    public void setDownloadDirectory(String dir) {
+        if (dir != null && !dir.isBlank()) {
+            prefs.put(PREF_DOWNLOAD_DIR, dir.trim());
+        }
+    }
 
     /**
      * Sets the application's language preference.
@@ -117,7 +140,8 @@ public class PreferencesService {
     /**
      * Sets the application's close behavior preference.
      * 
-     * @param behavior - The close behavior to set for the application (e.g., "tray",
+     * @param behavior - The close behavior to set for the application (e.g.,
+     *                 "tray",
      *                 "prompt", "exit").
      */
     public void setCloseBehavior(String behavior) {

@@ -352,7 +352,6 @@ public class ConversionService {
 
                 // update status and entry state
                 if (!isBatch) {
-                    String err = task.getStatus();
                     updateStatus("Failed: " + entry.getTitle());
                 }
                 Platform.runLater(() -> {

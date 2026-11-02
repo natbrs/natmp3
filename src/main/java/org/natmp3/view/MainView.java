@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * MainView class to set up and launch the main application window.
  */
 public class MainView extends Application {
-    private String downloadDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
+    private String downloadDirectory;
     private InputArea inputArea;
     private ViewComponent viewComponent;
     private MenuBarBuilder menuBarBuilder;
@@ -81,6 +81,7 @@ public class MainView extends Application {
     public void start(Stage primaryStage) {
         AppInitial.initialize(primaryStage);
         preferencesService = new PreferencesService();
+        downloadDirectory = preferencesService.getDownloadDirectory();
 
         String savedLang = preferencesService.getAppLanguage();
         if (savedLang != null && !savedLang.isBlank()) {
@@ -101,15 +102,14 @@ public class MainView extends Application {
             String savedTheme = preferencesService.getAppTheme();
             applyTheme(savedTheme);
         }
-        
+
         primaryStage.setScene(scene);
         primaryStage.setMinWidth(AppConfig.WINDOW_WIDTH);
         primaryStage.setMinHeight(AppConfig.WINDOW_HEIGHT);
 
         scene.getAccelerators().put(
-            new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN),
-            this::handlePasteUrlFromClipboard
-        );
+                new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN),
+                this::handlePasteUrlFromClipboard);
 
         viewComponent.bindViewMenuCheckItems(
                 menuBarBuilder.getShowFiltersItem(),
@@ -117,9 +117,8 @@ public class MainView extends Application {
 
         // Bind menu items to view component check items
         viewComponent.bindViewMenuCheckItems(
-            menuBarBuilder.getShowFiltersItem(),
-            menuBarBuilder.getShowCountersItem()
-        );
+                menuBarBuilder.getShowFiltersItem(),
+                menuBarBuilder.getShowCountersItem());
 
         eventHandler.setupConvertButton(primaryStage);
         AppInitial.setupCloseHandler(primaryStage, () -> {
@@ -141,12 +140,15 @@ public class MainView extends Application {
     }
 
     /**
-     * Starts periodic sequential verification of all configured platform authentication sessions.
+     * Starts periodic sequential verification of all configured platform
+     * authentication sessions.
      * 
-     * @param primaryStage - The primary stage of the application, used to attach focus listeners for session re-checks.
+     * @param primaryStage - The primary stage of the application, used to attach
+     *                     focus listeners for session re-checks.
      */
     private void startPeriodicSessionVerification(Stage primaryStage) {
-        // Re-check when the user comes back to the app (e.g. after logging out in the browser)
+        // Re-check when the user comes back to the app (e.g. after logging out in the
+        // browser)
         primaryStage.focusedProperty().addListener((obs, wasFocused, isFocused) -> {
             if (isFocused && System.currentTimeMillis() - lastSessionCheckAt.get() > FOCUS_RECHECK_MIN_MILLIS) {
                 sessionCheckScheduler.execute(this::verifyLinkedSessions);
@@ -157,13 +159,16 @@ public class MainView extends Application {
     }
 
     /**
-     * Verifies, one platform at a time, every linked platform session. Runs on the single session-check thread.
+     * Verifies, one platform at a time, every linked platform session. Runs on the
+     * single session-check thread.
      */
     private void verifyLinkedSessions() {
         lastSessionCheckAt.set(System.currentTimeMillis());
-        if (preferencesService == null) return;
+        if (preferencesService == null)
+            return;
         Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
-        if (platformBrowsers == null || platformBrowsers.isEmpty()) return;
+        if (platformBrowsers == null || platformBrowsers.isEmpty())
+            return;
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         for (Map.Entry<String, String> entry : platformBrowsers.entrySet()) {
@@ -186,7 +191,8 @@ public class MainView extends Application {
                     System.out.println("[MainView] Session check inconclusive for " + platformKey + ": "
                             + result.message());
                 } else {
-                    // A confirmed logout is only acted on twice in a row, to ignore browser cookie-write lag
+                    // A confirmed logout is only acted on twice in a row, to ignore browser
+                    // cookie-write lag
                     int failures = consecutiveFailures.merge(platformKey, 1, Integer::sum);
                     System.out.println("[MainView] Session check failed for " + platformKey + " (" + failures
                             + "/" + FAILURES_BEFORE_UNLINK + "): " + result.message());
@@ -223,13 +229,11 @@ public class MainView extends Application {
         alert.setContentText(messages.getString("preferences.auth.required.body"));
 
         ButtonType configure = new ButtonType(
-            messages.getString("preferences.auth.required.configure"),
-            ButtonBar.ButtonData.OK_DONE
-        );
+                messages.getString("preferences.auth.required.configure"),
+                ButtonBar.ButtonData.OK_DONE);
         ButtonType skip = new ButtonType(
-            messages.getString("preferences.auth.required.skip"),
-            ButtonBar.ButtonData.CANCEL_CLOSE
-        );
+                messages.getString("preferences.auth.required.skip"),
+                ButtonBar.ButtonData.CANCEL_CLOSE);
         alert.getButtonTypes().setAll(configure, skip);
 
         alert.showAndWait().ifPresent(choice -> {
@@ -255,17 +259,17 @@ public class MainView extends Application {
         inputArea = new InputArea();
         toolPathService = new ToolPathService();
         preferencesService = new PreferencesService();
-        
-        viewComponent = new ViewComponent(null, primaryStage, downloadDirectory, 
-        this::centerDialog, this::openPreferences);
+
+        viewComponent = new ViewComponent(null, primaryStage, downloadDirectory,
+                this::centerDialog, this::openPreferences);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
-        
-        menuBarBuilder = new MenuBarBuilder(primaryStage, () -> downloadDirectory, 
-        this::handlePasteUrl, this::openPreferences, this::centerDialog);
-        
+
+        menuBarBuilder = new MenuBarBuilder(primaryStage, () -> downloadDirectory, this::handlePasteUrl,
+                this::openPreferences, this::centerDialog);
+
         eventHandler = new MainViewHandler(inputArea, viewComponent);
     }
-    
+
     /**
      * Creates the ConverterController with the correct ListView from ViewComponent.
      * 
@@ -274,17 +278,16 @@ public class MainView extends Application {
      */
     private ConverterController createControllerWithListView(Stage primaryStage) {
         ConverterController controller = new ConverterController(
-            viewComponent.getHistoryListView(), this::setStatus
-        );
-        
+                viewComponent.getHistoryListView(), this::setStatus);
+
         // Recreate ViewComponent with real controller
-        viewComponent = new ViewComponent(controller, primaryStage, downloadDirectory, 
-                                        this::centerDialog, this::openPreferences);
+        viewComponent = new ViewComponent(controller, primaryStage, downloadDirectory,
+                this::centerDialog, this::openPreferences);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
-        
+
         // Recreate eventHandler with updated viewComponent
         eventHandler = new MainViewHandler(inputArea, viewComponent);
-        
+
         return controller;
     }
 
@@ -294,7 +297,8 @@ public class MainView extends Application {
      * @param themeCode - "system", "dark" ou "light"
      */
     public void applyTheme(String themeCode) {
-        if (mainScene == null) return;
+        if (mainScene == null)
+            return;
         mainScene.getStylesheets().removeIf(url -> url.contains("dark-theme.css"));
 
         if ("dark".equalsIgnoreCase(themeCode)) {
@@ -304,7 +308,7 @@ public class MainView extends Application {
             }
         }
     }
-    
+
     /**
      * Builds and returns the main scene.
      * 
@@ -330,48 +334,49 @@ public class MainView extends Application {
      */
     private void openPreferences() {
         PreferencesDialog preferencesDialog = new PreferencesDialog(
-            (Stage) inputArea.getConvertButton().getScene().getWindow(),
-            downloadDirectory,
-            newDirectory -> {
-                downloadDirectory = newDirectory;
-                viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
-            },
-            this::applyLanguageCode,
-            this::applyTheme,
-            toolPathService,
-            preferencesService,
-            false,
-            null
-        );
+                (Stage) inputArea.getConvertButton().getScene().getWindow(),
+                downloadDirectory,
+                newDirectory -> {
+                    downloadDirectory = newDirectory;
+                    viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
+                },
+                this::applyLanguageCode,
+                this::applyTheme,
+                toolPathService,
+                preferencesService,
+                false,
+                null);
         preferencesDialog.show();
     }
 
     /**
-     * Opens the preferences dialog for a specific platform to configure authentication settings.
+     * Opens the preferences dialog for a specific platform to configure
+     * authentication settings.
      * 
-     * @param platformKey - The platform key for which to open the preferences dialog.
+     * @param platformKey - The platform key for which to open the preferences
+     *                    dialog.
      */
     private void openPreferencesAuth(String platformKey) {
         Stage owner = (Stage) inputArea.getConvertButton().getScene().getWindow();
         PreferencesDialog preferencesDialog = new PreferencesDialog(
-            owner,
-            downloadDirectory,
-            newDirectory -> {
-                downloadDirectory = newDirectory;
-                viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
-            },
-            this::applyLanguageCode,
-            this::applyTheme,
-            toolPathService,
-            preferencesService,
-            false,
-            platformKey
-        );
+                owner,
+                downloadDirectory,
+                newDirectory -> {
+                    downloadDirectory = newDirectory;
+                    viewComponent.getConversionHandler().setDownloadDirectory(downloadDirectory);
+                },
+                this::applyLanguageCode,
+                this::applyTheme,
+                toolPathService,
+                preferencesService,
+                false,
+                platformKey);
         preferencesDialog.show();
     }
 
     /**
-     * Applies the selected language code to the application and updates the UI accordingly.
+     * Applies the selected language code to the application and updates the UI
+     * accordingly.
      * 
      * @param languageCode - The language code to apply (e.g., "en", "pt", "de").
      */
@@ -385,12 +390,12 @@ public class MainView extends Application {
      */
     private void updateUILanguage() {
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
-        
+
         // Input area
         inputArea.getYoutubeUrlField().setPromptText(messages.getString("url.prompt"));
         inputArea.getConvertButton().setText(messages.getString("button.convert"));
         inputArea.getPasteUrlButton().setText(messages.getString("button.paste"));
-        
+
         // Filter buttons
         if (viewComponent != null && viewComponent.getFilterBar() != null) {
             viewComponent.getFilterBar().updateLabels(messages);
@@ -406,7 +411,7 @@ public class MainView extends Application {
         // Cell context menus
         if (viewComponent != null && viewComponent.getHistoryListView() != null) {
             viewComponent.getHistoryListView().refresh();
-            
+
             // Update context menus for existing cells
             for (Node node : viewComponent.getHistoryListView().lookupAll(".list-cell")) {
                 if (node instanceof ConversionCell) {
@@ -440,11 +445,11 @@ public class MainView extends Application {
             handlePasteUrl(clipboard.getString());
         }
     }
-    
+
     /**
      * Centers a dialog on the primary stage.
      * 
-     * @param owner - The owner stage.
+     * @param owner  - The owner stage.
      * @param dialog - The dialog to center.
      */
     private void centerDialog(Stage owner, Dialog<?> dialog) {
