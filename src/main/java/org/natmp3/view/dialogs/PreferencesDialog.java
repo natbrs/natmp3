@@ -58,6 +58,7 @@ public class PreferencesDialog {
     private ComboBox<String> themeComboBox;
     private ComboBox<String> closeBehaviorComboBox;
 
+    private final String originalDirectory;
     private String pendingDirectory;
     private String pendingLanguage;
     private String pendingTheme = "system";
@@ -111,6 +112,9 @@ public class PreferencesDialog {
         this.authController = new AuthSetupController(preferencesService);
         this.authPane = new AuthSettingsPane(parentStage, authController);
         this.pendingDirectory = initialDirectory;
+        String savedDir = preferencesService != null ? preferencesService.getDownloadDirectory() : initialDirectory;
+        this.originalDirectory = (savedDir != null && !savedDir.isBlank()) ? savedDir : AppConfig.getDownloadDir();
+        this.pendingDirectory = this.originalDirectory;
         String savedLang = preferencesService.getAppLanguage();
         this.originalLanguage = (savedLang != null && !savedLang.isBlank()) ? savedLang : "auto";
         this.pendingLanguage = this.originalLanguage;
@@ -318,7 +322,7 @@ public class PreferencesDialog {
      * Restores default pending values.
      */
     private void restoreDefaults() {
-        pendingDirectory = AppConfig.DEFAULT_DOWNLOAD_DIR;
+        pendingDirectory = AppConfig.getDownloadDir();
         pendingLanguage = "auto";
         pendingTheme = "system";
         pendingCloseBehavior = "exit";
@@ -370,6 +374,14 @@ public class PreferencesDialog {
      */
     private void applyChanges(boolean showConfirmation) {
         System.out.println("[PreferencesDialog] Saving preference changes");
+        if (pendingDirectory != null && !pendingDirectory.isBlank()) {
+            if (preferencesService != null) {
+                preferencesService.setDownloadDirectory(pendingDirectory);
+            }
+            if (onDirectoryChanged != null) {
+                onDirectoryChanged.accept(pendingDirectory);
+            }
+        }
         if (pendingDirectory != null && !pendingDirectory.isBlank() && onDirectoryChanged != null) {
             onDirectoryChanged.accept(pendingDirectory);
         }
@@ -379,7 +391,6 @@ public class PreferencesDialog {
                 preferencesService.setAppLanguage(pendingLanguage);
             }
         }
-
         if (pendingTheme != null && onThemeChanged != null) {
             onThemeChanged.accept(pendingTheme);
             if (preferencesService != null) {
@@ -387,11 +398,9 @@ public class PreferencesDialog {
             }
             DialogUtils.applyTheme(settingsScene);
         }
-
         if (pendingCloseBehavior != null && preferencesService != null) {
             preferencesService.setCloseBehavior(pendingCloseBehavior);
         }
-
         authController.apply();
         System.out.println("[PreferencesDialog] Preference changes saved successfully");
         if (showConfirmation) {
@@ -476,6 +485,12 @@ public class PreferencesDialog {
         applyBtn.setOnAction(e -> applyChanges(true));
 
         cancelBtn.setOnAction(e -> {
+            if (onDirectoryChanged != null) {
+                onDirectoryChanged.accept(originalDirectory);
+            }
+            if (preferencesService != null) {
+                preferencesService.setDownloadDirectory(originalDirectory);
+            }
             if (onLanguageChanged != null) {
                 onLanguageChanged.accept(originalLanguage);
             }
@@ -570,6 +585,12 @@ public class PreferencesDialog {
 
         settingsStage.setOnHiding(e -> {
             if (!confirmedChanges) {
+                if (onDirectoryChanged != null) {
+                    onDirectoryChanged.accept(originalDirectory);
+                }
+                if (preferencesService != null) {
+                    preferencesService.setDownloadDirectory(originalDirectory);
+                }
                 if (onLanguageChanged != null) {
                     onLanguageChanged.accept(originalLanguage);
                 }
@@ -582,7 +603,7 @@ public class PreferencesDialog {
                 if (preferencesService != null) {
                     preferencesService.setCloseBehavior(originalCloseBehavior);
                 }
-                authController.restoreOriginal(); 
+                authController.restoreOriginal();
             } else {
                 authController.cancelPending();
             }
