@@ -105,6 +105,7 @@ public final class LogDialog {
         Scene scene = new Scene(root);
         DialogUtils.applyTheme(scene);
         logStage.setScene(scene);
+        logStage.setOnShown(e -> DialogUtils.centerDialog(owner, logStage));
         if (owner != null) {
             logStage.initOwner(owner);
             logStage.initModality(Modality.WINDOW_MODAL);

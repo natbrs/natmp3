@@ -126,6 +126,12 @@ public final class DialogUtils {
         return v == null ? "" : v;
     }
 
+    /**
+     * Returns a trimmed string, or null if the input is null or empty.
+     * 
+     * @param v - Input string
+     * @return Trimmed string, or null if the input is null or empty.
+     */
     public static String n(String v) {
         v = v == null ? "" : v.trim();
         return v.isEmpty() ? null : v;

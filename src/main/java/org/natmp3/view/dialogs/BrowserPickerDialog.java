@@ -110,7 +110,6 @@ public class BrowserPickerDialog {
         DialogUtils.applyTheme(scene);
         stage.setScene(scene);
         stage.setOnShown(e -> DialogUtils.centerDialog(owner, stage));
-
         render(msg);
         stage.showAndWait();
     }

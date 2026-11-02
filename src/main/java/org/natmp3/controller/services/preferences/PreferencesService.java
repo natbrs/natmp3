@@ -31,6 +31,8 @@ public class PreferencesService {
     private static final String PREF_LANGUAGE = "app_language";
     private static final String PREF_THEME = "app_theme";
     private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
+    private static final String PREF_SHOW_FILTERS = "show_filters";
+    private static final String PREF_SHOW_COUNTERS = "show_counters";
 
     /**
      * Retrieves the application's current download directory.
@@ -245,5 +247,41 @@ public class PreferencesService {
      */
     private String normalizeBrowser(String browser) {
         return authRepo.normalizeBrowser(browser);
+    }
+
+    /**
+     * Return whether the filter buttons should be displayed.
+     * 
+     * @return boolean - Whether the filter buttons should be displayed.
+     */
+    public boolean isShowFilters() {
+        return prefs.getBoolean(PREF_SHOW_FILTERS, true);
+    }
+
+    /**
+     * Define whether the filter buttons should be displayed.
+     * 
+     * @param show - Whether the filter buttons should be displayed.
+     */
+    public void setShowFilters(boolean show) {
+        prefs.putBoolean(PREF_SHOW_FILTERS, show);
+    }
+
+    /**
+     * Return whether the counters should be displayed.
+     * 
+     * @return boolean - Whether the counters should be displayed.
+     */
+    public boolean isShowCounters() {
+        return prefs.getBoolean(PREF_SHOW_COUNTERS, true);
+    }
+
+    /**
+     * Define whether the counters should be displayed.
+     * 
+     * @param show - Whether the counters should be displayed.
+     */
+    public void setShowCounters(boolean show) {
+        prefs.putBoolean(PREF_SHOW_COUNTERS, show);
     }
 }

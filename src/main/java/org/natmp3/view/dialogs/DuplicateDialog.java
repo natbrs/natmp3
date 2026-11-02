@@ -17,13 +17,14 @@ public final class DuplicateDialog {
     /*
      * Private constructor to prevent instantiation
      */
-    private DuplicateDialog() {}
+    private DuplicateDialog() {
+    }
 
     /**
      * Show the duplicate conversion dialog
      * 
-     * @param videoTitle - The title of the video (can be null)
-     * @param format - The format of the conversion
+     * @param videoTitle      - The title of the video (can be null)
+     * @param format          - The format of the conversion
      * @param onOpenDownloads - Callback to open downloads folder
      */
     public static void show(String videoTitle, String format, Runnable onOpenDownloads) {
@@ -44,7 +45,7 @@ public final class DuplicateDialog {
         alert.getButtonTypes().setAll(openFolderBtn, okBtn);
 
         DialogUtils.applyTheme(alert);
-        alert.showAndWait().ifPresent(response -> {
+        DialogUtils.showCenteredAlert(alert).ifPresent(response -> {
             if (response == openFolderBtn && onOpenDownloads != null) {
                 onOpenDownloads.run();
             }
