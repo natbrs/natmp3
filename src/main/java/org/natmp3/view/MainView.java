@@ -80,20 +80,29 @@ public class MainView extends Application {
     @Override
     public void start(Stage primaryStage) {
         AppInitial.initialize(primaryStage);
+
         preferencesService = new PreferencesService();
         downloadDirectory = preferencesService.getDownloadDirectory();
+        toolPathService = new ToolPathService();
 
         String savedLang = preferencesService.getAppLanguage();
         if (savedLang != null && !savedLang.isBlank()) {
             LanguageConfig.getInstance().setLanguage(savedLang);
         }
 
-        if (preferencesService != null) {
-            String savedTheme = preferencesService.getAppTheme();
-            applyTheme(savedTheme);
-        }
         initializeComponents(primaryStage);
-        ConverterController converterController = createControllerWithListView(primaryStage);
+
+        ConverterController converterController = new ConverterController(
+                viewComponent.getHistoryListView(), this::setStatus);
+
+        viewComponent = new ViewComponent(converterController, primaryStage, downloadDirectory, this::centerDialog,
+                this::openPreferences);
+        viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
+
+        eventHandler = new MainViewHandler(inputArea, viewComponent);
+
+        menuBarBuilder = new MenuBarBuilder(primaryStage, () -> downloadDirectory, this::handlePasteUrl,
+                this::openPreferences, this::centerDialog, preferencesService);
 
         Scene scene = buildScene();
         this.mainScene = scene;
@@ -115,20 +124,19 @@ public class MainView extends Application {
                 menuBarBuilder.getShowFiltersItem(),
                 menuBarBuilder.getShowCountersItem());
 
-        // Bind menu items to view component check items
-        viewComponent.bindViewMenuCheckItems(
-                menuBarBuilder.getShowFiltersItem(),
-                menuBarBuilder.getShowCountersItem());
-
         eventHandler.setupConvertButton(primaryStage);
+
         AppInitial.setupCloseHandler(primaryStage, () -> {
             sessionCheckScheduler.shutdownNow();
             converterController.saveConversionHistory();
         });
+
         AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
+
         primaryStage.show();
         primaryStage.setMinWidth(primaryStage.getWidth());
         primaryStage.setMinHeight(primaryStage.getHeight());
+
         updateUILanguage();
 
         Platform.runLater(() -> {
@@ -257,38 +265,9 @@ public class MainView extends Application {
      */
     private void initializeComponents(Stage primaryStage) {
         inputArea = new InputArea();
-        toolPathService = new ToolPathService();
-        preferencesService = new PreferencesService();
-
-        viewComponent = new ViewComponent(null, primaryStage, downloadDirectory,
-                this::centerDialog, this::openPreferences);
+        viewComponent = new ViewComponent(null, primaryStage, downloadDirectory, this::centerDialog,
+                this::openPreferences);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
-
-        menuBarBuilder = new MenuBarBuilder(primaryStage, () -> downloadDirectory, this::handlePasteUrl,
-                this::openPreferences, this::centerDialog);
-
-        eventHandler = new MainViewHandler(inputArea, viewComponent);
-    }
-
-    /**
-     * Creates the ConverterController with the correct ListView from ViewComponent.
-     * 
-     * @param primaryStage - The primary stage of the application.
-     * @return ConverterController - The created controller.
-     */
-    private ConverterController createControllerWithListView(Stage primaryStage) {
-        ConverterController controller = new ConverterController(
-                viewComponent.getHistoryListView(), this::setStatus);
-
-        // Recreate ViewComponent with real controller
-        viewComponent = new ViewComponent(controller, primaryStage, downloadDirectory,
-                this::centerDialog, this::openPreferences);
-        viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
-
-        // Recreate eventHandler with updated viewComponent
-        eventHandler = new MainViewHandler(inputArea, viewComponent);
-
-        return controller;
     }
 
     /**

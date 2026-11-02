@@ -170,6 +170,7 @@ public final class EditCoverDialog {
         Scene scene = new Scene(root, 520, 380);
         DialogUtils.applyTheme(scene);
         dlg.setScene(scene);
+        dlg.setOnShown(e -> DialogUtils.centerDialog(owner, dlg));
         dlg.showAndWait();
         return resultPath[0];
     }

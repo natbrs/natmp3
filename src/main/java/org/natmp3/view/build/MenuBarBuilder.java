@@ -9,12 +9,13 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.view.utils.OsActions;
 
 import java.util.ResourceBundle;
-import javafx.scene.input.KeyCode;                 
-import javafx.scene.input.KeyCodeCombination;      
-import javafx.scene.input.KeyCombination;        
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import java.util.function.Supplier;
 
 /*
@@ -26,6 +27,7 @@ public class MenuBarBuilder {
     private final Consumer<String> pasteUrlAction;
     private final Runnable openPreferencesAction;
     private final BiConsumer<Stage, Dialog<?>> centerDialogFunction;
+    private final PreferencesService preferencesService;
     private Menu fileMenu;
     private Menu editMenu;
     private Menu viewMenu;
@@ -33,24 +35,26 @@ public class MenuBarBuilder {
     private CheckMenuItem showFiltersItem;
     private CheckMenuItem showCountersItem;
     private MenuItem aboutItem;
-    
+
     /**
      * Constructor for MenuBarBuilder.
      * 
-     * @param primaryStage - The primary stage of the application.
-     * @param downloadDirectory - The current download directory.
-     * @param pasteUrlAction - Action to paste URL from clipboard.
+     * @param primaryStage          - The primary stage of the application.
+     * @param downloadDirectory     - The current download directory.
+     * @param pasteUrlAction        - Action to paste URL from clipboard.
      * @param openPreferencesAction - Action to open preferences dialog.
-     * @param centerDialogFunction - Function to center dialogs.
+     * @param centerDialogFunction  - Function to center dialogs.
      */
-    public MenuBarBuilder(Stage primaryStage, Supplier<String> downloadDirectory, 
-        Consumer<String> pasteUrlAction, Runnable openPreferencesAction,
-        BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
+    public MenuBarBuilder(Stage primaryStage, Supplier<String> downloadDirectory,
+            Consumer<String> pasteUrlAction, Runnable openPreferencesAction,
+            BiConsumer<Stage, Dialog<?>> centerDialogFunction,
+            PreferencesService preferencesService) {
         this.primaryStage = primaryStage;
         this.downloadDirectory = downloadDirectory;
         this.pasteUrlAction = pasteUrlAction;
         this.openPreferencesAction = openPreferencesAction;
         this.centerDialogFunction = centerDialogFunction;
+        this.preferencesService = preferencesService;
     }
 
     /**
@@ -65,20 +69,20 @@ public class MenuBarBuilder {
 
         // File Menu
         fileMenu = createFileMenu();
-        
+
         // Edit Menu
         editMenu = createEditMenu();
-        
+
         // View Menu
         viewMenu = createViewMenu();
 
         // Help Menu
         helpMenu = createHelpMenu();
-        
+
         menuBar.getMenus().addAll(fileMenu, editMenu, viewMenu, helpMenu);
         return menuBar;
     }
-    
+
     /**
      * Creates the File menu.
      * 
@@ -86,7 +90,7 @@ public class MenuBarBuilder {
      */
     private Menu createFileMenu() {
         Menu fileMenu = new Menu("File");
-        
+
         MenuItem pasteUrlMenuItem = new MenuItem("Paste URL");
         pasteUrlMenuItem.setOnAction(e -> {
             Clipboard clipboard = Clipboard.getSystemClipboard();
@@ -104,9 +108,9 @@ public class MenuBarBuilder {
 
         MenuItem exitItem = new MenuItem("Exit");
         exitItem.setOnAction(e -> Platform.exit());
-        
-        fileMenu.getItems().addAll(pasteUrlMenuItem, openDownloadFolder, 
-            new SeparatorMenuItem(), exitItem);
+
+        fileMenu.getItems().addAll(pasteUrlMenuItem, openDownloadFolder,
+                new SeparatorMenuItem(), exitItem);
         return fileMenu;
     }
 
@@ -122,7 +126,7 @@ public class MenuBarBuilder {
         editMenu.getItems().add(pref);
         return editMenu;
     }
-    
+
     /**
      * Creates the View menu.
      * 
@@ -130,13 +134,23 @@ public class MenuBarBuilder {
      */
     private Menu createViewMenu() {
         Menu viewMenu = new Menu("View");
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
 
-        // persist as fields
-        showFiltersItem = new CheckMenuItem("Show Filter Buttons");
-        showFiltersItem.setSelected(true);
+        if (showFiltersItem == null) {
+            showFiltersItem = new CheckMenuItem(
+                    messages.containsKey("menu.show.filters") ? messages.getString("menu.show.filters")
+                            : "Show Filter Buttons");
+            showFiltersItem.setSelected(preferencesService.isShowFilters());
+            showFiltersItem.setOnAction(e -> preferencesService.setShowFilters(showFiltersItem.isSelected()));
+        }
 
-        showCountersItem = new CheckMenuItem("Show Counters");
-        showCountersItem.setSelected(true);
+        if (showCountersItem == null) {
+            showCountersItem = new CheckMenuItem(
+                    messages.containsKey("menu.show.counters") ? messages.getString("menu.show.counters")
+                            : "Show Counters");
+            showCountersItem.setSelected(preferencesService.isShowCounters());
+            showCountersItem.setOnAction(e -> preferencesService.setShowCounters(showCountersItem.isSelected()));
+        }
 
         viewMenu.getItems().addAll(showFiltersItem, showCountersItem);
         return viewMenu;
@@ -154,7 +168,7 @@ public class MenuBarBuilder {
         helpMenu.getItems().add(aboutItem);
         return helpMenu;
     }
-    
+
     /*
      * Opens the download folder in the system file explorer.
      */
@@ -163,28 +177,29 @@ public class MenuBarBuilder {
         if (folder.exists()) {
             try {
                 OsActions.openFile(folder);
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
     }
-    
+
     /*
      * Shows the About dialog.
      */
     private void showAboutDialog() {
         Alert about = new Alert(Alert.AlertType.INFORMATION);
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
-        
+
         about.setTitle(messages.getString("dialog.about.title"));
         about.setHeaderText(messages.getString("dialog.about.header"));
         about.setContentText(messages.getString("dialog.about.content"));
-        
+
         about.initOwner(primaryStage);
         if (centerDialogFunction != null) {
             centerDialogFunction.accept(primaryStage, about);
         }
         about.showAndWait();
     }
-    
+
     /**
      * Updates the menu labels based on the provided resource bundle.
      * 
@@ -230,18 +245,23 @@ public class MenuBarBuilder {
 
         // Update View menu item texts and reattach them while preserving state
         viewMenu.getItems().clear();
+
         if (showFiltersItem == null) {
             showFiltersItem = new CheckMenuItem(messages.getString("menu.show.filters"));
-            showFiltersItem.setSelected(true);
+            showFiltersItem.setSelected(preferencesService.isShowFilters());
+            showFiltersItem.setOnAction(e -> preferencesService.setShowFilters(showFiltersItem.isSelected()));
         } else {
             showFiltersItem.setText(messages.getString("menu.show.filters"));
         }
+
         if (showCountersItem == null) {
             showCountersItem = new CheckMenuItem(messages.getString("menu.show.counters"));
-            showCountersItem.setSelected(true);
+            showCountersItem.setSelected(preferencesService.isShowCounters());
+            showCountersItem.setOnAction(e -> preferencesService.setShowCounters(showCountersItem.isSelected()));
         } else {
             showCountersItem.setText(messages.getString("menu.show.counters"));
         }
+
         viewMenu.getItems().addAll(showFiltersItem, showCountersItem);
 
         if (aboutItem != null) {
@@ -249,7 +269,21 @@ public class MenuBarBuilder {
         }
     }
 
-    // Getters for menu items to allow external binding
-    public CheckMenuItem getShowFiltersItem() { return showFiltersItem; }
-    public CheckMenuItem getShowCountersItem() { return showCountersItem; }
+    /**
+     * Returns the menu item for toggling filter visibility.
+     * 
+     * @return the menu item for toggling filter visibility.
+     */
+    public CheckMenuItem getShowFiltersItem() {
+        return showFiltersItem;
+    }
+
+    /**
+     * Returns the menu item for toggling counter visibility.
+     * 
+     * @return the menu item for toggling counter visibility.
+     */
+    public CheckMenuItem getShowCountersItem() {
+        return showCountersItem;
+    }
 }
