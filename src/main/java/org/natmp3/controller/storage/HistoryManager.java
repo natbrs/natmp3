@@ -6,10 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.models.EntryError;
 import org.natmp3.controller.services.conversion.ConversionDuplicator;
 
 /*
@@ -19,7 +21,8 @@ public class HistoryManager {
     private static final String HISTORY_FILE = getHistoryFilePath();
 
     /**
-     * Returns the path to the conversion history JSON file, creating necessary directories if they don't exist.
+     * Returns the path to the conversion history JSON file, creating necessary
+     * directories if they don't exist.
      * 
      * @return Absolute path to the conversion history JSON file
      */
@@ -31,7 +34,7 @@ public class HistoryManager {
         }
         return new File(dir, "conversion_history.json").getAbsolutePath();
     }
-    
+
     /**
      * Saves the conversion history to a JSON file.
      * 
@@ -51,6 +54,9 @@ public class HistoryManager {
             jsonObject.put("filePath", entry.getFilePath() != null ? entry.getFilePath() : "");
             jsonObject.put("year", entry.getYear() != null ? entry.getYear() : "");
             jsonObject.put("genre", entry.getGenre() != null ? entry.getGenre() : "");
+            jsonObject.put("runToken", entry.getRunToken() != null ? entry.getRunToken() : "");
+            jsonObject.put("outputDir", entry.getOutputDir() != null ? entry.getOutputDir() : "");
+            jsonObject.put("errorCode", entry.getErrorCode() != null ? entry.getErrorCode().name() : "");
             jsonObject.put("errorLogPath", entry.getErrorLogPath() != null ? entry.getErrorLogPath() : "");
             jsonObject.put("duration", entry.getDuration() != null ? entry.getDuration() : "");
             jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
@@ -70,7 +76,7 @@ public class HistoryManager {
             System.out.println("History save error: " + e.getMessage());
         }
     }
-    
+
     /**
      * Loads the conversion history from a JSON file.
      * 
@@ -99,7 +105,7 @@ public class HistoryManager {
             return new ArrayList<>();
         }
     }
-    
+
     /**
      * Creates a ConversionEntry from a JSON object.
      * 
@@ -117,22 +123,32 @@ public class HistoryManager {
         entry.setFilePath(jsonObject.optString("filePath", null));
         entry.setYear(jsonObject.optString("year", null));
         entry.setGenre(jsonObject.optString("genre", null));
+        entry.setFormat(jsonObject.optString("format", null));
+        entry.setRunToken(jsonObject.optString("runToken", null));
+        entry.setOutputDir(jsonObject.optString("outputDir", null));
+        entry.setErrorCode(EntryError.fromStored(jsonObject.optString("errorCode", null)));
+        entry.setSizeDisplay(jsonObject.optString("sizeDisplay", null));
         entry.setErrorLogPath(jsonObject.optString("errorLogPath", null));
         entry.setDuration(jsonObject.optString("duration", null));
         entry.setComment(entry.getYoutubeUrl());
         entry.setQuality(jsonObject.optString("quality", null));
         String format = entry.getFormat();
         if (format == null || format.isBlank()) {
-            format = org.natmp3.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(entry);
+            format = ConversionDuplicator.detectFormatFromEntry(entry);
         }
         format = format != null ? format.toLowerCase() : "";
         jsonObject.put("format", format);
-        
+
         // Handle incomplete entries with fallback to disk
-        if (!entry.isCompleted() && entry.getFilePath() != null && !entry.getFilePath().isEmpty()) {
-            handleIncompleteEntry(entry);
+        if (!entry.isCompleted()) {
+            boolean recovered = false;
+            if (entry.getFilePath() != null && !entry.getFilePath().isEmpty()) {
+                recovered = tryRecoverFinishedEntry(entry);
+            }
+            if (!recovered) {
+                markInterrupted(entry);
+            }
         }
-        
         // Handle thumbnail path
         String loadedThumb = jsonObject.optString("thumbnail", null);
         if (loadedThumb != null && loadedThumb.contains("_thumb.jpg")) {
@@ -140,43 +156,116 @@ public class HistoryManager {
         } else {
             entry.setThumbnail(null);
         }
-        
+
         return entry;
     }
-    
+
     /**
-     * Handles incomplete entries by checking disk for audio files and metadata.
+     * Attempts to recover a finished conversion entry by checking the media file
+     * and associated metadata.
      * 
-     * @param entry - The incomplete conversion entry to process
+     * @param entry - The conversion entry to attempt recovery for.
+     * @return True if the entry was successfully recovered, false otherwise.
      */
-    private void handleIncompleteEntry(ConversionEntry entry) {
+    private boolean tryRecoverFinishedEntry(ConversionEntry entry) {
         try {
-            File audioFile = new File(entry.getFilePath());
-            if (audioFile.exists() && audioFile.length() > 20 * 1024) {
-                File infoJson = new File(entry.getFilePath().replaceAll("\\.[^.]+$", ".info.json"));
-                if (infoJson.exists()) {
-                    // Load metadata from info.json
-                    String infoContent = Files.readString(infoJson.toPath(), StandardCharsets.UTF_8);
-                    JSONObject info = new JSONObject(infoContent);
-                    entry.setTitle(info.optString("title", entry.getTitle()));
-                    entry.setArtist(info.optString("artist", entry.getArtist()));
-                    entry.setAlbum(info.optString("album", entry.getAlbum()));
-                    entry.setThumbnail(info.optString("thumbnail", entry.getThumbnail()));
-                    entry.setYear(info.optString("release_year", entry.getYear()));
-                    entry.setGenre(info.optString("genre", entry.getGenre()));
-                    entry.setProgress(100.0);
-                    entry.setCompleted(true);
-                } else {
-                    entry.setTitle("Error: No metadata");
-                    entry.setCompleted(true);
-                }
-            } else {
-                entry.setTitle("Error: File missing/corrupt");
-                entry.setCompleted(true);
+            File media = new File(entry.getFilePath());
+            if (!media.isFile() || media.length() <= 20 * 1024) {
+                return false;
             }
-        } catch (Exception e) {
-            entry.setTitle("Error: Processing failed");
+            File infoJson = new File(entry.getFilePath().replaceAll("\\.[^.]+$", ".info.json"));
+            if (!infoJson.isFile()) {
+                return false;
+            }
+            JSONObject info = new JSONObject(Files.readString(infoJson.toPath(), StandardCharsets.UTF_8));
+            if (entry.getTitle() == null || entry.getTitle().isBlank()) {
+                entry.setTitle(info.optString("title", null));
+            }
+            if (entry.getArtist() == null || entry.getArtist().isBlank()) {
+                entry.setArtist(info.optString("artist", null));
+            }
+            if (entry.getAlbum() == null || entry.getAlbum().isBlank()) {
+                entry.setAlbum(info.optString("album", null));
+            }
+            entry.setYear(info.optString("release_year", entry.getYear()));
+            entry.setGenre(info.optString("genre", entry.getGenre()));
+            entry.setProgress(100.0);
             entry.setCompleted(true);
+            entry.clearError();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Marks the given conversion entry as interrupted, setting its status and error
+     * message accordingly.
+     * 
+     * @param entry - The conversion entry to mark as interrupted
+     */
+    private void markInterrupted(ConversionEntry entry) {
+        deleteInterruptedArtifacts(entry);
+        entry.setFilePath(null);
+        entry.setThumbnail(null);
+        entry.setCompleted(true);
+        entry.setProgress(0);
+        entry.setErrorCode(EntryError.INTERRUPTED);
+    }
+
+    /**
+     * Deletes any files associated with the given conversion entry that may have
+     * been left behind after an interruption.
+     * 
+     * @param entry - The conversion entry whose associated files should be deleted
+     */
+    private void deleteInterruptedArtifacts(ConversionEntry entry) {
+        if (entry == null)
+            return;
+        String path = entry.getFilePath();
+        if (path != null && !path.isBlank()) {
+            deleteSameStem(new File(path));
+        }
+        String token = entry.getRunToken();
+        String dir = entry.getOutputDir();
+        if (token == null || token.isBlank() || dir == null || dir.isBlank())
+            return;
+        File folder = new File(dir);
+        File[] files = folder.listFiles();
+        if (files == null)
+            return;
+        String needle = "_" + token;
+        for (File candidate : files) {
+            if (candidate.isFile() && candidate.getName().contains(needle)) {
+                candidate.delete();
+            }
+        }
+    }
+
+    /**
+     * Deletes all files in the same directory that share the same stem as the given
+     * file.
+     * 
+     * @param file - The file whose stem will be used to delete matching files in
+     *             the same directory
+     */
+    private void deleteSameStem(File file) {
+        File parent = file.getParentFile();
+        if (parent == null || !parent.isDirectory())
+            return;
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        String stem = (dot > 0 ? name.substring(0, dot) : name).toLowerCase(Locale.ROOT);
+        File[] files = parent.listFiles();
+        if (files == null)
+            return;
+        for (File candidate : files) {
+            if (!candidate.isFile())
+                continue;
+            String lower = candidate.getName().toLowerCase(Locale.ROOT);
+            if (lower.equals(stem) || lower.startsWith(stem + ".")) {
+                candidate.delete();
+            }
         }
     }
 }

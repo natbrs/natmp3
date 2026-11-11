@@ -12,6 +12,9 @@ public class ConversionEntry{
     private String year;
     private String genre;
     private String comment;
+    private String runToken;
+    private String outputDir;
+    private EntryError errorCode;
     private String errorLog;
     private String errorLogPath;
     private String duration; // format "mm:ss" or "hh:mm:ss"
@@ -56,6 +59,14 @@ public class ConversionEntry{
     public void setGenre(String genre) { this.genre = genre; }
     public String getComment() { return comment; }
     public void setComment(String comment) { this.comment = comment; }
+    public String getRunToken() { return runToken; }
+    public void setRunToken(String runToken) { this.runToken = runToken; }
+    public String getOutputDir() { return outputDir; }
+    public void setOutputDir(String outputDir) { this.outputDir = outputDir; }
+    public EntryError getErrorCode() { return errorCode; }
+    public void setErrorCode(EntryError errorCode) { this.errorCode = errorCode; }
+    public boolean hasError() { return errorCode != null; }
+    public void clearError() { this.errorCode = null; this.errorLog = null; this.errorLogPath = null; }
     public String getErrorLog() { return errorLog; }
     public void setErrorLog(String errorLog) { this.errorLog = errorLog; }
     public String getErrorLogPath() { return errorLogPath; }

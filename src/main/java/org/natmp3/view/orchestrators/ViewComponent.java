@@ -2,6 +2,7 @@ package org.natmp3.view.orchestrators;
 
 import javafx.collections.ListChangeListener;
 import javafx.collections.transformation.FilteredList;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 import javafx.geometry.Insets;
@@ -24,7 +25,7 @@ public class ViewComponent {
     private final String downloadDirectory;
     private final BiConsumer<Stage, Dialog<?>> centerDialogFunction;
     private final Runnable openPreferencesAction;
-    
+
     private FilterBar filterBar;
     private FooterBar footerBar;
     private ConversionHandler conversionHandler;
@@ -34,22 +35,22 @@ public class ViewComponent {
     /**
      * Constructor for ViewComponent.
      * 
-     * @param converterController - The controller managing conversions.
-     * @param primaryStage - The primary stage of the application.
-     * @param downloadDirectory - The initial download directory.
-     * @param centerDialogFunction - Function to center dialogs.
+     * @param converterController   - The controller managing conversions.
+     * @param primaryStage          - The primary stage of the application.
+     * @param downloadDirectory     - The initial download directory.
+     * @param centerDialogFunction  - Function to center dialogs.
      * @param openPreferencesAction - Action to open preferences dialog.
      */
     public ViewComponent(ConverterController converterController, Stage primaryStage,
-        String downloadDirectory, BiConsumer<Stage, Dialog<?>> centerDialogFunction,
-        Runnable openPreferencesAction) {
+            String downloadDirectory, BiConsumer<Stage, Dialog<?>> centerDialogFunction,
+            Runnable openPreferencesAction) {
         this.converterController = converterController;
         this.primaryStage = primaryStage;
         this.downloadDirectory = downloadDirectory;
         this.centerDialogFunction = centerDialogFunction;
         this.openPreferencesAction = openPreferencesAction;
     }
-    
+
     /**
      * Initializes the view components.
      * 
@@ -60,17 +61,31 @@ public class ViewComponent {
         historyListView = new ListView<>();
         historyListView.getStyleClass().add("history-list-view");
         historyListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        
+
+        historyListView.setOnMouseClicked(event -> {
+            Node node = event.getTarget() instanceof Node ? (Node) event.getTarget() : null;
+            boolean clickedOnCell = false;
+            while (node != null && node != historyListView) {
+                if (node instanceof ListCell && !(((ListCell<?>) node).isEmpty())) {
+                    clickedOnCell = true;
+                    break;
+                }
+                node = node.getParent();
+            }
+            if (!clickedOnCell) {
+                historyListView.getSelectionModel().clearSelection();
+            }
+        });
+
         if (converterController != null) {
             historyListView.getProperties().put("controller", converterController);
-            FilteredList<ConversionEntry> filteredHistory =
-                new FilteredList<>(converterController.getConversionHistory(), entry -> true);
+            FilteredList<ConversionEntry> filteredHistory = new FilteredList<>(
+                    converterController.getConversionHistory(), entry -> true);
             filterBar = new FilterBar(filteredHistory, historyListView);
             historyListView.setItems(filteredHistory);
 
             converterController.getConversionService().setQualityConfirmProvider(
-                (requested, adjusted) -> QualityAdjustDialog.confirm(primaryStage, requested, adjusted)
-            );
+                    (requested, adjusted) -> QualityAdjustDialog.confirm(primaryStage, requested, adjusted));
 
             // Create FooterBar
             footerBar = new FooterBar(converterController, primaryStage, centerDialogFunction, openPreferencesAction);
@@ -78,7 +93,7 @@ public class ViewComponent {
             // Create ConversionHandler
             conversionHandler = new ConversionHandler(converterController, downloadDirectory, centerDialogFunction);
         }
-        
+
         // Setup cell factory
         historyListView.setCellFactory(param -> {
             ConversionCell cell = new ConversionCell(converterController, primaryStage, centerDialogFunction);
@@ -86,11 +101,11 @@ public class ViewComponent {
             return cell;
         });
     }
-    
+
     /**
      * Binds menu check items to view components.
      * 
-     * @param showFiltersItem - CheckMenuItem to show/hide filters
+     * @param showFiltersItem  - CheckMenuItem to show/hide filters
      * @param showCountersItem - CheckMenuItem to show/hide counters
      */
     public void bindViewMenuCheckItems(CheckMenuItem showFiltersItem, CheckMenuItem showCountersItem) {
@@ -123,19 +138,22 @@ public class ViewComponent {
      * Sets up updates for filter counters.
      */
     private void setupFilterCounterUpdates() {
-        if (converterController == null || filterBar == null || showCountersItem == null) return;
+        if (converterController == null || filterBar == null || showCountersItem == null)
+            return;
 
         converterController.getConversionHistory().addListener(
-            (ListChangeListener<ConversionEntry>) c -> {
-                filterBar.updateFilterCounts(converterController, showCountersItem);
-            }
-        );
+                (ListChangeListener<ConversionEntry>) c -> {
+                    filterBar.updateFilterCounts(converterController, showCountersItem);
+                });
         filterBar.updateFilterCounts(converterController, showCountersItem);
     }
-    
+
     // Getters
     public FilterBar getFilterBar() { return filterBar; }
+
     public FooterBar getFooterBar() { return footerBar; }
+
     public ConversionHandler getConversionHandler() { return conversionHandler; }
+
     public ListView<ConversionEntry> getHistoryListView() { return historyListView; }
 }
