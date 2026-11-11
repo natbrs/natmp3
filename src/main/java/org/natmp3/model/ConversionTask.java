@@ -12,9 +12,6 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.natmp3.config.BinaryExtractor;
-import org.natmp3.config.LanguageConfig;
-
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.ArrayList;
@@ -24,9 +21,10 @@ import java.util.Comparator;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
-import org.natmp3.controller.services.validation.QualityService;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.view.dialogs.AuthDialog;
+import org.natmp3.config.BinaryExtractor;
+import org.natmp3.config.LanguageConfig;
 
 /*
  * ConversionTask class to handle individual conversion tasks.
@@ -80,6 +78,7 @@ public class ConversionTask {
         this.audioFormat = audioFormat;
         this.quality = quality;
         this.status = "Pending";
+        this.runToken = String.valueOf(System.currentTimeMillis());
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
         this.fixedOutputTemplate = fixedOutputTemplate;
@@ -109,8 +108,11 @@ public class ConversionTask {
         try {
             startedAtMs = System.currentTimeMillis();
             prepareOutputDirectory();
-
             boolean success = downloadWithYtDlp();
+            if (cancelled) {
+                status = "Cancelled";
+                return;
+            }
             if (success) {
                 status = "Completed";
                 if (outputConsumer != null) {
@@ -123,6 +125,10 @@ public class ConversionTask {
                 }
             }
         } catch (Exception e) {
+            if (cancelled) {
+                status = "Cancelled";
+                return;
+            }
             status = "Error";
             if (outputConsumer != null) {
                 outputConsumer.accept("Error: " + e.getMessage());
@@ -173,43 +179,26 @@ public class ConversionTask {
             return false;
         }
         boolean isTikTok = youtubeUrl != null && youtubeUrl.toLowerCase().contains("tiktok.com");
-        // String tempBinFolder = new File(ffmpegPath).getParentFile().getAbsolutePath();
+        // String tempBinFolder = new
+        // File(ffmpegPath).getParentFile().getAbsolutePath();
         String tempBinFolder = new File(ffmpegPath).getParent();
         boolean isVideoFormat = audioFormat.equalsIgnoreCase("mp4")
                 || audioFormat.equalsIgnoreCase("mkv")
                 || audioFormat.equalsIgnoreCase("avi")
                 || audioFormat.equalsIgnoreCase("mov");
 
-        String effectiveQuality = this.quality;
-        if (isVideoFormat && !isTikTok) {
-            Integer targetHeight = QualityService.targetHeightFromQuality(effectiveQuality);
-            if (targetHeight != null && targetHeight > 0) {
-                if (outputConsumer != null) {
-                    outputConsumer.accept("[QualityService] Checking available video resolutions...");
-                }
-                List<Integer> availableHeights = QualityService.probeAvailableHeights(youtubeUrl);
-                if (!availableHeights.isEmpty()) {
-                    int chosenHeight = QualityService.chooseClosestHeight(availableHeights, targetHeight);
-                    String chosenLabel = QualityService.qualityLabelForHeight(chosenHeight);
-                    if (outputConsumer != null) {
-                        outputConsumer.accept("[QualityService] Requested quality: " + effectiveQuality
-                                + " | Selected stream: " + chosenLabel);
-                    }
-                    effectiveQuality = chosenLabel;
-                } else if (outputConsumer != null) {
-                    outputConsumer.accept(
-                            "[QualityService] Could not retrieve stream list. Proceeding with requested quality: "
-                                    + effectiveQuality);
-                }
-            } else if (outputConsumer != null) {
-                outputConsumer.accept("[QualityService] Target quality set to: Best available.");
-            }
+        if (isVideoFormat && !isTikTok && outputConsumer != null) {
+            outputConsumer.accept("[QualityService] Target quality: " + (quality != null ? quality : "Best")
+                    + " (uses the closest available stream)");
         }
 
         String sanitizedQuality = (quality != null && !quality.isBlank())
                 ? quality.replaceAll("[^a-zA-Z0-9]", "_")
                 : "Best";
-        this.runToken = String.valueOf(startedAtMs > 0 ? startedAtMs : System.currentTimeMillis());
+
+        if (this.runToken == null || this.runToken.isBlank()) {
+            this.runToken = String.valueOf(System.currentTimeMillis());
+        }
         String runToken = this.runToken;
         // avoids collision between mp4 vs mkv etc (same URL + same quality)
         String fmtTag = (audioFormat != null && !audioFormat.isBlank())
@@ -401,7 +390,8 @@ public class ConversionTask {
         if (maxH <= 0) {
             return getVideoFormatSelector(format);
         }
-        return "bestvideo[height<=" + maxH + "]+bestaudio/best[height<=" + maxH + "]";
+        return "bestvideo*[height<=" + maxH + "]+bestaudio/best[height<=" + maxH
+                + "]/worstvideo*+bestaudio/worst";
     }
 
     /**
@@ -424,8 +414,8 @@ public class ConversionTask {
             Matcher m = Pattern.compile("(\\d+)\\s*kbps").matcher(q);
             if (m.find()) {
                 String kb = m.group(1);
-                args.add("--postprocessor-args");
-                args.add("ffmpeg:-b:a " + kb + "k");
+                args.add("--audio-quality");
+                args.add(kb);
             } else if (q.startsWith("best")) {
                 args.add("--audio-quality");
                 args.add("0");
@@ -467,6 +457,8 @@ public class ConversionTask {
      */
     private boolean executeProcess(ProcessBuilder processBuilder) throws IOException, InterruptedException {
         processBuilder.redirectErrorStream(true);
+        processBuilder.environment().put("PYTHONIOENCODING", "utf-8");
+        processBuilder.environment().put("PYTHONUTF8", "1");
         Process process = processBuilder.start();
         ytDlpProcess = process;
         boolean unavailable = false;
@@ -562,17 +554,22 @@ public class ConversionTask {
      */
     private File findUsableOutputCandidate() {
         try {
-            // Prefer lastOutputFile if it exists.
-            if (lastOutputFile != null && !lastOutputFile.isBlank()) {
-                File f = new File(lastOutputFile);
-                if (isUsableOutputFile(f))
-                    return f;
-            }
-
-            // Search for recent files matching expected format in output directory
             String ext = (audioFormat != null) ? audioFormat.trim().toLowerCase() : null;
             if (ext == null || ext.isBlank())
                 return null;
+
+            // Prefer lastOutputFile only when it is this run's FINAL file: requested
+            // extension,
+            // not an intermediate stream (e.g. the downloaded .mp4 when audio extraction
+            // failed)
+            if (lastOutputFile != null && !lastOutputFile.isBlank()) {
+                File f = new File(lastOutputFile);
+                String lowerName = f.getName().toLowerCase();
+                boolean rightExtension = lowerName.endsWith("." + ext);
+                boolean intermediate = lowerName.matches(".*\\.f\\d+\\..+");
+                if (rightExtension && !intermediate && isUsableOutputFile(f) && belongsToThisRun(f))
+                    return f;
+            }
 
             File dir = new File(outputPath);
             if (!dir.exists() || !dir.isDirectory())
@@ -584,19 +581,39 @@ public class ConversionTask {
                 String lower = name.toLowerCase();
                 if (lower.endsWith(".info.json") || lower.endsWith(".part") || lower.endsWith(".ytdl"))
                     return false;
+                if (lower.matches(".*\\.f\\d+\\..+"))
+                    return false;
                 return lower.endsWith("." + ext);
             });
-
             if (files == null || files.length == 0)
                 return null;
 
             return Arrays.stream(files)
                     .filter(this::isUsableOutputFile)
+                    .filter(this::belongsToThisRun)
                     .max(Comparator.comparingLong(File::lastModified))
                     .orElse(null);
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    /**
+     * Only files produced by this conversion may count as its output; without this,
+     * a file left
+     * by an earlier conversion in the same folder made a failed run look
+     * successful.
+     * 
+     * @param f - The file to check if it belongs to this conversion run.
+     */
+    private boolean belongsToThisRun(File f) {
+        if (f == null)
+            return false;
+        boolean customTemplate = fixedOutputTemplate != null && !fixedOutputTemplate.isBlank();
+        if (!customTemplate) {
+            return runToken != null && f.getName().contains(runToken);
+        }
+        return startedAtMs <= 0 || f.lastModified() >= startedAtMs - 2000L;
     }
 
     /**
@@ -787,6 +804,15 @@ public class ConversionTask {
      */
     public String getStatus() {
         return status;
+    }
+
+    /**
+     * Returns the unique run token for this task.
+     * 
+     * @return the run token string
+     */
+    public String getRunToken() {
+        return runToken;
     }
 
     /**

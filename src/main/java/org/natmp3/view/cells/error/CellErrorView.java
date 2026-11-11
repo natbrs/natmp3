@@ -18,6 +18,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.models.EntryError;
 import org.natmp3.view.dialogs.LogDialog;
 
 import java.util.Locale;
@@ -103,42 +104,39 @@ public final class CellErrorView {
      * @param onLogDeleted  - Callback when log is deleted
      * @param messages      - Resource bundle for i18n
      */
-    public void setError(ConversionEntry entry, Supplier<Stage> ownerSupplier, Runnable onRetry, Runnable onLogDeleted, ResourceBundle messages) {
+    public void setError(ConversionEntry entry, Supplier<Stage> ownerSupplier, Runnable onRetry,
+            Runnable onLogDeleted, ResourceBundle messages) {
         String title = entry != null ? entry.getTitle() : null;
-        String localizedDisplay = resolveDisplayText(title, messages);
-        
+        EntryError code = entry != null ? entry.getErrorCode() : null;
+        String localizedDisplay = resolveDisplayText(entry, messages);
         fullRaw = localizedDisplay != null ? localizedDisplay : "";
         errorTooltip.setText(fullRaw);
-        
         String display = shortenForCell(fullRaw, messages);
         fullSingleLine = toSingleLine(display);
-        
         double currentWidth = resolveWidthPx(null);
         int maxLen = computeErrorCharLimit(currentWidth > 0 ? currentWidth : AppConfig.WINDOW_WIDTH);
         errorLabel.setText(ellipsize(fullSingleLine, maxLen));
-
-        boolean isCancelled = looksLikeCancellation(title);
+        boolean isCancelled = code == EntryError.CANCELLED || looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
-        boolean hasLog = !isCancelled && entry != null && (
-            (entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank()) || 
-            (entry.getErrorLog() != null && !entry.getErrorLog().isBlank())
-        );
-        
+        boolean hasLog = !isCancelled && entry != null
+                && ((entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank())
+                        || (entry.getErrorLog() != null && !entry.getErrorLog().isBlank()));
         viewLogsLabel.setVisible(hasLog);
         viewLogsLabel.setManaged(hasLog);
-        
         if (hasLog) {
             viewLogsLabel.setOnMouseClicked(e -> {
                 Stage owner = ownerSupplier != null ? ownerSupplier.get() : null;
-                String log = entry.getErrorLog() != null && !entry.getErrorLog().isEmpty() ? entry.getErrorLog() : LogDialog.readLogFile(entry.getErrorLogPath());
+                String log = entry.getErrorLog() != null && !entry.getErrorLog().isEmpty()
+                        ? entry.getErrorLog()
+                        : LogDialog.readLogFile(entry.getErrorLogPath());
                 LogDialog.show(owner, log, entry, onLogDeleted);
             });
         } else {
             viewLogsLabel.setOnMouseClicked(null);
         }
-        
         retryButton.setOnAction(e -> {
-            if (onRetry != null) onRetry.run();
+            if (onRetry != null)
+                onRetry.run();
         });
     }
 
@@ -173,15 +171,30 @@ public final class CellErrorView {
      * Resolves the display text for an error entry using the currently active
      * locale.
      */
-    private static String resolveDisplayText(String raw, ResourceBundle messages) {
+    private static String resolveDisplayText(ConversionEntry entry, ResourceBundle messages) {
+        if (entry == null) {
+            return "";
+        }
+        EntryError code = entry.getErrorCode();
+        if (code != null && messages != null) {
+            String key = switch (code) {
+                case FILE_MISSING -> "error.file_missing";
+                case NO_METADATA -> "error.no_metadata";
+                case PROCESSING_FAILED -> "error.processing_failed";
+                case CANCELLED -> "error.cancelled";
+                case INTERRUPTED -> "error.interrupted";
+                case CONVERSION_FAILED -> null;
+            };
+            if (key != null && messages.containsKey(key)) {
+                return messages.getString(key);
+            }
+        }
+        String raw = entry.getTitle();
         if (raw == null || raw.isBlank()) {
             return "";
         }
-        if (looksLikeCancellation(raw) && messages != null) {
-            String localized = messages.getString("error.cancelled");
-            if (localized != null && !localized.isBlank()) {
-                return localized;
-            }
+        if (looksLikeCancellation(raw) && messages != null && messages.containsKey("error.cancelled")) {
+            return messages.getString("error.cancelled");
         }
         return raw;
     }
@@ -232,19 +245,9 @@ public final class CellErrorView {
         boolean is403 = containsIgnoreCase(s, "http error 403") || containsIgnoreCase(s, "403: forbidden");
 
         if (isTikTok && is403) {
-            // optional: small PT/EN adjustment without touching i18n files
-            String lang = (messages != null && messages.getLocale() != null)
-                    ? messages.getLocale().getLanguage()
-                    : null;
-
-            // Keep it short and stable
-            if ("pt".equalsIgnoreCase(lang)) {
-                return "ERROR: [TikTok] HTTP 403: Access denied.";
-            }
             return "ERROR: [TikTok] HTTP 403: Forbidden";
         }
 
-        // For other cases, keep as is
         return s;
     }
 
@@ -273,7 +276,7 @@ public final class CellErrorView {
      */
     private static int computeErrorCharLimit(double widthPx) {
         int estimatedChars = (int) ((widthPx - 200) / 7.5);
-        return Math.max(15, estimatedChars); 
+        return Math.max(15, estimatedChars);
     }
 
     /**
@@ -299,7 +302,7 @@ public final class CellErrorView {
     public static boolean isFailedEntry(ConversionEntry entry) {
         if (entry == null)
             return false;
-        if (isErrorTitle(entry.getTitle()))
+        if (isErrorTitle(entry))
             return true;
         String errorLogPath = entry.getErrorLogPath();
         if (errorLogPath != null && !errorLogPath.isBlank())
@@ -314,7 +317,8 @@ public final class CellErrorView {
      * @param widthPx - Available width in pixels.
      */
     public void updateForWidth(double widthPx) {
-        if (fullSingleLine == null) return;
+        if (fullSingleLine == null)
+            return;
         int maxLen = computeErrorCharLimit(widthPx);
         errorLabel.setText(ellipsize(fullSingleLine, maxLen));
     }
@@ -362,6 +366,22 @@ public final class CellErrorView {
             return false;
         String v = title.trim().toLowerCase();
         return v.startsWith("error:") || v.startsWith("erro:");
+    }
+
+    /**
+     * Checks if the given conversion entry indicates an error.
+     * 
+     * @param entry - The conversion entry to check.
+     * @return True if the entry indicates an error, false otherwise.
+     */
+    public static boolean isErrorTitle(ConversionEntry entry) {
+        if (entry == null) {
+            return false;
+        }
+        if (entry.hasError()) {
+            return true;
+        }
+        return isErrorTitle(entry.getTitle());
     }
 
     /**

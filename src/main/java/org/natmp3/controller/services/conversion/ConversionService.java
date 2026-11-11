@@ -4,6 +4,7 @@ import org.natmp3.config.AppConfig;
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.models.EntryError;
 import org.natmp3.controller.services.media.CoverArtService;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.media.ThumbnailManager;
@@ -253,6 +254,11 @@ public class ConversionService {
         ConversionEntry entry = createAndRegisterEntry(url, format, quality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, quality,
                 outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null);
+
+        entry.setRunToken(task.getRunToken());
+        entry.setOutputDir(downloadDirectory);
+        saveHistory();
+
         executeConversionTask(entry, task);
     }
 
@@ -276,8 +282,10 @@ public class ConversionService {
             } catch (Exception e) {
                 success = false;
             }
-
-            if (success) {
+            boolean cancelled = task.isCancelled() || entry.getErrorCode() == EntryError.CANCELLED;
+            if (cancelled) {
+                applyCancelledState(entry);
+            } else if (success) {
                 try {
                     String format = ConversionDuplicator.detectFormatFromEntry(entry);
                     String verified = task.getLastOutputFile();
@@ -290,13 +298,13 @@ public class ConversionService {
                         if (candidate != null)
                             entry.setFilePath(candidate);
                     }
-
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
                 } catch (Exception ignored) {
                 }
                 deleteLeftoverTempCopy(entry.getFilePath());
+                entry.clearError();
                 String doneTitle = entry.getTitle();
                 if (doneTitle == null || doneTitle.isBlank()) {
                     doneTitle = MediaFileHelper.extractTitleFromFilename(entry.getFilePath());
@@ -311,12 +319,10 @@ public class ConversionService {
                     } catch (Exception ignored) {
                     }
                 }
-
-                // capture full log and path
                 String fullLog = task.getLog();
                 entry.setErrorLog(fullLog != null ? fullLog : "");
+                entry.setErrorCode(EntryError.CONVERSION_FAILED);
                 entry.setFilePath(null);
-
                 String currentTitle = entry.getTitle();
                 boolean hasErrorTitle = currentTitle != null && !currentTitle.isBlank()
                         && CellErrorView.isErrorTitle(currentTitle);
@@ -335,8 +341,6 @@ public class ConversionService {
                     }
                 }
                 entry.setTitle(finalTitle);
-
-                // save error log to disk for easier debugging by advanced users (optional)
                 try {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
                             ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
@@ -349,24 +353,14 @@ public class ConversionService {
                     entry.setErrorLogPath(file.toString());
                 } catch (Exception ignored) {
                 }
-
-                // update status and entry state
                 if (!isBatch) {
                     updateStatus("Failed: " + entry.getTitle());
                 }
-                Platform.runLater(() -> {
-                    entry.setCompleted(true);
-                    if (historyListView != null)
-                        historyListView.refresh();
-                    try {
-                        historyManager.saveConversionHistory(conversionHistory);
-                    } catch (Exception ignored) {
-                    }
-                });
             }
-
             Platform.runLater(() -> {
-                entry.setCompleted(true);
+                if (entry.getErrorCode() != EntryError.CANCELLED) {
+                    entry.setCompleted(true);
+                }
                 if (historyListView != null)
                     historyListView.refresh();
                 try {
@@ -377,6 +371,24 @@ public class ConversionService {
             runningTasks.remove(entry, task);
             handleBatchCompletion();
         });
+    }
+
+    /**
+     * Applies the cancelled state to the given conversion entry.
+     * 
+     * @param entry - The conversion entry to apply the cancelled state to.
+     */
+    private void applyCancelledState(ConversionEntry entry) {
+        if (entry == null)
+            return;
+        entry.setErrorCode(EntryError.CANCELLED);
+        entry.setFilePath(null);
+        entry.setProgress(0.0);
+        entry.setCompleted(true);
+        String cancelMessage = LanguageConfig.getInstance().getString("error.cancelled");
+        entry.setTitle(cancelMessage != null && !cancelMessage.isBlank()
+                ? cancelMessage
+                : "ERROR: Conversion cancelled by user.");
     }
 
     /**
@@ -842,6 +854,11 @@ public class ConversionService {
         ConversionEntry entry = createAndRegisterEntry(url, format, effectiveQuality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, effectiveQuality,
                 outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null);
+
+        entry.setRunToken(task.getRunToken());
+        entry.setOutputDir(downloadDirectory);
+        saveHistory();
+
         executeConversionTask(entry, task);
     }
 
@@ -870,6 +887,9 @@ public class ConversionService {
                 },
                 null,
                 retryTemplate);
+        entry.setRunToken(task.getRunToken());
+        entry.setOutputDir(downloadDirectory);
+        saveHistory();
         executeConversionTask(entry, task);
     }
 
@@ -1092,11 +1112,13 @@ public class ConversionService {
      * @param entry - Conversion entry to cancel
      */
     public void cancelConversion(ConversionEntry entry) {
+        if (entry != null) {
+            applyCancelledState(entry);
+        }
         ConversionTask task = runningTasks.get(entry);
         if (task != null) {
             task.cancel();
         }
-
         try {
             String thumb = entry != null ? entry.getThumbnail() : null;
             if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
@@ -1106,17 +1128,6 @@ public class ConversionService {
                 entry.setThumbnail(null);
             }
         } catch (Exception ignored) {
-        }
-
-        if (entry != null) {
-            entry.setFilePath(null);
-            entry.setProgress(0.0);
-            String cancelMessage = LanguageConfig.getInstance().getString("error.cancelled");
-            if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().startsWith("Loading")) {
-                entry.setTitle(cancelMessage != null && !cancelMessage.isBlank() ? cancelMessage
-                        : "Error: Conversion cancelled by user.");
-            }
-            entry.setCompleted(false);
         }
         historyService.updateHistoryAndSave(entry);
     }
@@ -1176,16 +1187,25 @@ public class ConversionService {
      * @param entry     - Conversion entry
      */
     private void handleConversionError(String errorLine, ConversionEntry entry) {
-        if (entry == null)
+        if (entry == null || entry.getErrorCode() == EntryError.CANCELLED)
+            return;
+        ConversionTask running = runningTasks.get(entry);
+        if (running != null && running.isCancelled())
             return;
         String lineForLog = (errorLine != null && !errorLine.isBlank())
                 ? normalizeDisplayError(errorLine)
                 : DEFAULT_FAILURE_MESSAGE;
-
         boolean isCancelled = lineForLog != null && lineForLog.toLowerCase().contains("cancelled by user");
-
         Platform.runLater(() -> {
-            entry.setTitle(lineForLog);
+            if (entry.getErrorCode() == EntryError.CANCELLED)
+                return;
+            ConversionTask still = runningTasks.get(entry);
+            if (still != null && still.isCancelled())
+                return;
+            entry.setErrorCode(isCancelled ? EntryError.CANCELLED : EntryError.CONVERSION_FAILED);
+            entry.setTitle(isCancelled
+                    ? LanguageConfig.getInstance().getString("error.cancelled")
+                    : lineForLog);
             entry.setCompleted(true);
             entry.setProgress(0.0);
             if (!isCancelled) {

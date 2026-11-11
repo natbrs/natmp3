@@ -1,7 +1,9 @@
 package org.natmp3.controller.services.metadata;
 
+import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.AudioMetadata;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.models.EntryError;
 import org.natmp3.controller.services.media.CoverArtService;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.storage.HistoryManager;
@@ -22,18 +24,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Service that orchestrates metadata extraction, update and persistence for conversion entries.
+ * Service that orchestrates metadata extraction, update and persistence for
+ * conversion entries.
  */
 public class MetadataService {
 
     /**
      * Executor for delayed refresh to catch late file-size visibility.
      */
-    private static final ScheduledExecutorService POST_REFRESH_EXECUTOR = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread thread = new Thread(r, "natmp3-metadata-refresh");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ScheduledExecutorService POST_REFRESH_EXECUTOR = Executors
+            .newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "natmp3-metadata-refresh");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private final MetadataProcessor metadataProcessor;
     private final MetadataEdit metadataEdit;
@@ -47,20 +51,20 @@ public class MetadataService {
      * Constructs the metadata service.
      * 
      * @param metadataProcessor processor to extract/update metadata
-     * @param metadataEdit tag writer helper
-     * @param coverArtService cover art processing service
-     * @param historyListView UI list view for refresh
+     * @param metadataEdit      tag writer helper
+     * @param coverArtService   cover art processing service
+     * @param historyListView   UI list view for refresh
      * @param conversionHistory observable history list
-     * @param historyManager persistence manager
-     * @param executor async executor
+     * @param historyManager    persistence manager
+     * @param executor          async executor
      */
     public MetadataService(MetadataProcessor metadataProcessor,
-        MetadataEdit metadataEdit,
-        CoverArtService coverArtService,
-        ListView<ConversionEntry> historyListView,
-        ObservableList<ConversionEntry> conversionHistory,
-        HistoryManager historyManager,
-        ExecutorService executor) {
+            MetadataEdit metadataEdit,
+            CoverArtService coverArtService,
+            ListView<ConversionEntry> historyListView,
+            ObservableList<ConversionEntry> conversionHistory,
+            HistoryManager historyManager,
+            ExecutorService executor) {
         this.metadataProcessor = metadataProcessor;
         this.metadataEdit = metadataEdit;
         this.coverArtService = coverArtService;
@@ -71,15 +75,16 @@ public class MetadataService {
     }
 
     /**
-     * Handles a yt-dlp output line to capture destination and trigger metadata processing.
+     * Handles a yt-dlp output line to capture destination and trigger metadata
+     * processing.
      * 
-     * @param outputLine - yt-dlp output line
-     * @param entry - Target conversion entry
+     * @param outputLine        - yt-dlp output line
+     * @param entry             - Target conversion entry
      * @param downloadDirectory - Downloads directory
-     * @param audioFormat - Format (unused here, kept for future)
+     * @param audioFormat       - Format (unused here, kept for future)
      */
     public void handleMetadataProcessing(String outputLine, ConversionEntry entry,
-        String downloadDirectory, String audioFormat) {
+            String downloadDirectory, String audioFormat) {
         if (outputLine == null || entry == null) {
             return;
         }
@@ -92,44 +97,48 @@ public class MetadataService {
         }
     }
 
-   /**
+    /**
      * Extracts metadata from info JSON, updates entry and processes thumbnail.
      * 
-     * @param filePath - Final media file path
-     * @param entry - Conversion entry
+     * @param filePath          - Final media file path
+     * @param entry             - Conversion entry
      * @param downloadDirectory - Downloads directory
      */
     public void processMetadataInBackground(String filePath, ConversionEntry entry, String downloadDirectory) {
-        if (entry.getTitle() != null && entry.getTitle().startsWith("Error:")) return;
+        if (entry.getTitle() != null && entry.getTitle().startsWith("Error:"))
+            if (hasFailure(entry))
+                return;
 
         try {
-            if (filePath == null || entry == null) return;
+            if (filePath == null || entry == null)
+                return;
             if (entry.getFilePath() != null && !entry.getFilePath().equals(filePath)) {
-                return; 
+                return;
             }
 
             Path path = Paths.get(filePath);
             Path parentDir = path.getParent();
             String fileName = path.getFileName().toString();
             String baseName = fileName.contains(".") ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName;
-            
+
             // Attempt to locate the corresponding .info.json file in the same directory
             Path jsonAbsolutePath = parentDir.resolve(baseName + ".info.json");
             File jf = jsonAbsolutePath.toFile();
-            
+
             // Find the JSON file in the same directory if it doesn't exist directly
             if (!jf.exists() && parentDir.toFile().exists()) {
                 String cleanBase = baseName.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
                 String expectedVideoId = extractVideoIdFromBase(baseName);
                 String expectedRunToken = extractRunTokenFromBase(baseName);
-    
+
                 File[] matches;
                 if (cleanBase.trim().isEmpty()) {
                     System.out.println("[MetadataService] Name is empty after cleaning. Skipping JSON search.");
-                    matches = new File[0]; 
+                    matches = new File[0];
                 } else {
                     matches = parentDir.toFile().listFiles((dir, name) -> {
-                        if (!name.endsWith(".info.json")) return false;
+                        if (!name.endsWith(".info.json"))
+                            return false;
                         String candidateBase = name.substring(0, name.length() - ".info.json".length());
 
                         // Strongest rule: exact base match when available
@@ -137,10 +146,11 @@ public class MetadataService {
                             return true;
                         }
 
-                        // When output template has video id and run token, keep matches in the same run only
+                        // When output template has video id and run token, keep matches in the same run
+                        // only
                         if (expectedVideoId != null && expectedRunToken != null) {
                             return candidateBase.contains("_" + expectedVideoId + "_")
-                                && candidateBase.endsWith("_" + expectedRunToken);
+                                    && candidateBase.endsWith("_" + expectedRunToken);
                         }
 
                         // If we only have video id, at least keep same video
@@ -152,7 +162,6 @@ public class MetadataService {
                         return cleanName.contains(cleanBase) || cleanBase.contains(cleanName);
                     });
                 }
-
                 if (matches != null && matches.length > 0) {
                     File best = matches[0];
                     for (int i = 1; i < matches.length; i++) {
@@ -163,13 +172,14 @@ public class MetadataService {
                     jf = best;
                 }
             }
-            // System.out.println("[MetadataService] Searching JSON: " + jf.getAbsolutePath() + " | Exists: " + jf.exists());
+            // System.out.println("[MetadataService] Searching JSON: " +
+            // jf.getAbsolutePath() + " | Exists: " + jf.exists());
 
             AudioMetadata metadata = null;
             if (jf.exists()) {
                 metadata = metadataProcessor.extractMetadataFromJson(jf.getAbsolutePath());
             }
-            
+
             if (metadata != null) {
                 if (entry.getFilePath() != null && !entry.getFilePath().equals(filePath)) {
                     return;
@@ -185,7 +195,7 @@ public class MetadataService {
                         coverArtService.embedThumbnailIntoAudio(entry.getFilePath(), thumb, entry);
                     }
                 }
-                
+
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
                 String resolvedSize = FileSize.sizeForPath(entry.getFilePath());
@@ -207,16 +217,17 @@ public class MetadataService {
                             }
                         }).start();
                     }
-}
+                }
 
                 refreshEntryNowAndSoon(entry);
-                
+
             } else {
-                // System.out.println("[MetadataService] JSON could not be read. Applying fallback with the physical file name.");
-                
+                // System.out.println("[MetadataService] JSON could not be read. Applying
+                // fallback with the physical file name.");
+
                 String cleanTitle = baseName.replaceAll("_320_kbps", "").replace("_", " ").trim();
                 entry.setTitle(cleanTitle);
-                
+
                 String thumb = coverArtService.fetchAndCropThumbnail(entry);
                 if (thumb != null && !thumb.isBlank()) {
                     entry.setThumbnail(thumb);
@@ -226,18 +237,10 @@ public class MetadataService {
                 }
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
-                
+
                 refreshEntryNowAndSoon(entry);
             }
         } catch (Exception e) {
-            if (entry != null) {
-                entry.setProgress(100.0);
-                entry.setCompleted(true);
-                if (entry.getTitle() == null || entry.getTitle().equals("Loading...")) {
-                    entry.setTitle("Converted Media");
-                }
-                Platform.runLater(() -> refreshEntry(entry));
-            }
             handleMetadataProcessingError(entry, e);
         } finally {
             MediaFileHelper.deleteThumbnailSidecars(filePath);
@@ -250,9 +253,13 @@ public class MetadataService {
      * @param entry - Conversion entry
      */
     public void handleMetadataExtractionFailure(ConversionEntry entry) {
+        if (entry == null)
+            return;
         Platform.runLater(() -> {
-            entry.setTitle("Error: Failed to extract metadata");
+            entry.setErrorCode(EntryError.NO_METADATA);
+            entry.setTitle(message("error.no_metadata", "ERROR: No metadata"));
             entry.setCompleted(true);
+            entry.setProgress(100.0);
             refreshEntry(entry);
             saveHistory();
         });
@@ -262,23 +269,66 @@ public class MetadataService {
      * Handles unexpected error during metadata processing.
      * 
      * @param entry - Conversion entry
-     * @param e - Thrown exception
+     * @param e     - Thrown exception
      */
     public void handleMetadataProcessingError(ConversionEntry entry, Exception e) {
+        if (entry == null)
+            return;
+        String detail = (e != null && e.getMessage() != null && !e.getMessage().isBlank())
+                ? e.getMessage()
+                : "Unknown";
         Platform.runLater(() -> {
-            entry.setTitle("Error: Processing failed - " + (e != null && e.getMessage() != null ? e.getMessage() : "Unknown"));
+            entry.setErrorCode(EntryError.PROCESSING_FAILED);
+            entry.setErrorLog(detail);
+            entry.setTitle(message("error.processing_failed", "ERROR: Processing failed"));
             entry.setCompleted(true);
+            entry.setProgress(100.0);
             refreshEntry(entry);
             saveHistory();
         });
     }
 
     /**
+     * Checks if the conversion entry has encountered a failure.
+     * 
+     * @param entry - Conversion entry to check for failure
+     * @return true if the entry has encountered a failure, false otherwise
+     */
+    private static boolean hasFailure(ConversionEntry entry) {
+        if (entry == null)
+            return false;
+        if (entry.hasError())
+            return true;
+        String title = entry.getTitle();
+        if (title == null || title.isBlank())
+            return false;
+        String value = title.trim().toLowerCase();
+        return value.startsWith("error:") || value.startsWith("erro:");
+    }
+
+    /**
+     * Retrieves a localized message for the given key, or returns the fallback if not found.
+     * 
+     * @param key      - Message key
+     * @param fallback - Fallback message if key is not found
+     * @return Localized message or fallback
+     */
+    private static String message(String key, String fallback) {
+        try {
+            String value = LanguageConfig.getInstance().getString(key);
+            if (value != null && !value.isBlank())
+                return value;
+        } catch (Exception ignored) {
+        }
+        return fallback;
+    }
+
+    /**
      * Updates a single metadata field and optionally writes tags to file.
      * 
-     * @param entry - Conversion entry
-     * @param field - Field name (title, artist, album, year, genre, comment)
-     * @param value - New value
+     * @param entry       - Conversion entry
+     * @param field       - Field name (title, artist, album, year, genre, comment)
+     * @param value       - New value
      * @param writeToFile - Whether to write tags to disk
      */
     public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
@@ -293,7 +343,9 @@ public class MetadataService {
             case "year" -> entry.setYear(v);
             case "genre" -> entry.setGenre(v);
             case "comment" -> entry.setComment(v);
-            default -> { return; }
+            default -> {
+                return;
+            }
         }
         Platform.runLater(this::refreshListOnly);
         saveHistory();
@@ -326,7 +378,7 @@ public class MetadataService {
     /**
      * Persists metadata and optional cover art in a single background operation.
      * 
-     * @param entry - Conversion entry
+     * @param entry     - Conversion entry
      * @param coverPath - Optional cover art path to embed
      */
     public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
@@ -355,29 +407,33 @@ public class MetadataService {
      * @return The YouTube ID if present, otherwise null
      */
     private String extractVideoIdFromBase(String baseName) {
-        if (baseName == null || baseName.isBlank()) return null;
+        if (baseName == null || baseName.isBlank())
+            return null;
         Matcher m = Pattern
-            .compile(".*_([A-Za-z0-9_-]{11})_\\d{10,}$")
-            .matcher(baseName);
+                .compile(".*_([A-Za-z0-9_-]{11})_\\d{10,}$")
+                .matcher(baseName);
         return m.matches() ? m.group(1) : null;
     }
 
     /**
-     * Extracts the run token (timestamp suffix) from generated base names, when present.
+     * Extracts the run token (timestamp suffix) from generated base names, when
+     * present.
      * 
      * @param baseName - The base name of the file
      * @return The run token if present, otherwise null
      */
     private String extractRunTokenFromBase(String baseName) {
-        if (baseName == null || baseName.isBlank()) return null;
+        if (baseName == null || baseName.isBlank())
+            return null;
         Matcher m = Pattern
-            .compile(".*_[A-Za-z0-9_-]{11}_(\\d{10,})$")
-            .matcher(baseName);
+                .compile(".*_[A-Za-z0-9_-]{11}_(\\d{10,})$")
+                .matcher(baseName);
         return m.matches() ? m.group(1) : null;
     }
 
     /**
-     * Refreshes immediately and once again after a short delay to catch late file-size visibility.
+     * Refreshes immediately and once again after a short delay to catch late
+     * file-size visibility.
      * 
      * @param entry - Conversion entry
      */
@@ -425,7 +481,10 @@ public class MetadataService {
      */
     private void saveHistory() {
         if (historyManager != null) {
-            try { historyManager.saveConversionHistory(conversionHistory); } catch (Exception ignored) {}
+            try {
+                historyManager.saveConversionHistory(conversionHistory);
+            } catch (Exception ignored) {
+            }
         }
     }
 }

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+import org.natmp3.config.BinaryExtractor;
 import org.natmp3.controller.models.AudioMetadata;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.metadata.MetadataEdit;
@@ -494,7 +495,7 @@ public class CoverArtService {
             List<String> meta = buildMetadataArgs(entry);
             List<String> cmd = new ArrayList<>();
 
-            cmd.add(org.natmp3.config.BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
+            cmd.add(BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
             cmd.add("-y");
             cmd.add("-i");
             cmd.add(audioFile.getAbsolutePath());

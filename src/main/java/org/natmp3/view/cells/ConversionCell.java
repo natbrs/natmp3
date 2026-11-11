@@ -184,8 +184,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
         }
 
         if (item.isCompleted()) {
-            String title = item.getTitle();
-            if (CellErrorView.isErrorTitle(title)) {
+            if (CellErrorView.isErrorTitle(item)) {
                 errorView.setError(
                     item,
                     () -> getScene() != null ? (Stage) getScene().getWindow() : primaryStage,

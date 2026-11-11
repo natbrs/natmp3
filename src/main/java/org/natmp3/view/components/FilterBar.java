@@ -31,19 +31,20 @@ public class FilterBar {
     /**
      * Constructs a FilterBar with buttons to filter conversion entries by status.
      * 
-     * @param filteredHistory - The filtered list of conversion entries to apply filters on.
+     * @param filteredHistory - The filtered list of conversion entries to apply
+     *                        filters on.
      * @param historyListView - The ListView containing the entries
      */
     public FilterBar(FilteredList<ConversionEntry> filteredHistory, ListView<ConversionEntry> historyListView) {
         this.filteredHistory = filteredHistory;
         this.historyListView = historyListView;
-        
+
         // Create filter buttons
         allBtn = new ToggleButton("All");
         completeBtn = new ToggleButton("Complete");
         processingBtn = new ToggleButton("Processing");
         failedBtn = new ToggleButton("Failed");
-        
+
         // Setup toggle group
         ToggleGroup statusGroup = new ToggleGroup();
         allBtn.setToggleGroup(statusGroup);
@@ -51,11 +52,11 @@ public class FilterBar {
         processingBtn.setToggleGroup(statusGroup);
         failedBtn.setToggleGroup(statusGroup);
         allBtn.setSelected(true);
-        
+
         // Setup filter bar
         filterBar = new HBox(8, allBtn, completeBtn, processingBtn, failedBtn);
         filterBar.getStyleClass().add("filter-bar");
-        
+
         // Setup event handlers for filter buttons
         setupEventHandlers();
 
@@ -86,7 +87,7 @@ public class FilterBar {
             });
         }
     }
-    
+
     /*
      * Sets up event handlers for filter buttons to update the filtered list.
      */
@@ -115,24 +116,24 @@ public class FilterBar {
             clearListViewSelection();
         });
     }
-    
+
     /**
      * Updates filter button labels with entry counts.
      *
-     * @param controller -  Controller for conversion history.
+     * @param controller       - Controller for conversion history.
      * @param showCountersItem - Menu item to toggle counts.
      */
     public void updateFilterCounts(ConverterController controller, CheckMenuItem showCountersItem) {
         showingCounters = showCountersItem.isSelected();
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
-        
+
         int all = controller.getConversionHistory().size();
         int complete = (int) controller.getConversionHistory().stream()
-            .filter(e -> e.isCompleted() && !isFailed(e)).count();
+                .filter(e -> e.isCompleted() && !isFailed(e)).count();
         int processing = (int) controller.getConversionHistory().stream()
-            .filter(e -> !e.isCompleted() && !isFailed(e)).count();
+                .filter(e -> !e.isCompleted() && !isFailed(e)).count();
         int failed = (int) controller.getConversionHistory().stream()
-            .filter(this::isFailed).count();
+                .filter(this::isFailed).count();
 
         if (showCountersItem.isSelected()) {
             allBtn.setText(messages.getString("filter.all") + " (" + all + ")");
@@ -146,7 +147,7 @@ public class FilterBar {
             failedBtn.setText(messages.getString("filter.failed"));
         }
     }
-    
+
     /**
      * Updates the filter button labels to the given text from the resource bundle.
      *
@@ -161,16 +162,15 @@ public class FilterBar {
 
         // If counters shown, reapply with base texts
         if (showingCounters) {
-            ConverterController controller = 
-                (ConverterController) historyListView.getProperties().get("controller");
+            ConverterController controller = (ConverterController) historyListView.getProperties().get("controller");
             if (controller != null) {
                 int all = controller.getConversionHistory().size();
                 int complete = (int) controller.getConversionHistory().stream()
-                    .filter(e -> e.isCompleted() && !isFailed(e)).count();
+                        .filter(e -> e.isCompleted() && !isFailed(e)).count();
                 int processing = (int) controller.getConversionHistory().stream()
-                    .filter(e -> !e.isCompleted() && !isFailed(e)).count();
+                        .filter(e -> !e.isCompleted() && !isFailed(e)).count();
                 int failed = (int) controller.getConversionHistory().stream()
-                    .filter(this::isFailed).count();
+                        .filter(this::isFailed).count();
 
                 allBtn.setText(allText + " (" + all + ")");
                 completeBtn.setText(completeText + " (" + complete + ")");
@@ -184,7 +184,7 @@ public class FilterBar {
             failedBtn.setText(failedText);
         }
     }
-    
+
     /*
      * Resets the filter to show all entries.
      */
@@ -192,7 +192,7 @@ public class FilterBar {
         allBtn.setSelected(true);
         filteredHistory.setPredicate(entry -> true);
     }
-    
+
     /**
      * Returns the filter bar HBox.
      *
@@ -201,7 +201,7 @@ public class FilterBar {
     public HBox getFilterBar() {
         return filterBar;
     }
-    
+
     /**
      * Checks if a conversion entry has failed.
      *
@@ -209,14 +209,16 @@ public class FilterBar {
      * @return - True if the entry has failed, false otherwise.
      */
     private boolean isFailed(ConversionEntry entry) {
-        if (entry == null) return false;
-
+        if (entry == null)
+            return false;
+        if (entry.hasError())
+            return true;
         String title = entry.getTitle();
         if (title != null) {
             String lower = title.trim().toLowerCase();
-            if (lower.startsWith("error:") || lower.startsWith("erro:")) return true;
+            if (lower.startsWith("error:") || lower.startsWith("erro:"))
+                return true;
         }
-
         String errorLogPath = entry.getErrorLogPath();
         return errorLogPath != null && !errorLogPath.isBlank();
     }
@@ -230,7 +232,7 @@ public class FilterBar {
         processingBtn.getStyleClass().remove("active-filter");
         failedBtn.getStyleClass().remove("active-filter");
     }
-    
+
     /*
      * Clears the ListView selection
      */

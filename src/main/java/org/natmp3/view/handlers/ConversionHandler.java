@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.conversion.ConversionDuplicator;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.view.dialogs.DuplicateDialog;
 import org.natmp3.view.dialogs.ImageUrlDialog;
@@ -32,9 +33,9 @@ public class ConversionHandler {
     /**
      * Handles the conversion process with quality selection.
      *
-     * @param youtubeUrl - The YouTube URL to convert
-     * @param format - The desired format (audio or video)
-     * @param quality - The selected quality
+     * @param youtubeUrl   - The YouTube URL to convert
+     * @param format       - The desired format (audio or video)
+     * @param quality      - The selected quality
      * @param primaryStage - The primary stage of the application
      */
     public void handleConvert(String youtubeUrl, String format, String quality, Stage primaryStage) {
@@ -57,7 +58,8 @@ public class ConversionHandler {
             return;
         }
 
-        // Generic platform instability warning (non-blocking, once per platform/session)
+        // Generic platform instability warning (non-blocking, once per
+        // platform/session)
         if (urlValidator.shouldShowStabilityWarning(youtubeUrl)) {
             String platformName = urlValidator.extractPlatformName(youtubeUrl);
             PlatformWarningDialog.showOnce(primaryStage, platformName, centerDialogFunction);
@@ -81,7 +83,10 @@ public class ConversionHandler {
             String normUrl = urlValidator.normalizeUrl(youtubeUrl);
             if (hasExistingFailed(normUrl, format, quality)) {
                 DuplicateDialog.show(null, format, () -> {
-                    try { OsActions.openFolder(new File(getDownloadDirectory())); } catch (Exception ignored) {}
+                    try {
+                        OsActions.openFolder(new File(getDownloadDirectory()));
+                    } catch (Exception ignored) {
+                    }
                 });
                 return;
             }
@@ -102,30 +107,31 @@ public class ConversionHandler {
     /**
      * Checks for existing failed or cancelled conversion entries.
      * 
-     * @param url - Normalized YouTube URL
-     * @param format - Conversion format
+     * @param url     - Normalized YouTube URL
+     * @param format  - Conversion format
      * @param quality - Conversion quality
      * @return true if a failed or cancelled entry exists; false otherwise
      */
     private boolean hasExistingFailed(String url, String format, String quality) {
-        if (url == null) return false;
+        if (url == null)
+            return false;
         String normalizedUrl = urlValidator.normalizeUrl(url);
         String wantedQ = normalizeQuality(quality);
-
-        // Check conversion history for matching entries with failed status
-        for (ConversionEntry e : converterController.getConversionHistory()) { 
+        for (ConversionEntry e : converterController.getConversionHistory()) {
             String entryUrl = urlValidator.normalizeUrl(e.getYoutubeUrl());
-            if (entryUrl == null || !entryUrl.equalsIgnoreCase(normalizedUrl)) continue;
-
-            // compare format
-            String entryFormat = e.getFormat() != null ? e.getFormat()
-                    : org.natmp3.controller.services.conversion.ConversionDuplicator.detectFormatFromEntry(e);
-            if (!format.equalsIgnoreCase(entryFormat)) continue;
-
-            // compare quality
+            if (entryUrl == null || !entryUrl.equalsIgnoreCase(normalizedUrl))
+                continue;
+            String entryFormat = e.getFormat() != null
+                    ? e.getFormat()
+                    : ConversionDuplicator.detectFormatFromEntry(e);
+            if (!format.equalsIgnoreCase(entryFormat))
+                continue;
             String entryQ = normalizeQuality(e.getQuality());
-            if (!equalsIgnoreCaseSafe(wantedQ, entryQ)) continue;
-
+            if (!equalsIgnoreCaseSafe(wantedQ, entryQ))
+                continue;
+            if (e.hasError()) {
+                return true;
+            }
             String t = e.getTitle();
             if (t != null) {
                 String lower = t.trim().toLowerCase();
@@ -144,20 +150,23 @@ public class ConversionHandler {
      * @return Normalized quality string
      */
     private String normalizeQuality(String q) {
-        if (q == null || q.isBlank()) return "best";
+        if (q == null || q.isBlank())
+            return "best";
         String v = q.trim().toLowerCase();
 
         // "Best ( ... )" -> extract internal
         Matcher m = Pattern
                 .compile("^best\\s*\\(([^)]+)\\)\\s*$", Pattern.CASE_INSENSITIVE)
                 .matcher(v);
-        if (m.find()) v = m.group(1).trim();
+        if (m.find())
+            v = m.group(1).trim();
 
         // "1080p+" -> "1080p"
         v = v.replaceAll("(\\d{3,4})p\\s*\\+$", "$1p");
 
         v = v.replaceAll("\\s+", " ");
-        if (v.startsWith("best")) return "best";
+        if (v.startsWith("best"))
+            return "best";
         return v;
     }
 
@@ -181,16 +190,17 @@ public class ConversionHandler {
     }
 
     /**
-     * Shows a dialog to choose between converting all tracks/videos or just the current one.
+     * Shows a dialog to choose between converting all tracks/videos or just the
+     * current one.
      *
-     * @param youtubeUrl - The YouTube URL
-     * @param audioFormat - The desired format
-     * @param quality - The selected quality
-     * @param primaryStage - The primary stage
+     * @param youtubeUrl    - The YouTube URL
+     * @param audioFormat   - The desired format
+     * @param quality       - The selected quality
+     * @param primaryStage  - The primary stage
      * @param isVideoFormat - Whether the format is video
      */
     private void showPlaylistDialog(String youtubeUrl, String audioFormat, String quality,
-                                    Stage primaryStage, boolean isVideoFormat) {
+            Stage primaryStage, boolean isVideoFormat) {
 
         PlaylistDialog.Result result = PlaylistDialog.show(primaryStage, isVideoFormat);
         if (result == PlaylistDialog.Result.CANCEL) {
@@ -220,7 +230,8 @@ public class ConversionHandler {
      * Resolves the URL of the first item in a playlist.
      * 
      * @param playlistUrl - The URL of the playlist
-     * @return The URL of the first item in the playlist, or null if it cannot be resolved
+     * @return The URL of the first item in the playlist, or null if it cannot be
+     *         resolved
      */
     private String resolveSingleItemFromPlaylist(String playlistUrl) {
         if (playlistUrl == null || playlistUrl.isBlank())
@@ -243,7 +254,7 @@ public class ConversionHandler {
         }
         return null;
     }
-    
+
     /**
      * Removes playlist parameters to convert only a single video.
      *
@@ -265,12 +276,12 @@ public class ConversionHandler {
     /**
      * Constructor for ConversionHandler.
      *
-     * @param converterController - The controller managing conversions
-     * @param downloadDirectory - The initial download directory
+     * @param converterController  - The controller managing conversions
+     * @param downloadDirectory    - The initial download directory
      * @param centerDialogFunction - Function to center dialogs
      */
     public ConversionHandler(ConverterController converterController, String downloadDirectory,
-        BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
+            BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
         this.converterController = converterController;
         this.downloadDirectory = downloadDirectory;
         this.centerDialogFunction = centerDialogFunction;
@@ -283,16 +294,18 @@ public class ConversionHandler {
      * @param b - second string
      */
     private boolean equalsIgnoreCaseSafe(String a, String b) {
-        if (a == null && b == null) return true;
-        if (a == null || b == null) return false;
+        if (a == null && b == null)
+            return true;
+        if (a == null || b == null)
+            return false;
         return a.equalsIgnoreCase(b);
     }
 
     /**
      * Handles the conversion process based on the URL and format.
      *
-     * @param youtubeUrl - The YouTube URL to convert
-     * @param audioFormat - The desired audio format
+     * @param youtubeUrl   - The YouTube URL to convert
+     * @param audioFormat  - The desired audio format
      * @param primaryStage - The primary stage of the application
      */
     public void handleConvert(String youtubeUrl, String audioFormat, Stage primaryStage) {

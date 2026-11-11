@@ -11,34 +11,41 @@ import java.util.List;
 public class ConversionDuplicator {
 
     /**
-     * Checks if a given URL and format combination is a duplicate in the conversion history
+     * Checks if a given URL and format combination is a duplicate in the conversion
+     * history
      * 
-     * @param history - List of ConversionEntry objects representing conversion history
-     * @param url - URL to check
-     * @param format - Desired format (e.g., "mp3", "mp4")
+     * @param history - List of ConversionEntry objects representing conversion
+     *                history
+     * @param url     - URL to check
+     * @param format  - Desired format (e.g., "mp3", "mp4")
      * @return true if duplicate found, false otherwise
      */
     public boolean isDuplicate(List<ConversionEntry> history, String url, String format) {
         String normalizedUrl = normalizeUrlForComparison(url);
         for (ConversionEntry entry : history) {
             String entryUrl = normalizeUrlForComparison(entry.getYoutubeUrl());
-            if (!normalizedUrl.equals(entryUrl)) continue;
+            if (!normalizedUrl.equals(entryUrl))
+                continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat)) continue;
+            if (!format.equalsIgnoreCase(entryFormat))
+                continue;
 
-            if (isFailedEntry(entry)) continue;
+            if (isFailedEntry(entry))
+                continue;
             return true;
         }
         return false;
     }
 
     /**
-     * Checks if a given URL, format, and quality combination is a duplicate in the conversion history
+     * Checks if a given URL, format, and quality combination is a duplicate in the
+     * conversion history
      * 
-     * @param history - List of ConversionEntry objects representing conversion history
-     * @param url - URL to check
-     * @param format - Desired format (e.g., "mp3", "mp4")
+     * @param history - List of ConversionEntry objects representing conversion
+     *                history
+     * @param url     - URL to check
+     * @param format  - Desired format (e.g., "mp3", "mp4")
      * @param quality - Desired quality (e.g., "best", "128k")
      * @return true if duplicate found, false otherwise
      */
@@ -47,19 +54,23 @@ public class ConversionDuplicator {
         String wantedQ = normalizeQuality(quality);
         for (ConversionEntry entry : history) {
             String entryUrl = normalizeUrlForComparison(entry.getYoutubeUrl());
-            if (!normalizedUrl.equals(entryUrl)) continue;
+            if (!normalizedUrl.equals(entryUrl))
+                continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat)) continue;
+            if (!format.equalsIgnoreCase(entryFormat))
+                continue;
 
             String entryQ = normalizeQuality(entry.getQuality());
-            if (!equalsIgnoreCaseSafe(wantedQ, entryQ)) continue;
+            if (!equalsIgnoreCaseSafe(wantedQ, entryQ))
+                continue;
 
-            if (!isFailedEntry(entry)) return true;
+            if (!isFailedEntry(entry))
+                return true;
         }
         return false;
     }
-    
+
     /**
      * Normalizes quality string for comparison
      * 
@@ -67,7 +78,8 @@ public class ConversionDuplicator {
      * @return Normalized quality string
      */
     private String normalizeQuality(String q) {
-        if (q == null || q.isBlank()) return "default";
+        if (q == null || q.isBlank())
+            return "default";
         String v = q.trim().toLowerCase();
 
         // Remove "+" from resolutions: "1080p+" -> "1080p"
@@ -77,7 +89,8 @@ public class ConversionDuplicator {
         v = v.replaceAll("\\s+", " ");
 
         // If "default", return "default"
-        if (v.equals("default")) return "default";
+        if (v.equals("default"))
+            return "default";
 
         return v;
     }
@@ -90,16 +103,19 @@ public class ConversionDuplicator {
      * @return true if strings are equal ignoring case, false otherwise
      */
     private boolean equalsIgnoreCaseSafe(String a, String b) {
-        if (a == null && b == null) return true;
-        if (a == null || b == null) return false;
+        if (a == null && b == null)
+            return true;
+        if (a == null || b == null)
+            return false;
         return a.equalsIgnoreCase(b);
     }
 
     /**
      * Extracts title from history for a given URL
      * 
-     * @param history - List of ConversionEntry objects representing conversion history
-     * @param url - URL to check
+     * @param history - List of ConversionEntry objects representing conversion
+     *                history
+     * @param url     - URL to check
      * @return Title if found, null otherwise
      */
     public String extractTitleFromUrl(List<ConversionEntry> history, String url) {
@@ -122,14 +138,17 @@ public class ConversionDuplicator {
      * @return Normalized URL
      */
     public String normalizeUrlForComparison(String url) {
-        if (url == null) return "";
+        if (url == null)
+            return "";
         String s = url.trim();
         try {
             URI u = new URI(s);
             String host = (u.getHost() != null ? u.getHost().toLowerCase() : "");
             String path = (u.getPath() != null ? u.getPath() : "");
-            if (host.startsWith("www.")) host = host.substring(4);
-            if (host.startsWith("m.")) host = host.substring(2);
+            if (host.startsWith("www."))
+                host = host.substring(4);
+            if (host.startsWith("m."))
+                host = host.substring(2);
 
             // Normalize youtu.be to watch?v=ID and remove common parameters
             if (host.contains("youtube.com") || host.contains("youtu.be")) {
@@ -137,7 +156,8 @@ public class ConversionDuplicator {
                 if (normalized.contains("youtu.be/")) {
                     String videoId = normalized.substring(normalized.lastIndexOf('/') + 1);
                     int q = videoId.indexOf('?');
-                    if (q != -1) videoId = videoId.substring(0, q);
+                    if (q != -1)
+                        videoId = videoId.substring(0, q);
                     normalized = "https://www.youtube.com/watch?v=" + videoId;
                 }
                 normalized = normalized.replaceAll("[&?]t=\\d+", "");
@@ -145,22 +165,32 @@ public class ConversionDuplicator {
                 int listIdx = normalized.indexOf("list=");
                 if (listIdx != -1) {
                     int sep = normalized.indexOf('&', listIdx);
-                    normalized = sep != -1 ? normalized.substring(0, listIdx - 1) : normalized.substring(0, listIdx - 6);
+                    normalized = sep != -1 ? normalized.substring(0, listIdx - 1)
+                            : normalized.substring(0, listIdx - 6);
                 }
-                int hash = normalized.indexOf('#'); if (hash != -1) normalized = normalized.substring(0, hash);
-                if (normalized.endsWith("/")) normalized = normalized.substring(0, normalized.length() - 1);
+                int hash = normalized.indexOf('#');
+                if (hash != -1)
+                    normalized = normalized.substring(0, hash);
+                if (normalized.endsWith("/"))
+                    normalized = normalized.substring(0, normalized.length() - 1);
                 return normalized;
             }
 
             // SoundCloud and others: remove query and fragment, trailing slash
             String base = "https://" + host + (path != null ? path : "");
-            if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+            if (base.endsWith("/"))
+                base = base.substring(0, base.length() - 1);
             return base;
         } catch (Exception ignore) {
             String normalized = s.toLowerCase();
-            int qm = normalized.indexOf('?'); if (qm != -1) normalized = normalized.substring(0, qm);
-            int hash = normalized.indexOf('#'); if (hash != -1) normalized = normalized.substring(0, hash);
-            if (normalized.endsWith("/")) normalized = normalized.substring(0, normalized.length() - 1);
+            int qm = normalized.indexOf('?');
+            if (qm != -1)
+                normalized = normalized.substring(0, qm);
+            int hash = normalized.indexOf('#');
+            if (hash != -1)
+                normalized = normalized.substring(0, hash);
+            if (normalized.endsWith("/"))
+                normalized = normalized.substring(0, normalized.length() - 1);
             return normalized;
         }
     }
@@ -182,13 +212,20 @@ public class ConversionDuplicator {
         String title = entry.getTitle();
         if (title != null) {
             String lowerTitle = title.toLowerCase();
-            if (lowerTitle.contains("mp4")) return "mp4";
-            if (lowerTitle.contains("mkv")) return "mkv";
-            if (lowerTitle.contains("avi")) return "avi";
-            if (lowerTitle.contains("mov")) return "mov";
-            if (lowerTitle.contains("wav")) return "wav";
-            if (lowerTitle.contains("flac")) return "flac";
-            if (lowerTitle.contains("aac")) return "aac";
+            if (lowerTitle.contains("mp4"))
+                return "mp4";
+            if (lowerTitle.contains("mkv"))
+                return "mkv";
+            if (lowerTitle.contains("avi"))
+                return "avi";
+            if (lowerTitle.contains("mov"))
+                return "mov";
+            if (lowerTitle.contains("wav"))
+                return "wav";
+            if (lowerTitle.contains("flac"))
+                return "flac";
+            if (lowerTitle.contains("aac"))
+                return "aac";
         }
         return "mp3";
     }
@@ -200,31 +237,42 @@ public class ConversionDuplicator {
      * @return true if entry indicates failure, false otherwise
      */
     private boolean isFailedEntry(ConversionEntry entry) {
-        if (!entry.isCompleted()) return false;
+        if (entry.hasError()) {
+            return true;
+        }
+        if (!entry.isCompleted()) {
+            return false;
+        }
         String title = entry.getTitle();
-        return title != null && (title.startsWith("Error:") || title.startsWith("Erro:"));
+        return title != null && (title.startsWith("Error:") || title.startsWith("Erro:") || title.startsWith("ERROR:"));
     }
 
     /**
-     * Checks duplicate excluding a specific entry (e.g., the failed one being retried)
+     * Checks duplicate excluding a specific entry (e.g., the failed one being
+     * retried)
      */
     public boolean isDuplicateExcludingEntry(List<ConversionEntry> history, ConversionEntry exclude,
-        String url, String format, String quality) {
+            String url, String format, String quality) {
         String normalizedUrl = normalizeUrlForComparison(url);
         String wantedQ = normalizeQuality(quality);
         for (ConversionEntry entry : history) {
-            if (entry == exclude) continue;
+            if (entry == exclude)
+                continue;
 
             String entryUrl = normalizeUrlForComparison(entry.getYoutubeUrl());
-            if (!normalizedUrl.equals(entryUrl)) continue;
+            if (!normalizedUrl.equals(entryUrl))
+                continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat)) continue;
+            if (!format.equalsIgnoreCase(entryFormat))
+                continue;
 
             String entryQ = normalizeQuality(entry.getQuality());
-            if (!equalsIgnoreCaseSafe(wantedQ, entryQ)) continue;
+            if (!equalsIgnoreCaseSafe(wantedQ, entryQ))
+                continue;
 
-            if (!isFailedEntry(entry)) return true;
+            if (!isFailedEntry(entry))
+                return true;
         }
         return false;
     }
