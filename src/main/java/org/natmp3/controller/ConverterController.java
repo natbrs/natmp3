@@ -15,6 +15,7 @@ import org.natmp3.controller.services.conversion.ConversionService;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
+import org.natmp3.controller.storage.RunJournal;
 
 /*
  * ConverterController manages the conversion of videos to audio or media formats.
@@ -30,7 +31,7 @@ public class ConverterController {
      * Constructor for ConverterController
      * 
      * @param historyListView - ListView to display conversion history
-     * @param statusCallback - Callback to update status messages
+     * @param statusCallback  - Callback to update status messages
      */
     public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback) {
         this.historyListView = historyListView;
@@ -38,9 +39,13 @@ public class ConverterController {
         this.historyService = new HistoryService(this.conversionHistory, this.historyListView, this.historyManager);
         // Initialize conversion service
         this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback);
-        
+        int cleaned = new RunJournal().sweepOrphans();
+        if (cleaned > 0) {
+            System.out.println("[ConverterController] Cleaned " + cleaned
+                    + " interrupted conversion(s) from a previous session");
+        }
         loadConversionHistory();
-        
+
         if (historyListView != null) {
             historyListView.setOnKeyPressed(event -> {
                 if (event.isControlDown() && event.getCode() == KeyCode.A) {
@@ -50,13 +55,13 @@ public class ConverterController {
             });
         }
     }
-    
+
     /**
      * Convert video/playlist to audio
      * 
-     * @param url - Video or playlist URL
+     * @param url               - Video or playlist URL
      * @param downloadDirectory - Directory to save the converted file
-     * @param audioFormat - Desired audio format
+     * @param audioFormat       - Desired audio format
      */
     public void convertToAudio(String url, String downloadDirectory, String audioFormat) {
         conversionService.convertToAudio(url, downloadDirectory, audioFormat);
@@ -65,9 +70,9 @@ public class ConverterController {
     /**
      * Convert video/playlist to media (audio/video)
      * 
-     * @param url - Video or playlist URL
+     * @param url               - Video or playlist URL
      * @param downloadDirectory - Directory to save the converted file
-     * @param format - Desired media format
+     * @param format            - Desired media format
      */
     public void convertToMedia(String url, String downloadDirectory, String format) {
         conversionService.convertToMedia(url, downloadDirectory, format);
@@ -76,10 +81,10 @@ public class ConverterController {
     /**
      * Convert video/playlist to audio with quality
      * 
-     * @param url - Video or playlist URL
+     * @param url               - Video or playlist URL
      * @param downloadDirectory - Directory to save the converted file
-     * @param audioFormat - Desired audio format
-     * @param quality - Desired audio quality
+     * @param audioFormat       - Desired audio format
+     * @param quality           - Desired audio quality
      */
     public void convertToAudio(String url, String downloadDirectory, String audioFormat, String quality) {
         conversionService.convertToAudio(url, downloadDirectory, audioFormat, quality);
@@ -88,10 +93,10 @@ public class ConverterController {
     /**
      * Convert video/playlist to media (audio/video) with quality
      * 
-     * @param url - Video or playlist URL
+     * @param url               - Video or playlist URL
      * @param downloadDirectory - Directory to save the converted file
-     * @param format - Desired media format
-     * @param quality - Desired media quality
+     * @param format            - Desired media format
+     * @param quality           - Desired media quality
      */
     public void convertToMedia(String url, String downloadDirectory, String format, String quality) {
         conversionService.convertToMedia(url, downloadDirectory, format, quality);
@@ -100,23 +105,23 @@ public class ConverterController {
     /**
      * Convert a single video to audio
      * 
-     * @param url - Video URL
+     * @param url               - Video URL
      * @param downloadDirectory - Directory to save the converted file
-     * @param audioFormat - Desired audio format
-     * @param quality - Desired audio quality
+     * @param audioFormat       - Desired audio format
+     * @param quality           - Desired audio quality
      */
     public void convertToAudioSingle(String url, String downloadDirectory, String audioFormat, String quality) {
         conversionService.convertSingleToAudio(url, downloadDirectory, audioFormat, quality);
     }
 
     /**
-    * Convert a single video to media format
-    *
-    * @param url - Video URL
-    * @param downloadDirectory - Directory to save the converted file
-    * @param format - Desired media format
-    * @param quality - Desired media quality
-    */
+     * Convert a single video to media format
+     *
+     * @param url               - Video URL
+     * @param downloadDirectory - Directory to save the converted file
+     * @param format            - Desired media format
+     * @param quality           - Desired media quality
+     */
     public void convertToMediaSingle(String url, String downloadDirectory, String format, String quality) {
         conversionService.convertSingleToMedia(url, downloadDirectory, format, quality);
     }
@@ -181,7 +186,7 @@ public class ConverterController {
     /**
      * Retry a failed conversion
      * 
-     * @param entry - ConversionEntry to retry
+     * @param entry             - ConversionEntry to retry
      * @param downloadDirectory - Directory to save the converted file
      */
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
@@ -200,10 +205,10 @@ public class ConverterController {
     /**
      * Update metadata field for a conversion entry
      * 
-     * @param entry - ConversionEntry to update
-     * @param field - Metadata field to update
-     * @param value - New value for the metadata field
-     * @param writeToFile - Whether to write the changes to the media file  
+     * @param entry       - ConversionEntry to update
+     * @param field       - Metadata field to update
+     * @param value       - New value for the metadata field
+     * @param writeToFile - Whether to write the changes to the media file
      */
     public void updateMetadataField(ConversionEntry entry, String field, String value, boolean writeToFile) {
         conversionService.updateMetadataField(entry, field, value, writeToFile);
@@ -219,10 +224,11 @@ public class ConverterController {
     }
 
     /**
-     * Persists all current metadata fields and an optional updated cover in one save flow.
+     * Persists all current metadata fields and an optional updated cover in one
+     * save flow.
      * 
-     * @param entry - The conversion entry whose metadata should be persisted
-     * @param coverPath - Optional cover art path to embed  
+     * @param entry     - The conversion entry whose metadata should be persisted
+     * @param coverPath - Optional cover art path to embed
      */
     public void persistMetadataWithCover(ConversionEntry entry, String coverPath) {
         conversionService.persistMetadataWithCover(entry, coverPath);
@@ -231,9 +237,9 @@ public class ConverterController {
     /**
      * Update cover art for a conversion entry
      * 
-     * @param entry - ConversionEntry to update
+     * @param entry        - ConversionEntry to update
      * @param newImagePath - Path to the new cover art image
-     * @param embed - Whether to embed the cover art into the media file
+     * @param embed        - Whether to embed the cover art into the media file
      */
     public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
         conversionService.updateCoverArt(entry, newImagePath, embed);
@@ -274,7 +280,8 @@ public class ConverterController {
      * Resolve the real file path for a potentially broken file reference
      * 
      * @param brokenFile - The File object with the suspected broken name mapping
-     * @return The real mapped File if found, or the original file reference if not found
+     * @return The real mapped File if found, or the original file reference if not
+     *         found
      */
     public File resolveRealFileFallback(File brokenFile, String expectedTitle) {
         if (this.historyService != null) {
