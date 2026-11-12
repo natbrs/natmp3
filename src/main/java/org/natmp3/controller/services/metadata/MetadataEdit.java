@@ -76,7 +76,7 @@ public class MetadataEdit {
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
-            java.lang.Process proc = null;
+            Process proc = null;
             try {
                 if (!MediaFileHelper.waitUntilWritable(in, 40, 150)) {
                     System.out.println("[MetadataEdit] Source file is still locked. Skipping tag write for: " + in.getName());

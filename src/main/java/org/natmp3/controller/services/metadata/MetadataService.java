@@ -185,7 +185,10 @@ public class MetadataService {
                     return;
                 }
                 metadataProcessor.updateEntryWithMetadata(entry, metadata);
-                if (entry.getTitle() == null || entry.getTitle().isBlank() || entry.getTitle().equals("Loading...")) {
+                String metadataTitle = metadata.getTitle();
+                if (isPlaceholderTitle(entry.getTitle()) && metadataTitle != null && !metadataTitle.isBlank()) {
+                    entry.setTitle(metadataTitle);
+                } else if (isPlaceholderTitle(entry.getTitle())) {
                     entry.setTitle(MediaFileHelper.extractTitleFromFilename(filePath));
                 }
                 String thumb = coverArtService.processThumbnailForEntry(metadata, downloadDirectory, entry);
@@ -248,6 +251,24 @@ public class MetadataService {
     }
 
     /**
+     * Checks if the given title is a placeholder title (e.g., "Loading...").
+     * 
+     * @param title - The title to check if it is a placeholder.
+     * @return true if the title is a placeholder, false otherwise.
+     */
+    private static boolean isPlaceholderTitle(String title) {
+        if (title == null || title.isBlank())
+            return true;
+        String loading;
+        try {
+            loading = LanguageConfig.getInstance().getString("status.loading");
+        } catch (Exception e) {
+            loading = "Loading...";
+        }
+        return title.equalsIgnoreCase(loading) || title.equalsIgnoreCase("Loading...");
+    }
+
+    /**
      * Handles failure when metadata JSON cannot be read.
      * 
      * @param entry - Conversion entry
@@ -307,7 +328,8 @@ public class MetadataService {
     }
 
     /**
-     * Retrieves a localized message for the given key, or returns the fallback if not found.
+     * Retrieves a localized message for the given key, or returns the fallback if
+     * not found.
      * 
      * @param key      - Message key
      * @param fallback - Fallback message if key is not found

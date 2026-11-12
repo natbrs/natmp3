@@ -17,11 +17,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.concurrent.TimeUnit;
 
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.controller.storage.RunJournal;
 import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
@@ -41,11 +43,11 @@ public class ConversionTask {
     @SuppressWarnings("unused") // legacy single-process reference; replaced by ffmpegProcesses
     private volatile Process ffmpegProcess = null;
     private final List<Process> ffmpegProcesses = new CopyOnWriteArrayList<>();
+    private volatile Consumer<Process> processListener;
     private String lastOutputFile;
     private String audioFormat;
     private String quality;
     private long startedAtMs = 0L;
-    private String sanitizedQualityToken;
     private String fixedOutputTemplate;
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
@@ -82,9 +84,6 @@ public class ConversionTask {
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
         this.fixedOutputTemplate = fixedOutputTemplate;
-        this.sanitizedQualityToken = (quality != null && !quality.isBlank())
-                ? quality.replaceAll("[^a-zA-Z0-9]", "_")
-                : "Best";
     }
 
     /**
@@ -461,6 +460,10 @@ public class ConversionTask {
         processBuilder.environment().put("PYTHONUTF8", "1");
         Process process = processBuilder.start();
         ytDlpProcess = process;
+        Consumer<Process> listener = processListener;
+        if (listener != null) {
+            listener.accept(process);
+        }
         boolean unavailable = false;
 
         try (BufferedReader reader = new BufferedReader(
@@ -468,7 +471,7 @@ public class ConversionTask {
             String line;
             while ((line = reader.readLine()) != null) {
                 if (cancelled) {
-                    process.destroyForcibly();
+                    killTree(process);
                     ytDlpProcess = null;
                     return false;
                 }
@@ -530,12 +533,6 @@ public class ConversionTask {
                 outputConsumer.accept("[ConversionTask] ERROR: yt-dlp exited with code " + exitCode);
             }
             return false;
-        }
-
-        // If the process ran successfully (exitCode == 0), ensure the final output file
-        // is updated
-        if (usable != null) {
-            lastOutputFile = usable.getAbsolutePath();
         }
 
         if (lastOutputFile != null && !lastOutputFile.isBlank()) {
@@ -655,109 +652,84 @@ public class ConversionTask {
             outputConsumer.accept(cancelMessage != null && !cancelMessage.isBlank() ? cancelMessage
                     : "Error: Conversion cancelled by user.");
         }
+        new Thread(this::terminateAndClean, "conversion-cancel").start();
+    }
 
-        // terminate yt-dlp/ffmpeg
-        try {
-            Process p = ytDlpProcess;
-            if (p != null)
-                p.destroyForcibly();
-        } catch (Exception ignored) {
-        }
+    /**
+     * Cancels the conversion and waits for the cleanup to complete.
+     */
+    public void cancelAndWait() {
+        cancelled = true;
+        terminateAndClean();
+    }
+
+    /**
+     * Terminates all associated processes and cleans up temporary files.
+     */
+    private void terminateAndClean() {
+        killTree(ytDlpProcess);
         for (Process p : ffmpegProcesses) {
-            try {
-                p.destroyForcibly();
-            } catch (Exception ignored) {
-            }
+            killTree(p);
         }
         ffmpegProcesses.clear();
-        deleteArtifactsOnCancel();
-
-        new Thread(() -> {
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException ignored) {
-            }
-            deleteArtifactsOnCancel();
-        }).start();
+        deleteRunFiles();
     }
 
     /**
-     * Deletes temp files associated with the current task.
+     * Cleans up run files after a failed conversion.
      */
-    private void deleteArtifactsOnCancel() {
+    public void cleanupArtifactsAfterFailure() {
+        deleteRunFiles();
+    }
+
+    /**
+     * Deletes the run files associated with this conversion task.
+     *
+     * @return True if the run files were successfully deleted, false otherwise.
+     */
+    public boolean deleteRunFiles() {
+        return RunJournal.deleteRunFiles(outputPath, runToken, getFixedOutputStem());
+    }
+
+    /**
+     * Kills the given process and all its descendants.
+     *
+     * @param process - The root process to kill
+     */
+    public static void killTree(Process process) {
+        if (process == null)
+            return;
         try {
-            File dir = new File(outputPath);
-            if (!dir.exists() || !dir.isDirectory())
-                return;
-
-            String baseNoExt = null;
-            if (lastOutputFile != null && !lastOutputFile.isBlank()) {
-                File out = new File(lastOutputFile);
-                baseNoExt = lastOutputFile.replaceAll("\\.[^.]+$", "");
-                safeDelete(out);
-                safeDelete(new File(baseNoExt + ".info.json"));
-                safeDelete(new File(baseNoExt + ".ytdl"));
-                safeDelete(new File(baseNoExt + ".part"));
-            }
-
-            File[] files = dir.listFiles();
-            if (files == null)
-                return;
-
-            long started = (startedAtMs > 0 ? startedAtMs : System.currentTimeMillis() - 6 * 60 * 60 * 1000L);
-            for (File f : files) {
-                String name = f.getName().toLowerCase();
-                if (!f.isFile())
-                    continue;
-
-                boolean isTempExt = name.endsWith(".part") ||
-                        name.endsWith(".ytdl") ||
-                        name.endsWith(".info.json") ||
-                        name.endsWith(".webm") ||
-                        name.endsWith(".m4a") ||
-                        name.contains(".temp.") ||
-                        name.contains(".tmp.") ||
-                        name.contains(".fragment");
-
-                boolean matchesBase = false;
-                if (baseNoExt != null) {
-                    String baseName = new File(baseNoExt).getName().toLowerCase();
-                    String justName = f.getName().toLowerCase();
-                    matchesBase = justName.startsWith(baseName);
-                }
-
-                boolean matchesQuality = false;
-                if (sanitizedQualityToken != null && !sanitizedQualityToken.isBlank()) {
-                    matchesQuality = name.contains(sanitizedQualityToken.toLowerCase());
-                }
-
-                boolean isRecent = f.lastModified() >= started;
-
-                // Rule: always delete temp files; associated files by base/quality and recent
-                // ones too
-                if (isTempExt || (isRecent && (matchesBase || matchesQuality))) {
-                    safeDelete(f);
-                }
-            }
+            ProcessHandle root = process.toHandle();
+            root.descendants().forEach(ProcessHandle::destroyForcibly);
+            root.destroyForcibly();
+            process.waitFor(3, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception ignored) {
         }
     }
 
     /**
-     * Cleans files produced by a failed conversion attempt.
+     * Returns the fixed output stem derived from the fixed output template.
      *
-     * This reuses the same deletion strategy from cancellation to remove
-     * temporary and associated recent artifacts (.info.json, partial media, etc).
+     * @return The fixed output stem, or null if unavailable.
      */
-    public void cleanupArtifactsAfterFailure() {
-        deleteArtifactsOnCancel();
-        new Thread(() -> {
-            try {
-                Thread.sleep(1500);
-            } catch (InterruptedException ignored) {
-            }
-            deleteArtifactsOnCancel();
-        }).start();
+    public String getFixedOutputStem() {
+        if (fixedOutputTemplate == null || fixedOutputTemplate.isBlank())
+            return null;
+        String name = new File(fixedOutputTemplate).getName();
+        int idx = name.indexOf(".%(ext)s");
+        return idx > 0 ? name.substring(0, idx) : null;
+    }
+
+    /**
+     * Sets the process listener for this conversion task.
+     *
+     * @param processListener - The consumer to handle process events
+     */
+    public void setProcessListener(Consumer<Process> processListener) {
+        this.processListener = processListener;
     }
 
     /**
@@ -816,7 +788,7 @@ public class ConversionTask {
     }
 
     /**
-     * Gets output directory path
+     * Gets the output directory path for this conversion task.
      *
      * @return Output path string
      */

@@ -168,6 +168,9 @@ public class HistoryManager {
      * @return True if the entry was successfully recovered, false otherwise.
      */
     private boolean tryRecoverFinishedEntry(ConversionEntry entry) {
+        if (hasUnfinishedArtifacts(entry)) {
+            return false;
+        }
         try {
             File media = new File(entry.getFilePath());
             if (!media.isFile() || media.length() <= 20 * 1024) {
@@ -196,6 +199,44 @@ public class HistoryManager {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * A finished run leaves no intermediate files (yt-dlp deletes them). If any
+     * remain, the media
+     * file beside them may be truncated and must not be treated as finished.
+     * 
+     * @param entry - The conversion entry to check for unfinished artifacts
+     * @return True if there are unfinished artifacts, false otherwise
+     */
+    private boolean hasUnfinishedArtifacts(ConversionEntry entry) {
+        String token = entry.getRunToken();
+        String dir = entry.getOutputDir();
+        if (token == null || token.isBlank() || dir == null || dir.isBlank())
+            return false;
+
+        File[] files = new File(dir).listFiles();
+        if (files == null)
+            return false;
+
+        String marker = "_" + token + ".";
+        String finalExt = entry.getFormat() != null
+                ? entry.getFormat().toLowerCase(Locale.ROOT)
+                : "";
+
+        for (File f : files) {
+            String name = f.getName().toLowerCase(Locale.ROOT);
+            if (!f.isFile() || !name.contains(marker))
+                continue;
+
+            boolean partial = name.endsWith(".part") || name.endsWith(".ytdl") || name.contains(".temp.");
+            boolean intermediate = name.matches(".*\\.f\\d+\\..+");
+            boolean sourceLeftover = (name.endsWith(".webm") || name.endsWith(".m4a"))
+                    && !name.endsWith("." + finalExt);
+            if (partial || intermediate || sourceLeftover)
+                return true;
+        }
+        return false;
     }
 
     /**

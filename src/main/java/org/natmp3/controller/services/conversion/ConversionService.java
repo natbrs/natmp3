@@ -17,6 +17,7 @@ import org.natmp3.controller.services.validation.QualityService;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
+import org.natmp3.controller.storage.RunJournal;
 import org.natmp3.model.ConversionTask;
 import org.natmp3.view.cells.error.CellErrorView;
 import org.natmp3.view.dialogs.DuplicateDialog;
@@ -33,6 +34,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,6 +55,8 @@ public class ConversionService {
     private final Consumer<String> statusCallback;
     private final ListView<ConversionEntry> historyListView;
     private final ObservableList<ConversionEntry> conversionHistory;
+    private final RunJournal runJournal = new RunJournal();
+    private volatile boolean shuttingDown = false;
 
     private final UrlValidator urlValidator;
     private final PlaylistProcessor playlistProcessor;
@@ -116,6 +120,7 @@ public class ConversionService {
                 historyManager,
                 conversionExecutor);
         this.historyService = new HistoryService(conversionHistory, historyListView, historyManager);
+        Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown, "conversion-shutdown"));
     }
 
     /**
@@ -273,6 +278,9 @@ public class ConversionService {
         if (existing != null) {
             return;
         }
+        final String journalToken = task.getRunToken();
+        runJournal.begin(journalToken, task.getOutputPath(), task.getFixedOutputStem());
+        task.setProcessListener(process -> runJournal.attachProcess(journalToken, process));
         conversionExecutor.submit(() -> {
             boolean success = false;
             try {
@@ -282,29 +290,43 @@ public class ConversionService {
             } catch (Exception e) {
                 success = false;
             }
+            if (shuttingDown || entry.getErrorCode() == EntryError.INTERRUPTED) {
+                runningTasks.remove(entry, task);
+                return;
+            }
             boolean cancelled = task.isCancelled() || entry.getErrorCode() == EntryError.CANCELLED;
             if (cancelled) {
+                RunJournal.deleteRunFiles(task.getOutputPath(), journalToken, task.getFixedOutputStem());
+                runJournal.end(journalToken);
                 applyCancelledState(entry);
             } else if (success) {
                 try {
                     String format = ConversionDuplicator.detectFormatFromEntry(entry);
                     String verified = task.getLastOutputFile();
-                    boolean currentIsReal = entry.getFilePath() != null && !entry.getFilePath().isBlank()
+                    boolean currentIsReal = entry.getFilePath() != null
+                            && !entry.getFilePath().isBlank()
                             && new File(entry.getFilePath()).isFile();
                     if (!currentIsReal && verified != null && new File(verified).isFile()) {
                         updateEntryOutputState(entry, verified);
                     } else if (entry.getFilePath() == null || entry.getFilePath().isBlank()) {
                         String candidate = MediaFileHelper.findMostRecentFile(task.getOutputPath(), format);
-                        if (candidate != null)
+                        if (candidate != null) {
                             entry.setFilePath(candidate);
+                        }
                     }
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
                 } catch (Exception ignored) {
                 }
+                if (shuttingDown || entry.getErrorCode() == EntryError.INTERRUPTED) {
+                    runningTasks.remove(entry, task);
+                    return;
+                }
                 deleteLeftoverTempCopy(entry.getFilePath());
+                deleteSidecars(entry.getFilePath(), entry.getFormat());
                 entry.clearError();
+                runJournal.end(journalToken);
                 String doneTitle = entry.getTitle();
                 if (doneTitle == null || doneTitle.isBlank()) {
                     doneTitle = MediaFileHelper.extractTitleFromFilename(entry.getFilePath());
@@ -313,18 +335,19 @@ public class ConversionService {
                     updateStatus("Done: " + (doneTitle != null ? doneTitle : entry.getYoutubeUrl()));
                 }
             } else {
-                if (!isBatch) {
-                    try {
-                        task.cleanupArtifactsAfterFailure();
-                    } catch (Exception ignored) {
-                    }
+                try {
+                    task.cleanupArtifactsAfterFailure();
+                } catch (Exception ignored) {
                 }
+                RunJournal.deleteRunFiles(task.getOutputPath(), journalToken, task.getFixedOutputStem());
+                runJournal.end(journalToken);
                 String fullLog = task.getLog();
                 entry.setErrorLog(fullLog != null ? fullLog : "");
                 entry.setErrorCode(EntryError.CONVERSION_FAILED);
                 entry.setFilePath(null);
                 String currentTitle = entry.getTitle();
-                boolean hasErrorTitle = currentTitle != null && !currentTitle.isBlank()
+                boolean hasErrorTitle = currentTitle != null
+                        && !currentTitle.isBlank()
                         && CellErrorView.isErrorTitle(currentTitle);
                 String finalTitle = currentTitle;
                 if (!hasErrorTitle || isGenericFailureTitle(currentTitle)) {
@@ -346,8 +369,9 @@ public class ConversionService {
                             ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
                             : "error_" + System.currentTimeMillis();
                     Path dir = Paths.get("error_logs");
-                    if (!Files.exists(dir))
+                    if (!Files.exists(dir)) {
                         Files.createDirectories(dir);
+                    }
                     Path file = dir.resolve(baseName + ".log");
                     Files.write(file, (fullLog != null ? fullLog : "").getBytes());
                     entry.setErrorLogPath(file.toString());
@@ -361,8 +385,9 @@ public class ConversionService {
                 if (entry.getErrorCode() != EntryError.CANCELLED) {
                     entry.setCompleted(true);
                 }
-                if (historyListView != null)
+                if (historyListView != null) {
                     historyListView.refresh();
+                }
                 try {
                     historyManager.saveConversionHistory(conversionHistory);
                 } catch (Exception ignored) {
@@ -371,6 +396,42 @@ public class ConversionService {
             runningTasks.remove(entry, task);
             handleBatchCompletion();
         });
+    }
+
+    /**
+     * Deletes sidecar files associated with the given media file.
+     * 
+     * @param filePath - The path to the media file whose sidecar files should be deleted.
+     * @param format - The format of the media file (e.g., "mp3", "m4a").
+     */
+    private void deleteSidecars(String filePath, String format) {
+        if (filePath == null || filePath.isBlank())
+            return;
+        File file = new File(filePath);
+        File parent = file.getParentFile();
+        if (parent == null || !parent.isDirectory())
+            return;
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        String stem = (dot > 0 ? name.substring(0, dot) : name).toLowerCase(java.util.Locale.ROOT);
+        boolean audio = format != null && format.matches("(?i)mp3|m4a|aac|flac|wav|opus|ogg");
+        File[] files = parent.listFiles();
+        if (files == null)
+            return;
+        for (File candidate : files) {
+            if (!candidate.isFile())
+                continue;
+            String lower = candidate.getName().toLowerCase(java.util.Locale.ROOT);
+            if (lower.equals(name.toLowerCase(java.util.Locale.ROOT)))
+                continue;
+            if (!lower.startsWith(stem + ".") && !lower.startsWith(stem + ".info."))
+                continue;
+            boolean sidecar = lower.endsWith(".info.json") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".webp") || lower.endsWith(".image") || lower.endsWith(".part")
+                    || lower.endsWith(".ytdl") || (audio && (lower.endsWith(".webm") || lower.endsWith(".m4a")));
+            if (sidecar)
+                candidate.delete();
+        }
     }
 
     /**
@@ -1528,6 +1589,35 @@ public class ConversionService {
      * Shuts down the conversion service
      */
     public void shutdown() {
+        if (shuttingDown)
+            return;
+        shuttingDown = true;
         conversionExecutor.shutdown();
+        for (Map.Entry<ConversionEntry, ConversionTask> running : runningTasks.entrySet()) {
+            ConversionEntry entry = running.getKey();
+            ConversionTask task = running.getValue();
+            try {
+                task.cancelAndWait();
+            } catch (Exception ignored) {
+            }
+            File finalFile = entry.getFilePath() == null ? null : new File(entry.getFilePath());
+            boolean keep = finalFile != null && finalFile.isFile() && finalFile.length() > 20 * 1024;
+            if (keep) {
+                deleteSidecars(entry.getFilePath(), entry.getFormat());
+            } else {
+                RunJournal.deleteRunFiles(task.getOutputPath(), task.getRunToken(), task.getFixedOutputStem());
+                entry.setFilePath(null);
+                entry.setThumbnail(null);
+                entry.setProgress(0.0);
+                entry.setErrorCode(EntryError.INTERRUPTED);
+                entry.setCompleted(true);
+            }
+            runJournal.end(task.getRunToken());
+        }
+        runningTasks.clear();
+        try {
+            historyManager.saveConversionHistory(conversionHistory);
+        } catch (Exception ignored) {
+        }
     }
 }
