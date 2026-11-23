@@ -520,19 +520,19 @@ public class ConversionTask {
         if (cancelled || unavailable)
             return false;
 
+        if (exitCode != 0) {
+            if (outputConsumer != null) {
+                outputConsumer.accept("[ConversionTask] ERROR: yt-dlp exited with code " + exitCode);
+            }
+            return false;
+        }
+
         File usable = findUsableOutputCandidate();
         if (usable != null) {
             lastOutputFile = usable.getAbsolutePath();
             MediaFileHelper.cleanupTempSidecarsOnly(lastOutputFile);
             MediaFileHelper.cleanupTempRunTokenArtifacts(this.runToken);
             return true;
-        }
-
-        if (exitCode != 0) {
-            if (outputConsumer != null) {
-                outputConsumer.accept("[ConversionTask] ERROR: yt-dlp exited with code " + exitCode);
-            }
-            return false;
         }
 
         if (lastOutputFile != null && !lastOutputFile.isBlank()) {
@@ -544,8 +544,7 @@ public class ConversionTask {
     }
 
     /**
-     * Finds a usable output file candidate in case yt-dlp exited with an error but
-     * a valid file exists.
+     * Finds a usable output file belonging to this run.
      *
      * @return A usable output file if found, null otherwise.
      */

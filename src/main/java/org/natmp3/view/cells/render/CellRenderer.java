@@ -166,7 +166,7 @@ public final class CellRenderer {
      * @param item - The conversion entry containing the data
      */
     public void renderNormal(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null) 
+        if (cell == null || item == null)
             return;
 
         final double leftColWidth = 174;
@@ -181,12 +181,12 @@ public final class CellRenderer {
             ui.titleValue.getStyleClass().add("title-value");
         }
         ui.titleValue.setStyle(
-            "-fx-font-family:'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';");
+                "-fx-font-family:'Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo','Arial Unicode MS','sans-serif';");
 
         String artistText = MetadataText.textOrUnknown(item.getArtist());
         setEllipsized(ui.artistValue, CellTextFormat.safeGet(artistText), leftLabelMax, 36);
         ui.artistValue.setStyle(
-            "-fx-font-family:'Segoe UI','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;");
+                "-fx-font-family:'Segoe UI','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;");
 
         String albumText = MetadataText.textOrUnknown(item.getAlbum());
         setEllipsized(ui.albumValue, CellTextFormat.safeGet(albumText), leftLabelMax, 36);
@@ -353,11 +353,10 @@ public final class CellRenderer {
         ui.hbox.setAlignment(Pos.CENTER_LEFT);
         ui.hbox.getChildren().clear();
         ui.hbox.getChildren().addAll(
-            ui.thumbnailWrapper,
-            metadataBox,
-            spacer,
-            buttonContainer
-        );
+                ui.thumbnailWrapper,
+                metadataBox,
+                spacer,
+                buttonContainer);
 
         cell.setGraphic(ui.hbox);
     }
@@ -372,34 +371,33 @@ public final class CellRenderer {
     public void renderProgress(ListCell<?> cell, ConversionEntry item) {
         if (cell == null || item == null)
             return;
-
         double percent = item.getProgress();
         ui.progressBar.setProgress(percent / 100.0);
         ui.percentLabel.setText(String.format("%.0f%%", percent));
         ui.progressBar.setPrefHeight(13);
         ui.progressBar.setMinHeight(13);
         ui.progressBar.setMaxHeight(13);
+        ui.progressBar.setMaxWidth(Double.MAX_VALUE);
 
         HBox loadingBox = new HBox(ui.loadingLabel);
         loadingBox.setAlignment(Pos.CENTER);
         loadingBox.setMinHeight(50);
         loadingBox.setPrefHeight(50);
         loadingBox.setMaxWidth(Double.MAX_VALUE);
-        loadingBox.setPadding(Insets.EMPTY);
 
         StackPane progressStack = new StackPane(ui.progressBar, ui.percentLabel);
         progressStack.setAlignment(Pos.CENTER);
         progressStack.setMaxWidth(Double.MAX_VALUE);
+        progressStack.prefWidthProperty().bind(cell.widthProperty());
 
         VBox vbox = new VBox(loadingBox, progressStack);
         vbox.setSpacing(0);
         vbox.setFillWidth(true);
-        vbox.setPadding(Insets.EMPTY);
         vbox.setMaxWidth(Double.MAX_VALUE);
+        vbox.prefWidthProperty().bind(cell.widthProperty());
 
         ui.progressBar.prefWidthProperty().unbind();
-        ui.progressBar.prefWidthProperty().bind(vbox.widthProperty());
-
+        ui.progressBar.prefWidthProperty().bind(cell.widthProperty());
         cell.setGraphic(vbox);
     }
 
@@ -415,9 +413,10 @@ public final class CellRenderer {
     }
 
     /**
-     * Sets the label text with ellipsis if it exceeds the maximum width and adds a tooltip with the full text.
+     * Sets the label text with ellipsis if it exceeds the maximum width and adds a
+     * tooltip with the full text.
      * 
-     * @param label - The Label to set
+     * @param label    - The Label to set
      * @param fullText - The full text to display
      * @param maxWidth - The maximum width of the label
      */

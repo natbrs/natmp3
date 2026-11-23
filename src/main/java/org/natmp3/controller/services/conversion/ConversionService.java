@@ -72,7 +72,6 @@ public class ConversionService {
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
-    private static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase().contains("win");
 
     // Batch conversion state
     private int pendingBatchConversions = 0;
@@ -288,7 +287,7 @@ public class ConversionService {
                 String st = task.getStatus();
                 success = st != null && st.toLowerCase().contains("completed");
             } catch (Exception e) {
-                success = false;
+                System.err.println("[ConversionService] Conversion task failed: " + e.getMessage());
             }
             if (shuttingDown || entry.getErrorCode() == EntryError.INTERRUPTED) {
                 runningTasks.remove(entry, task);
@@ -296,8 +295,11 @@ public class ConversionService {
             }
             boolean cancelled = task.isCancelled() || entry.getErrorCode() == EntryError.CANCELLED;
             if (cancelled) {
-                RunJournal.deleteRunFiles(task.getOutputPath(), journalToken, task.getFixedOutputStem());
-                runJournal.end(journalToken);
+                if (task.deleteRunFiles()) {
+                    runJournal.end(journalToken);
+                } else {
+                    System.err.println("[ConversionService] Could not clean cancelled run " + journalToken);
+                }
                 applyCancelledState(entry);
             } else if (success) {
                 try {
@@ -323,24 +325,32 @@ public class ConversionService {
                     runningTasks.remove(entry, task);
                     return;
                 }
-                deleteLeftoverTempCopy(entry.getFilePath());
-                deleteSidecars(entry.getFilePath(), entry.getFormat());
-                entry.clearError();
-                runJournal.end(journalToken);
-                String doneTitle = entry.getTitle();
-                if (doneTitle == null || doneTitle.isBlank()) {
-                    doneTitle = MediaFileHelper.extractTitleFromFilename(entry.getFilePath());
-                }
-                if (!isBatch) {
-                    updateStatus("Done: " + (doneTitle != null ? doneTitle : entry.getYoutubeUrl()));
+                if (task.isCancelled() || entry.getErrorCode() == EntryError.CANCELLED) {
+                    if (task.deleteRunFiles()) {
+                        runJournal.end(journalToken);
+                    } else {
+                        System.err.println("[ConversionService] Could not clean cancelled run " + journalToken);
+                    }
+                    applyCancelledState(entry);
+                } else {
+                    deleteLeftoverTempCopy(entry.getFilePath());
+                    deleteSidecars(entry.getFilePath(), entry.getFormat());
+                    entry.clearError();
+                    runJournal.end(journalToken);
+                    String doneTitle = entry.getTitle();
+                    if (doneTitle == null || doneTitle.isBlank()) {
+                        doneTitle = MediaFileHelper.extractTitleFromFilename(entry.getFilePath());
+                    }
+                    if (!isBatch) {
+                        updateStatus("Done: " + (doneTitle != null ? doneTitle : entry.getYoutubeUrl()));
+                    }
                 }
             } else {
-                try {
-                    task.cleanupArtifactsAfterFailure();
-                } catch (Exception ignored) {
+                if (task.deleteRunFiles()) {
+                    runJournal.end(journalToken);
+                } else {
+                    System.err.println("[ConversionService] Could not clean failed run " + journalToken);
                 }
-                RunJournal.deleteRunFiles(task.getOutputPath(), journalToken, task.getFixedOutputStem());
-                runJournal.end(journalToken);
                 String fullLog = task.getLog();
                 entry.setErrorLog(fullLog != null ? fullLog : "");
                 entry.setErrorCode(EntryError.CONVERSION_FAILED);
@@ -517,15 +527,7 @@ public class ConversionService {
             String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
             updateEntryOutputState(entry, path);
         }
-        if (outputLine.startsWith("Deleting original file")
-                || outputLine.startsWith("[ConversionService] Adding metadata to ")) {
-            if (IS_WINDOWS) {
-                try {
-                    coverArtService.postProcessAudioWithCover(entry);
-                } catch (Exception ignored) {
-                }
-            }
-        } else if (outputLine.contains("[download]")) {
+        if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
         }
     }
@@ -741,8 +743,7 @@ public class ConversionService {
             String freshFormat = entry.getFormat() != null ? entry.getFormat()
                     : ConversionDuplicator.detectFormatFromEntry(entry);
             String freshQuality = entry.getQuality() != null ? entry.getQuality() : "Best";
-            entry.setErrorLog(null);
-            entry.setErrorLogPath(null);
+            entry.clearError();
             entry.setCompleted(false);
             entry.setProgress(0.0);
             entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
@@ -796,8 +797,7 @@ public class ConversionService {
             });
             return;
         }
-        entry.setErrorLog(null);
-        entry.setErrorLogPath(null);
+        entry.clearError();
         entry.setCompleted(false);
         entry.setProgress(0.0);
         entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
