@@ -1,6 +1,6 @@
 /* Dialog / Preferences / Footer / Edit Metadata */
 .footer { -fx-padding: 10; -fx-alignment: center-left; }
-.footer .status-label { -fx-alignment: center-right; -fx-text-alignment: right; }
+.footer { -fx-alignment: center-right; -fx-text-alignment: right; }
 .settings-box { -fx-padding: 24 24 24 24; }
 .edit-metadata-root { -fx-background-color: -fx-control-inner-background; }
 .dialog-footer-bar {

@@ -446,7 +446,7 @@ public class MainView extends Application {
      */
     public void setStatus(String status) {
         if (viewComponent != null && viewComponent.getFooterBar() != null) {
-            Platform.runLater(() -> viewComponent.getFooterBar().setStatus(status));
+            Platform.runLater(() -> viewComponent.getFooterBar());
         }
     }
 
