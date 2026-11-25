@@ -8,6 +8,8 @@ import javafx.stage.Stage;
 
 import java.io.File;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 
 import org.natmp3.controller.ConverterController;
@@ -27,9 +29,12 @@ import org.natmp3.view.utils.MetadataText;
  * (View-layer helper: uses JavaFX, but does not modify cell layout.)
  */
 public final class CellMetadataCommitter {
-    
+
+    private final Set<String> activeWarningKeys = ConcurrentHashMap.newKeySet();
+
     /**
-     * ViewParts holds references to the labels that display metadata values in the cell.
+     * ViewParts holds references to the labels that display metadata values in the
+     * cell.
      */
     public static final class ViewParts {
         public final Label titleValue;
@@ -41,17 +46,17 @@ public final class CellMetadataCommitter {
         /**
          * Constructs a ViewParts instance with the specified labels.
          *
-         * @param titleValue - The label for the title
+         * @param titleValue  - The label for the title
          * @param artistValue - The label for the artist
-         * @param albumValue - The label for the album
-         * @param yearValue - The label for the year
-         * @param genreValue - The label for the genre
+         * @param albumValue  - The label for the album
+         * @param yearValue   - The label for the year
+         * @param genreValue  - The label for the genre
          */
         public ViewParts(Label titleValue,
-                        Label artistValue,
-                        Label albumValue,
-                        Label yearValue,
-                        Label genreValue) {
+                Label artistValue,
+                Label albumValue,
+                Label yearValue,
+                Label genreValue) {
             this.titleValue = titleValue;
             this.artistValue = artistValue;
             this.albumValue = albumValue;
@@ -77,18 +82,19 @@ public final class CellMetadataCommitter {
     /**
      * Commits the edited metadata value for a specific field of a conversion entry.
      * 
-     * @param entry - The conversion entry being edited
-     * @param field - The metadata field being edited (e.g., "title", "artist")
-     * @param newVal - The new value entered by the user
-     * @param view - The ViewParts containing the labels to update
+     * @param entry    - The conversion entry being edited
+     * @param field    - The metadata field being edited (e.g., "title", "artist")
+     * @param newVal   - The new value entered by the user
+     * @param view     - The ViewParts containing the labels to update
      * @param listView - The ListView to refresh after updating the entry
      */
     public void commit(ConversionEntry entry,
-                    String field,
-                    String newVal,
-                    ViewParts view,
-                    ListView<ConversionEntry> listView) {
-        if (entry == null || controller == null || field == null || view == null) return;
+            String field,
+            String newVal,
+            ViewParts view,
+            ListView<ConversionEntry> listView) {
+        if (entry == null || controller == null || field == null || view == null)
+            return;
 
         String normalized = CellTextFormat.normalizeBlankToNull(newVal);
         if ("year".equals(field) && normalized != null) {
@@ -104,12 +110,21 @@ public final class CellMetadataCommitter {
         if (changed && isWindowsMacLocked(entry)) {
             File f = resolveEntryFile(entry);
             String name = (f != null && f.getName() != null) ? f.getName() : "audio";
-            Stage owner = resolveOwner(listView);
-            FileLockedDialog.showLockedWarning(owner, List.of(name), null);
+            String lockKey = System.identityHashCode(entry) + ":" + field;
+            if (!activeWarningKeys.add(lockKey)) {
+                return;
+            }
+            try {
+                Stage owner = resolveOwner(listView);
+                FileLockedDialog.showLockedWarning(owner, List.of(name), null);
+            } finally {
+                activeWarningKeys.remove(lockKey);
+            }
             return;
         }
 
-        if (!applyToEntry(entry, field, normalizedFinal)) return;
+        if (!applyToEntry(entry, field, normalizedFinal))
+            return;
         Platform.runLater(() -> applyToView(view, field, normalizedFinal));
 
         if (changed) {
@@ -122,7 +137,8 @@ public final class CellMetadataCommitter {
     }
 
     /**
-     * Helper method to get the current value of a metadata field from a ConversionEntry.
+     * Helper method to get the current value of a metadata field from a
+     * ConversionEntry.
      * 
      * @param entry - The conversion entry to query
      * @param field - The metadata field to retrieve (e.g., "title", "artist")
@@ -142,8 +158,8 @@ public final class CellMetadataCommitter {
     /**
      * Applies the normalized value to the specified field of the ConversionEntry.
      * 
-     * @param entry - The conversion entry to update
-     * @param field - The metadata field to update (e.g., "title", "artist")
+     * @param entry      - The conversion entry to update
+     * @param field      - The metadata field to update (e.g., "title", "artist")
      * @param normalized - The normalized value to set
      * @return true if the field was successfully updated, false otherwise
      */
@@ -154,7 +170,9 @@ public final class CellMetadataCommitter {
             case "album" -> entry.setAlbum(normalized);
             case "year" -> entry.setYear(normalized);
             case "genre" -> entry.setGenre(normalized);
-            default -> { return false; }
+            default -> {
+                return false;
+            }
         }
         return true;
     }
@@ -162,8 +180,8 @@ public final class CellMetadataCommitter {
     /**
      * Applies the normalized value to the specified field of the ViewParts.
      * 
-     * @param view - The ViewParts containing the labels to update
-     * @param field - The metadata field to update (e.g., "title", "artist")
+     * @param view       - The ViewParts containing the labels to update
+     * @param field      - The metadata field to update (e.g., "title", "artist")
      * @param normalized - The normalized value to set
      */
     private static void applyToView(ViewParts view, String field, String normalized) {
@@ -175,26 +193,34 @@ public final class CellMetadataCommitter {
             case "genre" -> view.genreValue;
             default -> null;
         };
-        if (target == null) return;
+        if (target == null)
+            return;
 
         target.setText(CellTextFormat.safeGet(normalized));
         target.setTooltip(!MetadataText.isMissing(normalized) ? new Tooltip(normalized) : null);
     }
 
     /**
-     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
+     * Checks if the file associated with the ConversionEntry is locked on Windows
+     * or macOS.
+     * 
+     * @param entry - The conversion entry to check
+     * @return true if the file is locked on Windows or macOS, false otherwise
      */
     private boolean isWindowsMacLocked(ConversionEntry entry) {
         return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
+                controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**
      * Resolves the real file for a ConversionEntry, using fallback if necessary.
+     * 
+     * @param entry - The conversion entry whose file is to be resolved
+     * @return The resolved File object, or null if it cannot be resolved
      */
     private File resolveEntryFile(ConversionEntry entry) {
         return MediaFileHelper.resolveEntryFile(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
+                controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**
@@ -204,7 +230,8 @@ public final class CellMetadataCommitter {
      * @return The Stage that owns the ListView, or null if it cannot be resolved
      */
     private Stage resolveOwner(ListView<ConversionEntry> listView) {
-        if (listView == null || listView.getScene() == null) return null;
+        if (listView == null || listView.getScene() == null)
+            return null;
         if (listView.getScene().getWindow() instanceof Stage stage) {
             return stage;
         }

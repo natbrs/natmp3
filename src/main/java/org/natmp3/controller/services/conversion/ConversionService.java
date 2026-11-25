@@ -29,9 +29,9 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.ListView;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -378,14 +378,15 @@ public class ConversionService {
                     String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
                             ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
                             : "error_" + System.currentTimeMillis();
-                    Path dir = Paths.get("error_logs");
-                    if (!Files.exists(dir)) {
+                    synchronized (HistoryManager.ERROR_LOG_LOCK) {
+                        Path dir = HistoryManager.ERROR_LOG_DIRECTORY;
                         Files.createDirectories(dir);
+                        Path file = dir.resolve(baseName + ".log");
+                        Files.write(file, (fullLog != null ? fullLog : "").getBytes());
+                        entry.setErrorLogPath(file.toString());
                     }
-                    Path file = dir.resolve(baseName + ".log");
-                    Files.write(file, (fullLog != null ? fullLog : "").getBytes());
-                    entry.setErrorLogPath(file.toString());
-                } catch (Exception ignored) {
+                } catch (IOException e) {
+                    System.err.println("[ConversionService] Could not save error log: " + e.getMessage());
                 }
                 if (!isBatch) {
                     updateStatus("Failed: " + entry.getTitle());
@@ -411,8 +412,9 @@ public class ConversionService {
     /**
      * Deletes sidecar files associated with the given media file.
      * 
-     * @param filePath - The path to the media file whose sidecar files should be deleted.
-     * @param format - The format of the media file (e.g., "mp3", "m4a").
+     * @param filePath - The path to the media file whose sidecar files should be
+     *                 deleted.
+     * @param format   - The format of the media file (e.g., "mp3", "m4a").
      */
     private void deleteSidecars(String filePath, String format) {
         if (filePath == null || filePath.isBlank())
@@ -1181,11 +1183,8 @@ public class ConversionService {
             task.cancel();
         }
         try {
-            String thumb = entry != null ? entry.getThumbnail() : null;
-            if (thumb != null && !thumb.isBlank() && thumb.contains("_thumb.jpg")) {
-                File t = new File(thumb);
-                if (t.exists())
-                    t.delete();
+            if (entry != null) {
+                ThumbnailManager.deleteManaged(entry.getThumbnail());
                 entry.setThumbnail(null);
             }
         } catch (Exception ignored) {
@@ -1551,6 +1550,52 @@ public class ConversionService {
     }
 
     /**
+     * Clears the conversion history.
+     */
+    public void clearHistory() {
+        historyService.clearHistory();
+    }
+
+    /**
+     * Finds unused thumbnail files.
+     * 
+     * @return List of unused thumbnail files
+     */
+    public List<File> findUnusedThumbnails() {
+        return historyService.findUnusedThumbnails();
+    }
+
+    /**
+     * Deletes the specified thumbnail files.
+     * 
+     * @param files - List of thumbnail files to delete
+     * @return CleanupResult indicating the outcome of the deletion
+     */
+    public ThumbnailManager.CleanupResult deleteThumbnails(List<File> files) {
+        return historyService.deleteThumbnails(files);
+    }
+
+    /**
+     * Finds unused log files.
+     * 
+     * @return List of unused log files
+     * @throws IOException if an error occurs while scanning for unused logs
+     */
+    public List<File> findUnusedLogs() throws IOException {
+        return historyService.findUnusedLogs();
+    }
+
+    /**
+     * Deletes the specified unused log files.
+     * 
+     * @param files - List of log files to delete
+     * @return LogCleanupResult indicating the outcome of the deletion
+     */
+    public HistoryService.LogCleanupResult deleteUnusedLogs(List<File> files) {
+        return historyService.deleteUnusedLogs(files);
+    }
+
+    /**
      * Checks if URL is a playlist
      * 
      * @param url - URL to check
@@ -1607,6 +1652,7 @@ public class ConversionService {
             } else {
                 RunJournal.deleteRunFiles(task.getOutputPath(), task.getRunToken(), task.getFixedOutputStem());
                 entry.setFilePath(null);
+                ThumbnailManager.deleteManaged(entry.getThumbnail());
                 entry.setThumbnail(null);
                 entry.setProgress(0.0);
                 entry.setErrorCode(EntryError.INTERRUPTED);

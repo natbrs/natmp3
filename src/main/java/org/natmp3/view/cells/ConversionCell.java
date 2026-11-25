@@ -2,6 +2,7 @@ package org.natmp3.view.cells;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
@@ -200,17 +201,18 @@ public class ConversionCell extends ListCell<ConversionEntry> {
      */
     @Override
     protected void updateItem(ConversionEntry item, boolean empty) {
+        ConversionEntry previous = getItem();
         super.updateItem(item, empty);
         setPadding(Insets.EMPTY);
-
+        if (item == previous && isEditingInside()) {
+            return;
+        }
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
-
         if (empty || item == null) {
             errorView.clear();
             setGraphic(null);
             return;
         }
-
         if (item.isCompleted()) {
             if (CellErrorView.isErrorTitle(item)) {
                 errorView.setError(
@@ -234,10 +236,27 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             showNormalLayout(item);
             return;
         }
-
         errorView.clear();
         ui.loadingLabel.setText(messages.getString("status.loading"));
         showProgressLayout(item);
+    }
+
+    /**
+     * Checks if the cell is currently being edited inside a text input control.
+     * 
+     * @return true if editing inside, false otherwise
+     */
+    private boolean isEditingInside() {
+        Node focus = getScene() != null ? getScene().getFocusOwner() : null;
+        if (!(focus instanceof TextInputControl))
+            return false;
+        Node node = focus;
+        while (node != null) {
+            if (node == this)
+                return true;
+            node = node.getParent();
+        }
+        return false;
     }
 
     /**

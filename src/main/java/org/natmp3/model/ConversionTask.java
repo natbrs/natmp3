@@ -326,7 +326,8 @@ public class ConversionTask {
 
             processBuilder = new ProcessBuilder(args);
             boolean success = executeProcess(processBuilder);
-            if (!success && !cancelled && !isTikTok) {
+            boolean postprocessFailed = logBuilder.toString().contains("Postprocessing: Conversion failed");
+            if (!success && !cancelled && !isTikTok && !postprocessFailed) {
                 List<String> argsFallback = new ArrayList<>();
                 argsFallback.addAll(List.of(
                         ytDlpPath,
@@ -436,12 +437,14 @@ public class ConversionTask {
 
         // WAV: PCM 16/24-bit
         if (audioFormat.equalsIgnoreCase("wav")) {
+            args.add("--fixup");
+            args.add("never");
             if (q.contains("24")) {
                 args.add("--postprocessor-args");
-                args.add("ffmpeg:-c:a pcm_s24le");
+                args.add("ExtractAudio:-c:a pcm_s24le");
             } else if (q.contains("16")) {
                 args.add("--postprocessor-args");
-                args.add("ffmpeg:-c:a pcm_s16le");
+                args.add("ExtractAudio:-c:a pcm_s16le");
             }
         }
     }

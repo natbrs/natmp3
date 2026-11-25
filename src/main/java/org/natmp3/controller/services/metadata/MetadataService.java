@@ -11,7 +11,10 @@ import org.natmp3.view.utils.FileSize;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextInputControl;
 
 import java.io.File;
 import java.nio.file.Paths;
@@ -493,9 +496,19 @@ public class MetadataService {
      * Refreshes only the ListView UI.
      */
     private void refreshListOnly() {
-        if (historyListView != null) {
-            historyListView.refresh();
+        if (historyListView == null)
+            return;
+        Scene scene = historyListView.getScene();
+        Node focus = scene != null ? scene.getFocusOwner() : null;
+        if (focus instanceof TextInputControl) {
+            Node node = focus;
+            while (node != null) {
+                if (node == historyListView)
+                    return;
+                node = node.getParent();
+            }
         }
+        historyListView.refresh();
     }
 
     /**

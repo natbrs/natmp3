@@ -4,6 +4,8 @@ import javafx.collections.ObservableList;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,11 +15,16 @@ import org.json.JSONObject;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.models.EntryError;
 import org.natmp3.controller.services.conversion.ConversionDuplicator;
+import org.natmp3.controller.services.media.ThumbnailManager;
+import org.natmp3.config.UserDirs;
 
 /*
  * Manages saving and loading of conversion history to/from a JSON file.
  */
 public class HistoryManager {
+    public static final Path ERROR_LOG_DIRECTORY = Paths.get(UserDirs.getUserHome(), ".natmp3", "error_logs").toAbsolutePath().normalize();
+    public static final Path LEGACY_ERROR_LOG_DIRECTORY = Paths.get("error_logs").toAbsolutePath().normalize();
+    public static final Object ERROR_LOG_LOCK = new Object();
     private static final String HISTORY_FILE = getHistoryFilePath();
 
     /**
@@ -139,6 +146,14 @@ public class HistoryManager {
         format = format != null ? format.toLowerCase() : "";
         jsonObject.put("format", format);
 
+        // Handle thumbnail path
+        String loadedThumb = jsonObject.optString("thumbnail", null);
+        if (loadedThumb != null && loadedThumb.contains("_thumb.jpg")) {
+            entry.setThumbnail(loadedThumb);
+        } else {
+            entry.setThumbnail(null);
+        }
+
         // Handle incomplete entries with fallback to disk
         if (!entry.isCompleted()) {
             boolean recovered = false;
@@ -148,13 +163,6 @@ public class HistoryManager {
             if (!recovered) {
                 markInterrupted(entry);
             }
-        }
-        // Handle thumbnail path
-        String loadedThumb = jsonObject.optString("thumbnail", null);
-        if (loadedThumb != null && loadedThumb.contains("_thumb.jpg")) {
-            entry.setThumbnail(loadedThumb);
-        } else {
-            entry.setThumbnail(null);
         }
 
         return entry;
@@ -247,6 +255,7 @@ public class HistoryManager {
      */
     private void markInterrupted(ConversionEntry entry) {
         deleteInterruptedArtifacts(entry);
+        ThumbnailManager.deleteManaged(entry.getThumbnail());
         entry.setFilePath(null);
         entry.setThumbnail(null);
         entry.setCompleted(true);

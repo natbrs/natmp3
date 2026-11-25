@@ -1,22 +1,25 @@
 package org.natmp3.view.components;
 
-import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
-import javafx.geometry.Insets;
 import javafx.stage.Stage;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.media.ThumbnailManager;
+import org.natmp3.controller.services.preferences.AuthVerificationService;
+import org.natmp3.view.cells.error.CellErrorView;
 import org.natmp3.view.dialogs.ConfirmationDialog;
 import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.dialogs.FileNotFoundDialog;
+import org.natmp3.view.dialogs.LogCleanupDialog;
+import org.natmp3.view.dialogs.ThumbnailCleanupDialog;
+import org.natmp3.view.dialogs.TemporaryCleanupDialog;
 
 import java.io.File;
 import java.io.IOException;
@@ -27,15 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.BiConsumer;
-
-import javafx.animation.AnimationTimer;
-import javafx.animation.PauseTransition;
 import javafx.application.Platform;
-import javafx.scene.layout.Pane;
-import javafx.scene.shape.Rectangle;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextAlignment;
-import javafx.util.Duration;
 
 /*
  * FooterBar component for the application.
@@ -84,51 +79,59 @@ public class FooterBar {
      * @return ContextMenu - The broom context menu
      */
     private ContextMenu createBroomMenu() {
-        ResourceBundle messages = LanguageConfig.getInstance().getResources();
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("broom-menu");
+        menu.getItems().add(buildDeleteMenu(LanguageConfig.getInstance().getResources()));
+        return menu;
+    }
 
-        String deleteLabel = messages.containsKey("menu.context.delete")
-                ? messages.getString("menu.context.delete")
-                : "Delete";
-
-        Menu deleteMenu = new Menu(deleteLabel);
+    /**
+     * Builds the "Delete" menu for the broom context menu.
+     * 
+     * @param messages - ResourceBundle containing localized messages
+     * @return The "Delete" menu for the broom context menu
+     */
+    private Menu buildDeleteMenu(ResourceBundle messages) {
+        Menu deleteMenu = new Menu(msg(messages, "menu.context.delete", "Delete"));
 
         MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
         deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
 
-        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
-        clearHistoryItem.setOnAction(event -> {
-            var history = converterController.getConversionHistory();
-            List<String> thumbs = new ArrayList<>();
-            for (var e : history) {
-                String t = e.getThumbnail();
-                if (t != null && !t.isBlank() && t.contains("_thumb.jpg"))
-                    thumbs.add(t);
-            }
-            for (String path : thumbs) {
-                try {
-                    new File(path).delete();
-                } catch (Exception ignored) {
-                }
-            }
-            history.clear();
-            converterController.saveConversionHistory();
-        });
-
-        String deleteFailedLabel = messages.containsKey("menu.context.delete_failed_conversions")
-                ? messages.getString("menu.context.delete_failed_conversions")
-                : "Delete failed conversions";
-        MenuItem deleteFailedItem = new MenuItem(deleteFailedLabel);
+        MenuItem deleteFailedItem = new MenuItem(
+                msg(messages, "menu.context.delete_failed_conversions", "Delete failed conversions"));
         deleteFailedItem.setOnAction(event -> handleDeleteFailedConversions());
 
-        deleteMenu.getItems().addAll(
-                deleteFilesItem,
-                deleteFailedItem,
-                clearHistoryItem);
-        menu.getItems().add(deleteMenu);
+        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
+        clearHistoryItem.setOnAction(event -> converterController.clearHistory());
 
-        return menu;
+        Menu tempFilesMenu = new Menu(msg(messages, "menu.context.temp_files", "Temporary files"));
+        MenuItem unusedThumbsItem = new MenuItem(
+                msg(messages, "menu.context.delete_unused_thumbnails", "Delete unused thumbnails"));
+        unusedThumbsItem.setOnAction(event -> handleDeleteUnusedThumbnails());
+        MenuItem unusedLogsItem = new MenuItem(messages.getString("menu.context.delete_unused_logs"));
+        unusedLogsItem.setOnAction(event -> handleDeleteUnusedLogs());
+        MenuItem cookiesItem = new MenuItem(messages.getString("menu.context.delete_temporary_cookies"));
+        cookiesItem.setOnAction(event -> handleTemporaryCleanup(true));
+        MenuItem allTempItem = new MenuItem(messages.getString("menu.context.delete_unused_temporary"));
+        allTempItem.setOnAction(event -> handleTemporaryCleanup(false));
+        tempFilesMenu.getItems().addAll(unusedThumbsItem, unusedLogsItem, cookiesItem, allTempItem);
+
+        deleteMenu.getItems().addAll(deleteFilesItem, deleteFailedItem, clearHistoryItem,
+                new SeparatorMenuItem(), tempFilesMenu);
+        return deleteMenu;
+    }
+
+    /**
+     * Retrieves a localized message from the resource bundle, or returns the
+     * fallback if not found.
+     * 
+     * @param messages - ResourceBundle containing localized messages
+     * @param key      - The key for the desired message
+     * @param fallback - The fallback message if the key is not found
+     * @return The localized message or the fallback if not found
+     */
+    private static String msg(ResourceBundle messages, String key, String fallback) {
+        return messages != null && messages.containsKey(key) ? messages.getString(key) : fallback;
     }
 
     /**
@@ -325,23 +328,7 @@ public class FooterBar {
      * @return boolean - True if the entry is considered failed, false otherwise
      */
     private boolean isFailedEntry(ConversionEntry entry) {
-        if (entry == null)
-            return false;
-
-        String title = entry.getTitle();
-        if (title != null) {
-            String lower = title.trim().toLowerCase();
-            if (lower.startsWith("error:") || lower.startsWith("erro:")) {
-                return true;
-            }
-        }
-
-        String errorLogPath = entry.getErrorLogPath();
-        if (errorLogPath != null && !errorLogPath.isBlank()) {
-            return true;
-        }
-
-        return false;
+        return entry != null && CellErrorView.isFailedEntry(entry);
     }
 
     /**
@@ -353,48 +340,110 @@ public class FooterBar {
         broomButton.setTooltip(new Tooltip(messages.getString("button.clear")));
         settingsButton.setTooltip(new Tooltip(messages.getString("button.settings")));
 
-        broomMenu.getItems().clear();
+        broomMenu.getItems().setAll(buildDeleteMenu(messages));
+
         settingsMenu.getItems().clear();
-
-        String deleteLabel = messages.containsKey("menu.context.delete")
-                ? messages.getString("menu.context.delete")
-                : "Delete";
-        Menu deleteMenu = new Menu(deleteLabel);
-
-        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
-        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
-
-        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
-        clearHistoryItem.setOnAction(event -> {
-            var history = converterController.getConversionHistory();
-            List<String> thumbs = new ArrayList<>();
-            for (var e : history) {
-                String t = e.getThumbnail();
-                if (t != null && !t.isBlank() && t.contains("_thumb.jpg"))
-                    thumbs.add(t);
-            }
-            for (String path : thumbs) {
-                try {
-                    new File(path).delete();
-                } catch (Exception ignored) {
-                }
-            }
-            history.clear();
-            converterController.saveConversionHistory();
-        });
-
-        String deleteFailedLabel = messages.containsKey("menu.context.delete_failed_conversions")
-                ? messages.getString("menu.context.delete_failed_conversions")
-                : "Delete failed conversions";
-        MenuItem deleteFailedItem = new MenuItem(deleteFailedLabel);
-        deleteFailedItem.setOnAction(event -> handleDeleteFailedConversions());
-
-        deleteMenu.getItems().addAll(deleteFilesItem, deleteFailedItem, clearHistoryItem);
-        broomMenu.getItems().add(deleteMenu);
-
         MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
         preferencesItem.setOnAction(event -> openPreferencesAction.run());
         settingsMenu.getItems().add(preferencesItem);
+    }
+
+    /**
+     * Handles the deletion of unused thumbnails, including scanning, user
+     * confirmation, and cleanup.
+     */
+    private void handleDeleteUnusedThumbnails() {
+        Thread scan = new Thread(() -> {
+            List<File> unused = converterController.findUnusedThumbnails();
+            Platform.runLater(() -> {
+                if (unused.isEmpty()) {
+                    ThumbnailCleanupDialog.showNone(primaryStage, centerDialogFunction);
+                    return;
+                }
+                long bytes = unused.stream().mapToLong(File::length).sum();
+                if (!ThumbnailCleanupDialog.confirm(primaryStage, unused.size(), bytes, centerDialogFunction)) {
+                    return;
+                }
+                Thread delete = new Thread(() -> {
+                    ThumbnailManager.CleanupResult result = converterController.deleteThumbnails(unused);
+                    Platform.runLater(
+                            () -> ThumbnailCleanupDialog.showResult(primaryStage, result, centerDialogFunction));
+                }, "thumbnail-cleanup");
+                delete.setDaemon(true);
+                delete.start();
+            });
+        }, "thumbnail-scan");
+        scan.setDaemon(true);
+        scan.start();
+    }
+
+    /**
+     * Handles the deletion of unused error logs, including scanning, user
+     * confirmation, and cleanup.
+     */
+    private void handleDeleteUnusedLogs() {
+        Thread scan = new Thread(() -> {
+            try {
+                List<File> unused = converterController.findUnusedLogs();
+                Platform.runLater(() -> {
+                    if (unused.isEmpty()) {
+                        LogCleanupDialog.showNone(primaryStage);
+                        return;
+                    }
+                    long bytes = unused.stream().mapToLong(File::length).sum();
+                    if (!LogCleanupDialog.confirm(primaryStage, unused.size(), bytes)) {
+                        return;
+                    }
+                    Thread delete = new Thread(() -> {
+                        var result = converterController.deleteUnusedLogs(unused);
+                        Platform.runLater(() -> LogCleanupDialog.showResult(primaryStage, result));
+                    }, "log-cleanup");
+                    delete.setDaemon(true);
+                    delete.start();
+                });
+            } catch (IOException | SecurityException e) {
+                System.err.println("[FooterBar] Could not scan error logs: " + e.getMessage());
+                Platform.runLater(() -> LogCleanupDialog.showScanError(primaryStage, e.getMessage()));
+            }
+        }, "log-scan");
+        scan.setDaemon(true);
+        scan.start();
+    }
+
+    /**
+     * Handles the cleanup of temporary files, including cookies, thumbnails, and logs.
+     * 
+     * @param cookiesOnly - If true, only temporary cookies will be considered for cleanup
+     */
+    private void handleTemporaryCleanup(boolean cookiesOnly) {
+        Thread scan = new Thread(() -> {
+            try {
+                var cookieScan = AuthVerificationService.findTemporaryCookies();
+                List<File> cookies = cookieScan.eligible();
+                List<File> thumbnails = cookiesOnly ? List.of() : converterController.findUnusedThumbnails();
+                List<File> logs = cookiesOnly ? List.of() : converterController.findUnusedLogs();
+                int count = cookies.size() + thumbnails.size() + logs.size();
+                Platform.runLater(() -> {
+                    if (!TemporaryCleanupDialog.confirm(primaryStage, cookiesOnly, count, cookieScan.recent())) return;
+                    Thread delete = new Thread(() -> {
+                        var cookieResult = AuthVerificationService.deleteTemporaryCookies(cookies);
+                        var thumbResult = converterController.deleteThumbnails(thumbnails);
+                        var logResult = converterController.deleteUnusedLogs(logs);
+                        int deleted = cookieResult.deleted() + thumbResult.deleted() + logResult.deleted();
+                        int failed = cookieResult.failed() + thumbResult.failed() + logResult.failed();
+                        Platform.runLater(() -> TemporaryCleanupDialog.result(primaryStage, deleted, failed,
+                                cookieScan.recent(), cookieResult.skipped()));
+                    }, "temporary-cleanup");
+                    delete.setDaemon(true);
+                    delete.start();
+                });
+            } catch (IOException | SecurityException e) {
+                System.err.println("[FooterBar] Could not scan temporary files: " + e.getMessage());
+                Platform.runLater(() -> TemporaryCleanupDialog.error(primaryStage, e.getMessage()));
+            }
+        }, "temporary-scan");
+        scan.setDaemon(true);
+        scan.start();
     }
 
     /**
