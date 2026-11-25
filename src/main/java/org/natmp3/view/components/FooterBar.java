@@ -8,6 +8,7 @@ import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 import org.kordamp.ikonli.javafx.FontIcon;
+
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
@@ -19,6 +20,7 @@ import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.dialogs.FileNotFoundDialog;
 import org.natmp3.view.dialogs.LogCleanupDialog;
 import org.natmp3.view.dialogs.ThumbnailCleanupDialog;
+import org.natmp3.view.utils.DialogUtils;
 import org.natmp3.view.dialogs.TemporaryCleanupDialog;
 
 import java.io.File;
@@ -82,6 +84,7 @@ public class FooterBar {
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("broom-menu");
         menu.getItems().add(buildDeleteMenu(LanguageConfig.getInstance().getResources()));
+        DialogUtils.constrainToStage(menu, primaryStage);
         return menu;
     }
 
@@ -146,6 +149,7 @@ public class FooterBar {
         MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
         preferencesItem.setOnAction(event -> openPreferencesAction.run());
         menu.getItems().add(preferencesItem);
+        DialogUtils.constrainToStage(menu, primaryStage);
         return menu;
     }
 
@@ -411,9 +415,11 @@ public class FooterBar {
     }
 
     /**
-     * Handles the cleanup of temporary files, including cookies, thumbnails, and logs.
+     * Handles the cleanup of temporary files, including cookies, thumbnails, and
+     * logs.
      * 
-     * @param cookiesOnly - If true, only temporary cookies will be considered for cleanup
+     * @param cookiesOnly - If true, only temporary cookies will be considered for
+     *                    cleanup
      */
     private void handleTemporaryCleanup(boolean cookiesOnly) {
         Thread scan = new Thread(() -> {
@@ -424,7 +430,8 @@ public class FooterBar {
                 List<File> logs = cookiesOnly ? List.of() : converterController.findUnusedLogs();
                 int count = cookies.size() + thumbnails.size() + logs.size();
                 Platform.runLater(() -> {
-                    if (!TemporaryCleanupDialog.confirm(primaryStage, cookiesOnly, count, cookieScan.recent())) return;
+                    if (!TemporaryCleanupDialog.confirm(primaryStage, cookiesOnly, count, cookieScan.recent()))
+                        return;
                     Thread delete = new Thread(() -> {
                         var cookieResult = AuthVerificationService.deleteTemporaryCookies(cookies);
                         var thumbResult = converterController.deleteThumbnails(thumbnails);
