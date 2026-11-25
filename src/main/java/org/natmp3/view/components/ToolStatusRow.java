@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public class ToolStatusRow extends HBox {
 
-    public enum ToolKind { FFMPEG, YTDLP }
+    public enum ToolKind { FFMPEG, YTDLP, DENO }
 
     private final ToolKind kind;
     private final ToolPathService toolPathService;
@@ -55,6 +55,7 @@ public class ToolStatusRow extends HBox {
         String labelKey = switch (kind) {
             case FFMPEG -> "setup.ffmpeg.label";
             case YTDLP -> "setup.ytdlp.label";
+            case DENO -> "setup.deno.label";
         };
 
         label = new Label(messages.getString(labelKey) + ":");
@@ -65,6 +66,7 @@ public class ToolStatusRow extends HBox {
         String path = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
             case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
+            case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
         };
         // Path field is not editable and styled as a status display
         pathField = new TextField(path);
@@ -111,6 +113,7 @@ public class ToolStatusRow extends HBox {
                 String titleKey = switch (kind) {
                     case FFMPEG -> "setup.select.ffmpeg";
                     case YTDLP  -> "setup.select.ytdlp";
+                    case DENO    -> "setup.select.deno";
                 };
                 chooser.setTitle(messages.getString(titleKey));
                 File sel = chooser.showOpenDialog(parentStage);
@@ -119,6 +122,7 @@ public class ToolStatusRow extends HBox {
                     switch (kind) {
                         case FFMPEG -> toolPathService.setFfmpegPath(newPath);
                         case YTDLP  -> toolPathService.setYtDlpPath(newPath);
+                        case DENO    -> toolPathService.setDenoPath(newPath);
                     }
                     pathField.setText(newPath);
                     refreshAsync(messages);
@@ -158,6 +162,7 @@ public class ToolStatusRow extends HBox {
         String baseKey = switch (kind) {
             case FFMPEG -> "setup.ffmpeg";
             case YTDLP  -> "setup.ytdlp";
+            case DENO    -> "setup.deno";
         };
 
         actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
@@ -194,6 +199,7 @@ public class ToolStatusRow extends HBox {
         String currentPath = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
             case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
+            case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
         };
         pathField.setText(currentPath);
     }
@@ -208,6 +214,7 @@ public class ToolStatusRow extends HBox {
         return switch (kind) {
             case FFMPEG -> toolPathService.getFfmpegStatus();
             case YTDLP  -> toolPathService.getYtDlpStatus();
+            case DENO    -> toolPathService.getDenoStatus();
         };
     }
 }

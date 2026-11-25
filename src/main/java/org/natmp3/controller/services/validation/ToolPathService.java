@@ -363,6 +363,17 @@ public class ToolPathService {
         this.ytDlpPath = (path != null && !path.isBlank()) ? path.trim() : null;
     }
 
+
+
+    /**
+     * Sets the path for Deno.
+     * 
+     * @param path - The specific path to Deno, or null/blank to use default detection
+     */
+    public void setDenoPath(String path) {
+        this.denoPath = (path != null && !path.isBlank()) ? path.trim() : null;
+    }
+
     /**
      * Checks the status of ffmpeg and yt-dlp based on their paths and versions.
      * 

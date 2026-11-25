@@ -279,8 +279,10 @@ public class PreferencesDialog {
                 ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage);
         ToolStatusRow ytRow = new ToolStatusRow(
                 ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage);
+        ToolStatusRow denoRow = new ToolStatusRow(
+                ToolStatusRow.ToolKind.DENO, toolPathService, parentStage);
 
-        VBox setupBox = new VBox(10, ffmpegRow, ytRow);
+        VBox setupBox = new VBox(10, ffmpegRow, ytRow, denoRow);
         setupBox.getStyleClass().add("settings-box");
         setupBox.setPadding(new Insets(24, 24, 24, 24));
 
