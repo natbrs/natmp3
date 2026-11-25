@@ -62,6 +62,9 @@ public final class CellErrorView {
         HBox.setHgrow(errorLabel, Priority.ALWAYS);
         errorLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
 
+        Tooltip.install(errorLabel, errorTooltip);
+        Tooltip.install(errorIcon, errorTooltip);
+
         viewLogsLabel = new Label(LanguageConfig.getInstance().getString("cell.view_logs"));
         viewLogsLabel.getStyleClass().add("view-logs-link");
         viewLogsLabel.setMinWidth(Region.USE_PREF_SIZE);
@@ -109,7 +112,9 @@ public final class CellErrorView {
         String title = entry != null ? entry.getTitle() : null;
         EntryError code = entry != null ? entry.getErrorCode() : null;
         String localizedDisplay = resolveDisplayText(entry, messages);
-        fullRaw = localizedDisplay != null ? localizedDisplay : "";
+        fullRaw = (localizedDisplay != null && !localizedDisplay.isBlank())
+                ? localizedDisplay
+                : (title != null ? title : "");
         errorTooltip.setText(fullRaw);
         String display = shortenForCell(fullRaw, messages);
         fullSingleLine = toSingleLine(display);
