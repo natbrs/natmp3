@@ -4,9 +4,16 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Utility class for extracting binaries from the JAR.
@@ -22,6 +29,8 @@ public class BinaryExtractor {
         "yt-dlp",
         "deno"
     );
+
+    private static final Map<String, String> RESOURCE_HASHES = new ConcurrentHashMap<>();
 
     /**
      * Extracts all required binaries from the JAR to the system's temporary directory.
@@ -43,7 +52,7 @@ public class BinaryExtractor {
      * @param binaryName - Name of the binary
      * @return Path to the extracted binary or null if extraction fails
      */
-    public static String getExtractedBinaryPath(String binaryName) {
+    public static synchronized String getExtractedBinaryPath(String binaryName) {
         try {
             String os = System.getProperty("os.name").toLowerCase();
             String arch = System.getProperty("os.arch").toLowerCase();
@@ -79,7 +88,11 @@ public class BinaryExtractor {
                 targetDir.mkdirs();
             }
 
-            File tempFile = new File(targetDir, actualBinaryName);
+            boolean versionedMacYtDlp = osFolder.equals("macos") && binaryName.equals("yt-dlp");
+            String extractedName = versionedMacYtDlp
+                    ? actualBinaryName + "-" + resourceHash(resourcePath)
+                    : actualBinaryName;
+            File tempFile = new File(targetDir, extractedName);
             
             // Check existence AND non-zero length to skip unnecessary disk writes
             if (tempFile.exists() && tempFile.length() > 0) {
@@ -87,32 +100,77 @@ public class BinaryExtractor {
                 return tempFile.getAbsolutePath();
             }
 
+            Path staging = versionedMacYtDlp
+                    ? Files.createTempFile(targetDir.toPath(), "yt-dlp-", ".tmp")
+                    : tempFile.toPath();
             try (InputStream in = BinaryExtractor.class.getResourceAsStream(resourcePath)) {
                 if (in == null) {
                     throw new IOException("Internal binary not found in resource: " + resourcePath);
                 }
-                Files.copy(in, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
+                Files.copy(in, staging, StandardCopyOption.REPLACE_EXISTING);
 
-            tempFile.setExecutable(true, false);
+                staging.toFile().setExecutable(true, false);
 
-            if (os.contains("mac")) {
-                try {
-                    Runtime.getRuntime().exec(new String[]{"xattr", "-dr", "com.apple.quarantine", tempFile.getAbsolutePath()}).waitFor();
-                    
-                    if (archFolder.equals("arm64")) {
-                        Runtime.getRuntime().exec(new String[]{"codesign", "-s", "-", tempFile.getAbsolutePath()}).waitFor();
+                if (os.contains("mac")) {
+                    try {
+                        Runtime.getRuntime().exec(new String[]{"xattr", "-dr", "com.apple.quarantine", staging.toString()}).waitFor();
+
+                        if (archFolder.equals("arm64")) {
+                            Runtime.getRuntime().exec(new String[]{"codesign", "-s", "-", staging.toString()}).waitFor();
+                        }
+                    } catch (Exception e) {
+                        System.err.println("macOS post-processing failed for " + actualBinaryName + ": " + e.getMessage());
                     }
-                } catch (Exception e) {
-                    System.err.println("macOS post-processing failed for " + actualBinaryName + ": " + e.getMessage());
+                }
+
+                if (versionedMacYtDlp) {
+                    try {
+                        Files.move(staging, tempFile.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                                StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(staging, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            } finally {
+                if (versionedMacYtDlp) {
+                    Files.deleteIfExists(staging);
                 }
             }
-
             return tempFile.getAbsolutePath();
 
         } catch (IOException e) {
             System.err.println("Error extracting binary " + binaryName + ": " + e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * Computes the SHA-256 hash of the specified resource.
+     * 
+     * @param resourcePath - The path to the resource for which the hash is to be computed
+     * @return the SHA-256 hash of the resource as a hexadecimal string
+     * @throws IOException if the resource cannot be read or if SHA-256 is unavailable
+     */
+    private static String resourceHash(String resourcePath) throws IOException {
+        String cached = RESOURCE_HASHES.get(resourcePath);
+        if (cached != null) {
+            return cached;
+        }
+        try (InputStream in = BinaryExtractor.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                throw new IOException("Internal binary not found in resource: " + resourcePath);
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                digest.update(buffer, 0, count);
+            }
+            String hash = HexFormat.of().formatHex(digest.digest());
+            RESOURCE_HASHES.put(resourcePath, hash);
+            return hash;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 is unavailable", e);
         }
     }
 }
