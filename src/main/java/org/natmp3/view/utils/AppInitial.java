@@ -5,6 +5,7 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import java.io.File;
 import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.view.dialogs.ExitPromptDialog;
 
 /*
@@ -22,7 +23,7 @@ public class AppInitial {
         Font.loadFont(AppInitial.class.getResourceAsStream("/fonts/NotoSansJP-VariableFont_wght.ttf"), 12);
 
         // Create the error_logs folder
-        File errorLogDir = new File("error_logs");
+        File errorLogDir = HistoryManager.ERROR_LOG_DIRECTORY.toFile();
         if (!errorLogDir.exists()) {
             errorLogDir.mkdirs();
         }

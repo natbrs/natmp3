@@ -7,11 +7,13 @@ import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.function.Consumer;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
+import org.natmp3.controller.services.media.ThumbnailManager;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
@@ -157,6 +159,52 @@ public class ConverterController {
      */
     public void saveConversionHistory() {
         conversionService.saveHistory();
+    }
+
+    /**
+     * Clear conversion history from memory and disk
+     */
+    public void clearHistory() {
+        conversionService.clearHistory();
+    }
+
+    /**
+     * Find unused thumbnail files
+     * 
+     * @return List of unused thumbnail files
+     */
+    public List<File> findUnusedThumbnails() {
+        return conversionService.findUnusedThumbnails();
+    }
+
+    /**
+     * Delete specified thumbnail files
+     * 
+     * @param files - List of thumbnail files to delete
+     * @return CleanupResult indicating the outcome of the deletion
+     */
+    public ThumbnailManager.CleanupResult deleteThumbnails(List<File> files) {
+        return conversionService.deleteThumbnails(files);
+    }
+
+    /**
+     * Find unused log files
+     * 
+     * @return List of unused log files
+     * @throws IOException if an error occurs while scanning for unused logs
+     */
+    public List<File> findUnusedLogs() throws IOException {
+        return conversionService.findUnusedLogs();
+    }
+
+    /**
+     * Delete specified unused log files
+     * 
+     * @param files - List of log files to delete
+     * @return LogCleanupResult indicating the outcome of the deletion
+     */
+    public HistoryService.LogCleanupResult deleteUnusedLogs(List<File> files) {
+        return conversionService.deleteUnusedLogs(files);
     }
 
     /**

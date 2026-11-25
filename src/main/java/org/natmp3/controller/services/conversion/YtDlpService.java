@@ -16,6 +16,8 @@ import org.natmp3.model.BrowserSpec;
  */
 public class YtDlpService {
 
+    public static final String YOUTUBE_EXTRACTOR_ARGS = "youtube:player_js_variant=tv";
+
     // Dependencies
     private final PreferencesService preferencesService;
     private final UrlValidator urlValidator;
@@ -112,7 +114,7 @@ public class YtDlpService {
             args.add("5");
 
             args.add("--extractor-args");
-            args.add("youtube:player_client=mweb,tv_embedded,web_embedded");
+            args.add(YOUTUBE_EXTRACTOR_ARGS);
 
             String denoPath = toolPathService.getDenoPath();
             if (denoPath != null && !denoPath.isBlank()) {

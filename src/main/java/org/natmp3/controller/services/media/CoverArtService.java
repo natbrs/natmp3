@@ -617,7 +617,22 @@ public class CoverArtService {
     public void updateCoverArt(ConversionEntry entry, String newImagePath, boolean embed) {
         if (entry == null || newImagePath == null || newImagePath.isBlank())
             return;
+
+        String previous = entry.getThumbnail();
         entry.setThumbnail(newImagePath);
+
+        if (previous != null && !previous.equals(newImagePath)) {
+            boolean usedByOther = false;
+            for (ConversionEntry other : conversionHistory) {
+                if (other != entry && previous.equals(other.getThumbnail())) {
+                    usedByOther = true;
+                    break;
+                }
+            }
+            if (!usedByOther) {
+                ThumbnailManager.deleteManaged(previous);
+            }
+        }
 
         Platform.runLater(() -> {
             if (historyListView != null)

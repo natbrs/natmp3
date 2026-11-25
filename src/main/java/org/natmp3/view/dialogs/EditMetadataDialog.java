@@ -22,6 +22,7 @@ import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.media.MediaFileHelper;
+import org.natmp3.controller.services.media.ThumbnailManager;
 import org.natmp3.view.utils.DialogUtils;
 
 /**
@@ -35,7 +36,8 @@ public final class EditMetadataDialog {
     /*
      * Private constructor to prevent instantiation
      */
-    private EditMetadataDialog() {}
+    private EditMetadataDialog() {
+    }
 
     /*
      * Result object containing edited metadata
@@ -43,8 +45,26 @@ public final class EditMetadataDialog {
     public static final class Result {
         public final String title, artist, album, year, genre, comment;
         public final String thumbnail;
-        public Result(String title, String artist, String album, String year, String genre, String comment, String thumbnail) {
-            this.title = title; this.artist = artist; this.album = album; this.year = year; this.genre = genre; this.comment = comment;
+
+        /**
+         * Constructor for the Result object
+         *
+         * @param title     - The title of the media
+         * @param artist    - The artist of the media
+         * @param album     - The album of the media
+         * @param year      - The year of the media
+         * @param genre     - The genre of the media
+         * @param comment   - The comment for the media
+         * @param thumbnail - The path to the thumbnail image
+         */
+        public Result(String title, String artist, String album, String year, String genre, String comment,
+                String thumbnail) {
+            this.title = title;
+            this.artist = artist;
+            this.album = album;
+            this.year = year;
+            this.genre = genre;
+            this.comment = comment;
             this.thumbnail = thumbnail;
         }
     }
@@ -52,10 +72,12 @@ public final class EditMetadataDialog {
     /**
      * Shows the edit metadata dialog for a given conversion entry.
      *
-     * @param owner - The owner stage
-     * @param entry - ConversionEntry to edit metadata for
-     * @param onRemove - Callback to execute if the file is missing and user chooses "Remove from history"
-     * @param onRetry - Callback to execute if the file is missing and user chooses "Retry conversion"
+     * @param owner    - The owner stage
+     * @param entry    - ConversionEntry to edit metadata for
+     * @param onRemove - Callback to execute if the file is missing and user chooses
+     *                 "Remove from history"
+     * @param onRetry  - Callback to execute if the file is missing and user chooses
+     *                 "Retry conversion"
      * @return Result object with edited metadata, or null if cancelled
      */
     public static Result show(Stage owner, ConversionEntry entry, ConverterController controller,
@@ -85,35 +107,43 @@ public final class EditMetadataDialog {
         format = format != null ? format.toLowerCase() : "";
 
         int fieldWidth = 220;
-        TextField tfTitle  = new TextField(DialogUtils.s(entry.getTitle()));
+        TextField tfTitle = new TextField(DialogUtils.s(entry.getTitle()));
         TextField tfArtist = new TextField(DialogUtils.s(entry.getArtist()));
-        TextField tfAlbum  = new TextField(DialogUtils.s(entry.getAlbum()));
-        TextField tfYear   = new TextField(DialogUtils.s(entry.getYear()));
-        TextField tfGenre  = new TextField(DialogUtils.s(entry.getGenre()));
-        UnaryOperator<TextFormatter.Change> onlyDigits = change ->
-            change.getControlNewText().matches("\\d*") ? change : null;
+        TextField tfAlbum = new TextField(DialogUtils.s(entry.getAlbum()));
+        TextField tfYear = new TextField(DialogUtils.s(entry.getYear()));
+        TextField tfGenre = new TextField(DialogUtils.s(entry.getGenre()));
+        UnaryOperator<TextFormatter.Change> onlyDigits = change -> change.getControlNewText().matches("\\d*") ? change
+                : null;
         tfYear.setTextFormatter(new TextFormatter<>(onlyDigits));
-        TextArea  taComment= new TextArea(DialogUtils.s(entry.getComment()));
+        TextArea taComment = new TextArea(DialogUtils.s(entry.getComment()));
         taComment.setWrapText(true);
         taComment.setPrefRowCount(4);
         taComment.setPrefWidth(fieldWidth + 40);
         taComment.setPromptText(msg.containsKey("metadata.field.comment.placeholder")
-            ? msg.getString("metadata.field.comment.placeholder") : "");
+                ? msg.getString("metadata.field.comment.placeholder")
+                : "");
 
         GridPane grid = new GridPane();
         grid.setHgap(4);
         grid.setVgap(8);
         grid.setPadding(new Insets(16, 16, 16, 16));
-        ColumnConstraints colLabel = new ColumnConstraints(); colLabel.setMinWidth(90);
-        ColumnConstraints colField = new ColumnConstraints(); colField.setPrefWidth(fieldWidth);
+        ColumnConstraints colLabel = new ColumnConstraints();
+        colLabel.setMinWidth(90);
+        ColumnConstraints colField = new ColumnConstraints();
+        colField.setPrefWidth(fieldWidth);
         grid.getColumnConstraints().setAll(colLabel, colField);
 
         int r = 0;
-        grid.add(new Label(msg.getString("metadata.field.title")), 0, r);  grid.add(tfTitle, 1, r++);
-        grid.add(new Label(msg.getString("metadata.field.artist")),0, r);  grid.add(tfArtist,1, r++);
-        grid.add(new Label(msg.getString("metadata.field.album")), 0, r);  grid.add(tfAlbum, 1, r++);
-        grid.add(new Label(msg.getString("metadata.field.year")),  0, r);  grid.add(tfYear,  1, r++);
-        grid.add(new Label(msg.getString("metadata.field.genre")), 0, r);  grid.add(tfGenre, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.title")), 0, r);
+        grid.add(tfTitle, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.artist")), 0, r);
+        grid.add(tfArtist, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.album")), 0, r);
+        grid.add(tfAlbum, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.year")), 0, r);
+        grid.add(tfYear, 1, r++);
+        grid.add(new Label(msg.getString("metadata.field.genre")), 0, r);
+        grid.add(tfGenre, 1, r++);
         Label commentLabel = new Label(msg.getString("metadata.field.comment"));
         grid.add(commentLabel, 0, r);
         grid.add(taComment, 1, r);
@@ -122,7 +152,7 @@ public final class EditMetadataDialog {
 
         VBox coverBox = null;
         final String[] pendingThumb = new String[1];
-         // Only show thumbnail and button if NOT wav format
+        // Only show thumbnail and button if NOT wav format
         if (!"wav".equals(format)) {
             ImageView thumbView = new ImageView();
             thumbView.setFitWidth(120);
@@ -134,12 +164,15 @@ public final class EditMetadataDialog {
             editCoverBtn.setOnAction(ev -> {
                 String newThumb = EditCoverDialog.show(dlg, entry, controller);
                 if (newThumb != null) {
+                    if (pendingThumb[0] != null && !pendingThumb[0].equals(newThumb)) {
+                        ThumbnailManager.deleteManaged(pendingThumb[0]);
+                    }
                     pendingThumb[0] = newThumb;
                     setThumb(thumbView, newThumb);
                 }
             });
             coverBox = new VBox(8, thumbView, editCoverBtn);
-            coverBox.setPadding(new Insets(8,8,8,8));
+            coverBox.setPadding(new Insets(8, 8, 8, 8));
             coverBox.setAlignment(Pos.TOP_CENTER);
         }
 
@@ -150,7 +183,7 @@ public final class EditMetadataDialog {
             mainBox = new HBox(16, grid);
         }
 
-        Button btnSave   = new Button(msg.getString("metadata.edit.save"));
+        Button btnSave = new Button(msg.getString("metadata.edit.save"));
         Button btnCancel = new Button(msg.getString("metadata.edit.cancel"));
         HBox buttons = new HBox(10, btnSave, btnCancel);
         buttons.setAlignment(Pos.CENTER_LEFT);
@@ -161,7 +194,7 @@ public final class EditMetadataDialog {
         VBox root = new VBox();
         root.getChildren().addAll(mainBox, buttons);
         root.setSpacing(12);
-        root.setPadding(new Insets(12,12,8,12));
+        root.setPadding(new Insets(12, 12, 8, 12));
         root.setFillWidth(true);
         buttons.setMaxWidth(Double.MAX_VALUE);
         root.getStyleClass().add("edit-metadata-root");
@@ -185,9 +218,17 @@ public final class EditMetadataDialog {
             String entryPath = entry.getFilePath();
             if (entryPath != null && !entryPath.isBlank() && !isFilePresent(entry, controller)) {
                 FileNotFoundDialog.showForAction(dlg,
-                    () -> { if (onRemove != null) onRemove.run(); dlg.close(); },
-                    () -> { if (onRetry != null) onRetry.run(); dlg.close(); },
-                    null);
+                        () -> {
+                            if (onRemove != null)
+                                onRemove.run();
+                            dlg.close();
+                        },
+                        () -> {
+                            if (onRetry != null)
+                                onRetry.run();
+                            dlg.close();
+                        },
+                        null);
                 return;
             }
             if (controller != null && isWindowsMacLocked(entry, controller)) {
@@ -198,22 +239,21 @@ public final class EditMetadataDialog {
             }
 
             Result res = new Result(
-                DialogUtils.n(tfTitle.getText()),
-                DialogUtils.n(tfArtist.getText()),
-                DialogUtils.n(tfAlbum.getText()),
-                DialogUtils.n(tfYear.getText()),
-                DialogUtils.n(tfGenre.getText()),
-                DialogUtils.n(taComment.getText()),
-                pendingThumb[0] != null ? pendingThumb[0] : entry.getThumbnail()
-            );
+                    DialogUtils.n(tfTitle.getText()),
+                    DialogUtils.n(tfArtist.getText()),
+                    DialogUtils.n(tfAlbum.getText()),
+                    DialogUtils.n(tfYear.getText()),
+                    DialogUtils.n(tfGenre.getText()),
+                    DialogUtils.n(taComment.getText()),
+                    pendingThumb[0] != null ? pendingThumb[0] : entry.getThumbnail());
 
             if (controller != null) {
                 boolean metadataChanged = false;
-                metadataChanged |= applyIfChanged(controller, entry, "title",   entry.getTitle(),   res.title, false);
-                metadataChanged |= applyIfChanged(controller, entry, "artist",  entry.getArtist(),  res.artist, false);
-                metadataChanged |= applyIfChanged(controller, entry, "album",   entry.getAlbum(),   res.album, false);
-                metadataChanged |= applyIfChanged(controller, entry, "year",    entry.getYear(),    res.year, false);
-                metadataChanged |= applyIfChanged(controller, entry, "genre",   entry.getGenre(),   res.genre, false);
+                metadataChanged |= applyIfChanged(controller, entry, "title", entry.getTitle(), res.title, false);
+                metadataChanged |= applyIfChanged(controller, entry, "artist", entry.getArtist(), res.artist, false);
+                metadataChanged |= applyIfChanged(controller, entry, "album", entry.getAlbum(), res.album, false);
+                metadataChanged |= applyIfChanged(controller, entry, "year", entry.getYear(), res.year, false);
+                metadataChanged |= applyIfChanged(controller, entry, "genre", entry.getGenre(), res.genre, false);
                 metadataChanged |= applyIfChanged(controller, entry, "comment", entry.getComment(), res.comment, false);
 
                 String newThumb = pendingThumb[0];
@@ -236,23 +276,28 @@ public final class EditMetadataDialog {
         });
 
         dlg.showAndWait();
+        if (resultHolder[0] == null && pendingThumb[0] != null) {
+            ThumbnailManager.deleteManaged(pendingThumb[0]);
+        }
         return resultHolder[0];
     }
 
     /**
-     * Applies a metadata field change if the new value is different from the old value.
+     * Applies a metadata field change if the new value is different from the old
+     * value.
      * 
      * @param controller - ConverterController to call update on
-     * @param entry - ConversionEntry being edited
-     * @param field - Metadata field name (title, artist, album, year, genre, comment)
-     * @param oldVal - Original value of the field
-     * @param newVal - New value entered by the user
+     * @param entry      - ConversionEntry being edited
+     * @param field      - Metadata field name (title, artist, album, year, genre,
+     *                   comment)
+     * @param oldVal     - Original value of the field
+     * @param newVal     - New value entered by the user
      */
     private static boolean applyIfChanged(ConverterController controller,
-        ConversionEntry entry,
-        String field, String oldVal, String newVal, boolean writeToFile) {
+            ConversionEntry entry,
+            String field, String oldVal, String newVal, boolean writeToFile) {
         if ((oldVal == null && newVal != null) ||
-            (oldVal != null && !oldVal.equals(newVal))) {
+                (oldVal != null && !oldVal.equals(newVal))) {
             controller.updateMetadataField(entry, field, newVal, writeToFile);
             return true;
         }
@@ -266,7 +311,8 @@ public final class EditMetadataDialog {
      * @param path - The file path or URL of the image.
      */
     private static void setThumb(ImageView view, String path) {
-        if (view == null) return;
+        if (view == null)
+            return;
         if (path == null || path.isBlank()) {
             view.setImage(null);
             return;
@@ -286,37 +332,50 @@ public final class EditMetadataDialog {
     }
 
     /**
-     * Checks if the file associated with the ConversionEntry exists, using fallback resolution if necessary.
+     * Checks if the file associated with the ConversionEntry exists, using fallback
+     * resolution if necessary.
      * 
-     * @param entry - The ConversionEntry to check
+     * @param entry      - The ConversionEntry to check
      * @param controller - The ConverterController to use for fallback resolution
      * @return true if the file exists, false otherwise
      */
     private static boolean isFilePresent(ConversionEntry entry, ConverterController controller) {
-        if (entry == null) return false;
+        if (entry == null)
+            return false;
         String path = entry.getFilePath();
-        if (path == null || path.isBlank()) return false;
+        if (path == null || path.isBlank())
+            return false;
         File f = new File(path);
         if (!f.exists() && System.getProperty("os.name").toLowerCase().contains("win") && controller != null) {
             File fallback = controller.resolveRealFileFallback(f, entry.getTitle());
-            if (fallback != null && fallback.exists() && fallback.isFile()) return true;
+            if (fallback != null && fallback.exists() && fallback.isFile())
+                return true;
         }
         return f.exists() && f.isFile();
     }
 
     /**
-     * Checks if the file associated with the ConversionEntry is locked on Windows or macOS.
+     * Checks if the file associated with the ConversionEntry is locked on Windows
+     * or macOS.
+     * 
+     * @param entry      - The ConversionEntry to check
+     * @param controller - The ConverterController to use for fallback resolution
+     * @return true if the file is locked, false otherwise
      */
     private static boolean isWindowsMacLocked(ConversionEntry entry, ConverterController controller) {
         return MediaFileHelper.isEntryLockedOnWindowsMac(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
+                controller != null ? controller::resolveRealFileFallback : null);
     }
 
     /**
      * Resolves the real file for a ConversionEntry, using fallback if necessary.
+     * 
+     * @param entry      - The ConversionEntry to resolve
+     * @param controller - The ConverterController to use for fallback resolution
+     * @return The resolved File object, or null if it cannot be resolved
      */
     private static File resolveEntryFile(ConversionEntry entry, ConverterController controller) {
         return MediaFileHelper.resolveEntryFile(entry,
-            controller != null ? controller::resolveRealFileFallback : null);
+                controller != null ? controller::resolveRealFileFallback : null);
     }
 }

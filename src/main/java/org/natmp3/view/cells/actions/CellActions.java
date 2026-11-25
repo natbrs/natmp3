@@ -27,7 +27,8 @@ import org.natmp3.view.dialogs.FileNotFoundDialog;
 import org.natmp3.view.utils.OsActions;
 
 /**
- * CellActions encapsulates all actions that can be performed on conversion entries from the UI.
+ * CellActions encapsulates all actions that can be performed on conversion
+ * entries from the UI.
  */
 public final class CellActions {
     private final ConverterController controller;
@@ -37,13 +38,14 @@ public final class CellActions {
     /**
      * Constructs a CellActions instance with the provided dependencies.
      * 
-     * @param controller - Main controller for handling actions
-     * @param ownerSupplier - Supplier to get the current window owner for dialogs
+     * @param controller           - Main controller for handling actions
+     * @param ownerSupplier        - Supplier to get the current window owner for
+     *                             dialogs
      * @param centerDialogFunction - Function to center dialogs on the owner stage
      */
     public CellActions(ConverterController controller,
-        Supplier<Stage> ownerSupplier,
-        BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
+            Supplier<Stage> ownerSupplier,
+            BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
         this.controller = controller;
         this.ownerSupplier = ownerSupplier;
         this.centerDialogFunction = centerDialogFunction;
@@ -55,7 +57,8 @@ public final class CellActions {
      * @param entry - The conversion entry to cancel
      */
     public void cancelConversion(ConversionEntry entry) {
-        if (controller == null || entry == null) return;
+        if (controller == null || entry == null)
+            return;
         controller.cancelConversion(entry);
     }
 
@@ -65,10 +68,11 @@ public final class CellActions {
      * @param entry - The conversion entry whose file should be played
      */
     public void playFile(ConversionEntry entry) {
-        if (entry == null || entry.getFilePath() == null) return;
-        
+        if (entry == null || entry.getFilePath() == null)
+            return;
+
         File file = new File(entry.getFilePath());
-        
+
         // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG (Windows Exclusive)
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             if (!file.exists() && controller != null) {
@@ -77,13 +81,15 @@ public final class CellActions {
         }
 
         // Abort execution if the file still does not exist or points to a directory
-        if (!file.exists() || file.isDirectory()) return;
+        if (!file.exists() || file.isDirectory())
+            return;
 
         try {
             synchronized (MediaFileHelper.getMediaMutationLock(file.getAbsolutePath())) {
                 OsActions.openFile(file);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
     /**
@@ -95,7 +101,7 @@ public final class CellActions {
         if (entry == null || entry.getFilePath() == null || entry.getFilePath().isBlank()) {
             return;
         }
-        
+
         File file = new File(entry.getFilePath());
         File parentDir = file.getParentFile();
 
@@ -126,7 +132,8 @@ public final class CellActions {
                         Desktop.getDesktop().open(targetDir);
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -136,9 +143,11 @@ public final class CellActions {
      * @param entry - The conversion entry whose URL should be copied
      */
     public void copyUrl(ConversionEntry entry) {
-        if (entry == null) return;
+        if (entry == null)
+            return;
         String url = entry.getYoutubeUrl();
-        if (url == null || url.isBlank()) return;
+        if (url == null || url.isBlank())
+            return;
 
         Clipboard clipboard = Clipboard.getSystemClipboard();
         ClipboardContent content = new ClipboardContent();
@@ -152,7 +161,8 @@ public final class CellActions {
      * @param entry - The conversion entry to be removed from history
      */
     public void removeFromHistory(ConversionEntry entry) {
-        if (controller == null || entry == null) return;
+        if (controller == null || entry == null)
+            return;
         controller.removeFromHistory(Collections.singletonList(entry));
     }
 
@@ -162,18 +172,22 @@ public final class CellActions {
      * @param entries - The list of conversion entries to be removed from history
      */
     public void removeFromHistory(List<ConversionEntry> entries) {
-        if (controller == null || entries == null || entries.isEmpty()) return;
+        if (controller == null || entries == null || entries.isEmpty())
+            return;
         controller.removeFromHistory(new ArrayList<>(entries));
     }
 
     /**
-     * Deletes the converted files associated with the given entries after user confirmation.
+     * Deletes the converted files associated with the given entries after user
+     * confirmation.
      * 
-     * @param selectedItems - The list of conversion entries whose files should be deleted
-     * @param count - The number of files to be deleted
+     * @param selectedItems - The list of conversion entries whose files should be
+     *                      deleted
+     * @param count         - The number of files to be deleted
      */
     public void deleteFiles(List<ConversionEntry> selectedItems, int count) {
-        if (controller == null || selectedItems == null || selectedItems.isEmpty()) return;
+        if (controller == null || selectedItems == null || selectedItems.isEmpty())
+            return;
 
         Stage owner = resolveOwner();
 
@@ -190,29 +204,29 @@ public final class CellActions {
         }
 
         List<ConversionEntry> safeItemsToDelete = new ArrayList<>();
-        
+
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             List<String> lockedFilesNames = new ArrayList<>();
-            
+
             // Clear JVM handles before test to avoid false-positives
             System.gc();
-            
+
             for (ConversionEntry entry : selectedItems) {
                 if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
                     File f = new File(entry.getFilePath());
-                    
+
                     // FALLBACK FOR ENCODING/SPECIAL CHARACTERS BUG based on the title
                     if (!f.exists()) {
                         f = controller.resolveRealFileFallback(f, entry.getTitle());
                     }
-                    
+
                     if (f.exists() && f.isFile()) {
                         boolean lockDetected = false;
-                        
+
                         // Request exclusive OS-level Channel Lock using 'rw' mode
                         try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
-                             FileChannel channel = raf.getChannel()) {
-                            
+                                FileChannel channel = raf.getChannel()) {
+
                             try (FileLock lock = channel.tryLock()) {
                                 if (lock == null) {
                                     lockDetected = true;
@@ -221,17 +235,18 @@ public final class CellActions {
                         } catch (Exception ex) {
                             lockDetected = true;
                         }
-                        
+
                         // Rename test (NTFS strict rule validation)
                         if (!lockDetected) {
-                            File testBak = new File(f.getParentFile(), "locktest_" + System.currentTimeMillis() + "_" + f.getName());
+                            File testBak = new File(f.getParentFile(),
+                                    "locktest_" + System.currentTimeMillis() + "_" + f.getName());
                             if (f.renameTo(testBak)) {
                                 testBak.renameTo(f);
                             } else {
                                 lockDetected = true;
                             }
                         }
-                        
+
                         if (lockDetected) {
                             lockedFilesNames.add(f.getName());
                         }
@@ -242,8 +257,9 @@ public final class CellActions {
 
             // If any active file is locked, abort flow and show warning dialog
             if (!lockedFilesNames.isEmpty()) {
+
                 FileLockedDialog.showLockedWarning(owner, lockedFilesNames, centerDialogFunction);
-                return; 
+                return;
             }
         } else {
             safeItemsToDelete.addAll(selectedItems);
@@ -264,15 +280,18 @@ public final class CellActions {
     private Stage resolveOwner() {
         try {
             Stage s = ownerSupplier != null ? ownerSupplier.get() : null;
-            if (s != null) return s;
-        } catch (Exception ignored) {}
+            if (s != null)
+                return s;
+        } catch (Exception ignored) {
+        }
         return null;
     }
 
     /**
      * Provides a fallback download directory for the given conversion entry.
      * 
-     * @param entry - The conversion entry for which to determine the fallback directory
+     * @param entry - The conversion entry for which to determine the fallback
+     *              directory
      * @return The fallback download directory path
      */
     @SuppressWarnings("unused")
@@ -280,7 +299,8 @@ public final class CellActions {
         // Kept as utility in case you move "retry" later.
         if (entry != null && entry.getFilePath() != null) {
             File parent = new File(entry.getFilePath()).getParentFile();
-            if (parent != null) return parent.getAbsolutePath();
+            if (parent != null)
+                return parent.getAbsolutePath();
         }
         return AppConfig.DEFAULT_DOWNLOAD_DIR;
     }
@@ -288,22 +308,28 @@ public final class CellActions {
     /**
      * Resolves the directory to be used for retrying a conversion.
      * 
-     * @param entry - The conversion entry for which to determine the retry directory
-     * @param defaultDir - The default directory to use if the entry's directory is not available
+     * @param entry      - The conversion entry for which to determine the retry
+     *                   directory
+     * @param defaultDir - The default directory to use if the entry's directory is
+     *                   not available
      * @return The resolved retry directory path
      */
     public String resolveRetryDirectory(ConversionEntry entry, String defaultDir) {
         String dir = (defaultDir != null && !defaultDir.isBlank()) ? defaultDir : "downloads";
-        if (entry == null) return dir;
+        if (entry == null)
+            return dir;
 
         try {
             String path = entry.getFilePath();
-            if (path == null || path.isBlank()) return dir;
+            if (path == null || path.isBlank())
+                return dir;
 
             File f = new File(path);
             File parent = f.getParentFile();
-            if (parent != null && parent.exists()) return parent.getAbsolutePath();
-        } catch (Exception ignored) {}
+            if (parent != null && parent.exists())
+                return parent.getAbsolutePath();
+        } catch (Exception ignored) {
+        }
 
         return dir;
     }
@@ -311,11 +337,13 @@ public final class CellActions {
     /**
      * Prepares a conversion entry for retry by resetting its state and metadata.
      * 
-     * @param entry - The conversion entry to be prepared for retry
-     * @param loadingTitle - The title to display while loading, or null to use the default
+     * @param entry        - The conversion entry to be prepared for retry
+     * @param loadingTitle - The title to display while loading, or null to use the
+     *                     default
      */
     public void prepareEntryForRetry(ConversionEntry entry, String loadingTitle) {
-        if (entry == null) return;
+        if (entry == null)
+            return;
 
         entry.setProgress(0.0);
         entry.setCompleted(false);
@@ -324,27 +352,33 @@ public final class CellActions {
     }
 
     /**
-     * Validates if retry can proceed or if target file is currently locked by another process.
+     * Validates if retry can proceed or if target file is currently locked by
+     * another process.
      * 
      * @param entry - The conversion entry to check for retry eligibility
-     * @return true if retry can proceed, false if the file is locked or entry is invalid
+     * @return true if retry can proceed, false if the file is locked or entry is
+     *         invalid
      */
     public boolean canRetryConversion(ConversionEntry entry) {
-        if (entry == null) return false;
-        if (!System.getProperty("os.name").toLowerCase().contains("win")) return true;
+        if (entry == null)
+            return false;
+        if (!System.getProperty("os.name").toLowerCase().contains("win"))
+            return true;
 
         String path = entry.getFilePath();
-        if (path == null || path.isBlank()) return true;
+        if (path == null || path.isBlank())
+            return true;
 
         File f = new File(path);
         if (!f.exists() && controller != null) {
             f = controller.resolveRealFileFallback(f, entry.getTitle());
         }
-        if (!f.exists() || !f.isFile()) return true;
+        if (!f.exists() || !f.isFile())
+            return true;
 
         boolean lockDetected = false;
         try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
-             FileChannel channel = raf.getChannel()) {
+                FileChannel channel = raf.getChannel()) {
             try (FileLock lock = channel.tryLock()) {
                 if (lock == null) {
                     lockDetected = true;
@@ -372,13 +406,15 @@ public final class CellActions {
     }
 
     /**
-     * Retries the conversion for the given entry using the specified download directory.
+     * Retries the conversion for the given entry using the specified download
+     * directory.
      * 
-     * @param entry - The conversion entry to retry
+     * @param entry             - The conversion entry to retry
      * @param downloadDirectory - The directory to use for the retry operation
      */
     public void retryConversion(ConversionEntry entry, String downloadDirectory) {
-        if (controller == null || entry == null) return;
+        if (controller == null || entry == null)
+            return;
         controller.retryConversion(entry, downloadDirectory);
     }
 
@@ -389,49 +425,63 @@ public final class CellActions {
      * @return true if the file exists and is a regular file
      */
     private boolean isFilePresent(ConversionEntry entry) {
-        if (entry == null) return false;
+        if (entry == null)
+            return false;
         String path = entry.getFilePath();
-        if (path == null || path.isBlank()) return false;
+        if (path == null || path.isBlank())
+            return false;
         File f = new File(path);
         if (!f.exists() && System.getProperty("os.name").toLowerCase().contains("win") && controller != null) {
             File fallback = controller.resolveRealFileFallback(f, entry.getTitle());
-            if (fallback != null && fallback.exists() && fallback.isFile()) return true;
+            if (fallback != null && fallback.exists() && fallback.isFile())
+                return true;
         }
         return f.exists() && f.isFile();
     }
 
     /**
      * Verifies that the file for an entry is present on disk.
-     * If not, shows a {@link FileNotFoundDialog} with remove/retry options and returns false.
+     * If not, shows a {@link FileNotFoundDialog} with remove/retry options and
+     * returns false.
      *
-     * @param entry - The conversion entry to check
-     * @param onRemove - Callback to execute when the user chooses "Remove from history"
-     * @param onRetry - Callback to execute when the user chooses "Retry conversion"
+     * @param entry    - The conversion entry to check
+     * @param onRemove - Callback to execute when the user chooses "Remove from
+     *                 history"
+     * @param onRetry  - Callback to execute when the user chooses "Retry
+     *                 conversion"
      * @return true if the file exists, false if it is missing (dialog shown)
      */
     public boolean checkFilePresence(ConversionEntry entry, Runnable onRemove, Runnable onRetry) {
-        if (entry == null) return false;
+        if (entry == null)
+            return false;
         String path = entry.getFilePath();
-        if (path == null || path.isBlank()) return false;
-        if (isFilePresent(entry)) return true;
+        if (path == null || path.isBlank())
+            return false;
+        if (isFilePresent(entry))
+            return true;
         Stage owner = resolveOwner();
         FileNotFoundDialog.showForAction(owner, onRemove, onRetry, centerDialogFunction);
         return false;
     }
 
     /**
-     * Checks whether metadata editing can start. On Windows and macOS, warns if the media file is in use.
+     * Checks whether metadata editing can start. On Windows and macOS, warns if the
+     * media file is in use.
      *
      * @param entry - The conversion entry to check for metadata editing eligibility
-     * @return true if metadata editing can proceed, false if the file is locked or entry is invalid
+     * @return true if metadata editing can proceed, false if the file is locked or
+     *         entry is invalid
      */
     public boolean canEditMetadata(ConversionEntry entry) {
-        if (entry == null) return false;
+        if (entry == null)
+            return false;
         String os = System.getProperty("os.name").toLowerCase();
-        if (!os.contains("win") && !os.contains("mac")) return true;
+        if (!os.contains("win") && !os.contains("mac"))
+            return true;
 
         String path = entry.getFilePath();
-        if (path == null || path.isBlank()) return true;
+        if (path == null || path.isBlank())
+            return true;
 
         File f = new File(path);
         if (!f.exists() && controller != null) {
@@ -440,7 +490,8 @@ public final class CellActions {
                 entry.setFilePath(f.getAbsolutePath());
             }
         }
-        if (!f.exists() || !f.isFile()) return true;
+        if (!f.exists() || !f.isFile())
+            return true;
 
         if (MediaFileHelper.isLockedOnWindowsMac(f)) {
             Stage owner = resolveOwner();

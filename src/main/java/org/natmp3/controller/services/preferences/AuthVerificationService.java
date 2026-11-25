@@ -8,6 +8,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.validation.ChromiumDetector;
 import org.natmp3.controller.services.validation.CookiesFileService;
 import org.natmp3.controller.services.validation.ToolPathService;
@@ -40,8 +42,116 @@ public class AuthVerificationService {
     private static final long PROCESS_TIMEOUT_SECONDS = 180L;
 
     private static final ReentrantLock VERIFY_LOCK = new ReentrantLock();
+    private static final Path COOKIE_CHECK_DIR = Paths
+            .get(System.getProperty("java.io.tmpdir"), "natmp3", "cookie-check").toAbsolutePath().normalize();
+    private static final long COOKIE_CHECK_MIN_AGE_MS = TimeUnit.MINUTES.toMillis(30);
+
+    public record CookieCleanupResult(int deleted, int failed, int skipped, long bytesFreed) {
+    }
+
+    public record TemporaryCookieScan(List<File> eligible, int recent) {
+    }
+
+    /**
+     * Finds temporary cookies that are eligible for cleanup.
+     * 
+     * @return TemporaryCookieScan containing eligible and recent temporary cookies
+     * @throws IOException if an error occurs while scanning for temporary cookies
+     */
+    public static TemporaryCookieScan findTemporaryCookies() throws IOException {
+        List<File> files = new ArrayList<>();
+        int recent = 0;
+        if (Files.notExists(COOKIE_CHECK_DIR)) {
+            return new TemporaryCookieScan(files, recent);
+        }
+        try (var entries = Files.newDirectoryStream(COOKIE_CHECK_DIR)) {
+            for (Path path : entries) {
+                if (isTemporaryCookie(path)) {
+                    if (isOldTemporaryCookie(path)) {
+                        files.add(path.toFile());
+                    } else {
+                        recent++;
+                    }
+                }
+            }
+        }
+        return new TemporaryCookieScan(files, recent);
+    }
+
+    /**
+     * Deletes the specified temporary cookies.
+     * 
+     * @param files - List of temporary cookie files to delete
+     * @return CookieCleanupResult indicating the outcome of the deletion
+     */
+    public static CookieCleanupResult deleteTemporaryCookies(List<File> files) {
+        int deleted = 0;
+        int failed = 0;
+        int skipped = 0;
+        long bytes = 0;
+        VERIFY_LOCK.lock();
+        try {
+            for (File file : files) {
+                try {
+                    Path path = file.toPath().toAbsolutePath().normalize();
+                    if (isOldTemporaryCookie(path)) {
+                        long size = Files.size(path);
+                        if (Files.deleteIfExists(path)) {
+                            deleted++;
+                            bytes += size;
+                        } else {
+                            skipped++;
+                        }
+                    } else {
+                        skipped++;
+                    }
+                } catch (IOException | SecurityException e) {
+                    failed++;
+                    System.err
+                            .println("[AuthVerificationService] Could not delete temporary cookie: " + e.getMessage());
+                }
+            }
+        } finally {
+            VERIFY_LOCK.unlock();
+        }
+        return new CookieCleanupResult(deleted, failed, skipped, bytes);
+    }
+
+    /**
+     * Checks if the specified path corresponds to a temporary cookie.
+     * 
+     * @param path - Path to check
+     * @return true if the path is a temporary cookie
+     */
+    private static boolean isTemporaryCookie(Path path) {
+        Path normalized = path.toAbsolutePath().normalize();
+        return COOKIE_CHECK_DIR.equals(normalized.getParent())
+                && normalized.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".txt")
+                && Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /**
+     * Checks if the specified path corresponds to an old temporary cookie.
+     * 
+     * @param path - Path to check
+     * @return true if the path is an old temporary cookie
+     * @throws IOException if an error occurs while accessing the file's last
+     *                     modified time
+     */
+    private static boolean isOldTemporaryCookie(Path path) throws IOException {
+        return isTemporaryCookie(path)
+                && System.currentTimeMillis() - Files.getLastModifiedTime(path).toMillis() >= COOKIE_CHECK_MIN_AGE_MS;
+    }
+
+    /**
+     * Map storing the last verified timestamp for each platform-browser
+     * combination.
+     */
     private static final Map<String, Long> VERIFIED_AT = new ConcurrentHashMap<>();
 
+    /**
+     * Map storing the test URLs for each platform.
+     */
     private static final Map<String, String> TEST_URLS = Map.of(
             "youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw",
             "tiktok", "https://www.tiktok.com/embed/v2/7265098338641382698",
@@ -77,8 +187,10 @@ public class AuthVerificationService {
     }
 
     /**
-     * Same as {@link #verifyBrowserAuth(String, String)}, but reuses a recent successful result for
-     * Chromium browsers. Reading their cookies triggers the macOS keychain prompt (and DPAPI/lock
+     * Same as {@link #verifyBrowserAuth(String, String)}, but reuses a recent
+     * successful result for
+     * Chromium browsers. Reading their cookies triggers the macOS keychain prompt
+     * (and DPAPI/lock
      * errors on Windows), so background checks must not repeat it on every cycle.
      *
      * @param platformKey - The platform key
@@ -102,10 +214,11 @@ public class AuthVerificationService {
     }
 
     /**
-     * Generates a cache key for storing the last successful authentication time for a given platform and browser.
+     * Generates a cache key for storing the last successful authentication time for
+     * a given platform and browser.
      * 
      * @param platformKey - The platform key for which to generate the cache key
-     * @param browser - The browser for which to generate the cache key
+     * @param browser     - The browser for which to generate the cache key
      * @return The generated cache key as a string
      */
     private static String cacheKey(String platformKey, String browser) {
@@ -114,10 +227,12 @@ public class AuthVerificationService {
     }
 
     /**
-     * Verifies the authentication status for the specified platform and browser in a blocking manner.
+     * Verifies the authentication status for the specified platform and browser in
+     * a blocking manner.
      * 
      * @param platformKey - The platform key for which to verify authentication
-     * @param browser - The browser from which to extract cookies for verification
+     * @param browser     - The browser from which to extract cookies for
+     *                    verification
      * @return The result of the authentication verification as an AuthResult object
      */
     private static AuthResult verifyBrowserAuthBlocking(String platformKey, String browser) {
@@ -139,7 +254,8 @@ public class AuthVerificationService {
             String testUrl = TEST_URLS.getOrDefault(platformKey.toLowerCase(Locale.ROOT),
                     "https://www.youtube.com/watch?v=jNQXAC9IVRw");
             File manualCookieFile = CookiesFileService.getCookieFile(platformKey);
-            boolean hasCookieFile = manualCookieFile != null && manualCookieFile.exists() && manualCookieFile.length() > 0;
+            boolean hasCookieFile = manualCookieFile != null && manualCookieFile.exists()
+                    && manualCookieFile.length() > 0;
 
             boolean usesCookieFile = false;
             Path sessionDumpPath = null;
@@ -154,8 +270,7 @@ public class AuthVerificationService {
                 args.add("--cookies");
                 args.add(manualCookieFile.getAbsolutePath());
                 usesCookieFile = true;
-            }
-            else if (!"none".equalsIgnoreCase(selectedBrowser)) {
+            } else if (!"none".equalsIgnoreCase(selectedBrowser)) {
                 // Always try the browser first so the result reflects the current login state.
                 // The saved cookie file is used only as fallback when the browser fails
                 // (handled by PreferencesDialog via verifySavedCookiesAuth).
@@ -182,14 +297,14 @@ public class AuthVerificationService {
 
             if ("youtube".equalsIgnoreCase(platformKey)) {
                 args.add("--extractor-args");
-                args.add("youtube:player_client=mweb,tv_embedded,web_embedded");
+                args.add(YtDlpService.YOUTUBE_EXTRACTOR_ARGS);
                 addDenoRuntime(args);
             }
 
             args.add("--simulate");
             args.add("--get-title");
             args.add("--no-playlist");
-            
+
             // YouTube reports rotated/invalid cookies only as a warning, so keep it visible
             if (!"youtube".equalsIgnoreCase(platformKey)) {
                 args.add("--no-warnings");
@@ -201,7 +316,8 @@ public class AuthVerificationService {
                 int exitCode = -1;
                 String fullLog = "";
                 AtomicBoolean timedOut = new AtomicBoolean(false);
-                // Platform pages return transient 5xx/timeouts; retry before judging the session
+                // Platform pages return transient 5xx/timeouts; retry before judging the
+                // session
                 for (int attempt = 1; attempt <= 4; attempt++) {
                     if (sessionDumpPath != null) {
                         Files.deleteIfExists(sessionDumpPath);
@@ -234,13 +350,15 @@ public class AuthVerificationService {
                 System.out.println("[AuthVerificationService] Output: " + fullLog);
 
                 if (timedOut.get()) {
-                    return new AuthResult(false, "Timed out while validating the session with " + selectedBrowser + ".");
+                    return new AuthResult(false,
+                            "Timed out while validating the session with " + selectedBrowser + ".");
                 }
 
                 String lowerLog = fullLog.toLowerCase(Locale.ROOT);
 
                 System.out.println("[AuthVerificationService] Debug - Is blank? " + fullLog.isBlank());
-                System.out.println("[AuthVerificationService] Debug - Contains 'error:'? " + lowerLog.contains("error:"));
+                System.out
+                        .println("[AuthVerificationService] Debug - Contains 'error:'? " + lowerLog.contains("error:"));
 
                 // Verify if the output contains specific error messages related to cookie
                 if (lowerLog.contains("could not copy") || lowerLog.contains("dpapi")
@@ -250,15 +368,20 @@ public class AuthVerificationService {
                             "The " + browserName
                                     + " on Windows protected the cookies against external access (App-Bound Encryption/DPAPI) or the database is locked.\n\n"
                                     +
-                                    "Suggestion: Close " + browserName + " and try again, switch to Firefox (works natively without restrictions), or place a 'cookies.txt' file in the application cookies folder.");
+                                    "Suggestion: Close " + browserName
+                                    + " and try again, switch to Firefox (works natively without restrictions), or place a 'cookies.txt' file in the application cookies folder.");
                 }
 
                 if (lowerLog.contains("could not extract cookies") || lowerLog.contains("permission denied")) {
-                    return new AuthResult(false, "Permission denied when accessing cookies from " + BrowserSpec.name(selectedBrowser) + ".\n\nIf " + BrowserSpec.name(browser) + " is open, close it and try again.");
+                    return new AuthResult(false,
+                            "Permission denied when accessing cookies from " + BrowserSpec.name(selectedBrowser)
+                                    + ".\n\nIf " + BrowserSpec.name(browser) + " is open, close it and try again.");
                 }
 
-                // TikTok extraction is frequently blocked by anti-bot or outdated extractors even with valid
-                // cookies, so the login state is judged by the dumped cookies plus the live account endpoint
+                // TikTok extraction is frequently blocked by anti-bot or outdated extractors
+                // even with valid
+                // cookies, so the login state is judged by the dumped cookies plus the live
+                // account endpoint
                 if (!usesCookieFile && "tiktok".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
                         && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
                         && CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath)
@@ -266,7 +389,8 @@ public class AuthVerificationService {
                     return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
                 }
 
-                // The probe tweet may no longer contain a video- the extractor then fails despite valid cookies
+                // The probe tweet may no longer contain a video- the extractor then fails
+                // despite valid cookies
                 if (!usesCookieFile && "twitter".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
                         && lowerLog.contains("no video could be found")
                         && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
@@ -275,15 +399,21 @@ public class AuthVerificationService {
                 }
 
                 if (exitCode != 0 && (lowerLog.contains("403: forbidden") || lowerLog.contains("http error 403"))) {
-                    return new AuthResult(false, 
+                    return new AuthResult(false,
                             platformDisplayName(platformKey) + " blocked direct browser access (Error 403).\n\n" +
-                            "Please export your " + platformDisplayName(platformKey) + " cookies to '" + platformKey
-                            + "_cookies.txt' and place it in the application cookies folder.");
+                                    "Please export your " + platformDisplayName(platformKey) + " cookies to '"
+                                    + platformKey
+                                    + "_cookies.txt' and place it in the application cookies folder.");
                 }
 
                 if ("youtube".equalsIgnoreCase(platformKey) && lowerLog.contains("cookies are no longer valid")) {
                     System.out.println("[AuthVerificationService] YouTube rejected the cookies (rotated/logged out).");
                     return AuthResult.definitive(notLoggedInMessage(platformKey));
+                }
+
+                if ("youtube".equalsIgnoreCase(platformKey) && hasYouTubeChallengeFailure(lowerLog)) {
+                    return new AuthResult(false,
+                            LanguageConfig.getInstance().getString("dialog.auth_failed.youtube_challenge"));
                 }
 
                 if (exitCode == 0 && !fullLog.isBlank() && !lowerLog.contains("error:")) {
@@ -292,7 +422,8 @@ public class AuthVerificationService {
                         boolean dumpChecked = false;
 
                         // Prefer the yt-dlp cookie dump when it was actually written
-                        if (sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0) {
+                        if (sessionDumpPath != null && Files.exists(sessionDumpPath)
+                                && Files.size(sessionDumpPath) > 0) {
                             dumpChecked = true;
                             loggedIn = CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath);
                             if (loggedIn && "tiktok".equalsIgnoreCase(platformKey)) {
@@ -300,25 +431,31 @@ public class AuthVerificationService {
                             }
                         }
 
-                        // The saved cookie file belongs to another browser/session and must not vouch for this one
+                        // The saved cookie file belongs to another browser/session and must not vouch
+                        // for this one
                         if (!dumpChecked) {
                             System.out.println("[AuthVerificationService] No cookie dump produced for " + platformKey);
-                            return new AuthResult(false, "Could not read the session cookies from " + selectedBrowser + ".");
+                            return new AuthResult(false,
+                                    "Could not read the session cookies from " + selectedBrowser + ".");
                         }
 
                         if (!loggedIn) {
-                            System.out.println("[AuthVerificationService] Cookies readable, but no logged-in session detected for " + platformKey + ".");
+                            System.out.println(
+                                    "[AuthVerificationService] Cookies readable, but no logged-in session detected for "
+                                            + platformKey + ".");
                             return AuthResult.definitive(notLoggedInMessage(platformKey));
                         }
                     } else if ("tiktok".equalsIgnoreCase(platformKey) && hasCookieFile) {
                         if (!verifyTikTokLiveSession(manualCookieFile.toPath())) {
-                            System.out.println("[AuthVerificationService] TikTok cookie file rejected by account endpoint.");
+                            System.out.println(
+                                    "[AuthVerificationService] TikTok cookie file rejected by account endpoint.");
                             return AuthResult.definitive(notLoggedInMessage(platformKey));
                         }
                     }
                     return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
                 } else {
-                    return new AuthResult(false, "Failed to validate the session with cookies from " + selectedBrowser + ".");
+                    return new AuthResult(false,
+                            "Failed to validate the session with cookies from " + selectedBrowser + ".");
                 }
             } catch (Exception e) {
                 System.err.println("[AuthVerificationService] Execution error: " + e.getMessage());
@@ -327,7 +464,10 @@ public class AuthVerificationService {
                 if (sessionDumpPath != null) {
                     try {
                         Files.deleteIfExists(sessionDumpPath);
-                    } catch (IOException ignored) {}
+                    } catch (IOException e) {
+                        System.err.println(
+                                "[AuthVerificationService] Could not delete temporary cookie: " + e.getMessage());
+                    }
                 }
             }
         }
@@ -336,8 +476,10 @@ public class AuthVerificationService {
     /**
      * Verifies if the saved cookies for the specified platform are valid.
      * 
-     * @param platformKey - The key identifying the platform for which to verify cookies.
-     * @return A CompletableFuture that resolves to an AuthResult indicating the validity of the saved cookies.
+     * @param platformKey - The key identifying the platform for which to verify
+     *                    cookies.
+     * @return A CompletableFuture that resolves to an AuthResult indicating the
+     *         validity of the saved cookies.
      */
     public static CompletableFuture<AuthResult> verifySavedCookiesAuth(String platformKey) {
         return CompletableFuture.supplyAsync(() -> {
@@ -359,15 +501,18 @@ public class AuthVerificationService {
      * 
      * @param platformKey   - The key identifying the platform
      * @param cookieContent - Raw cookie content (Netscape or header format)
-     * @return A CompletableFuture that resolves to an AuthResult indicating whether they hold a live session.
+     * @return A CompletableFuture that resolves to an AuthResult indicating whether
+     *         they hold a live session.
      */
     public static CompletableFuture<AuthResult> verifyCookieContent(String platformKey, String cookieContent) {
         return CompletableFuture.supplyAsync(() -> {
+            VERIFY_LOCK.lock();
             Path probeFile = null;
             try {
-                // yt-dlp only reads Netscape files; header-format content is checked without the probe
+                // yt-dlp only reads Netscape files; header-format content is checked without
+                // the probe
                 if (cookieContent.contains("\t")) {
-                    Path dir = Paths.get(System.getProperty("java.io.tmpdir"), "natmp3", "cookie-check");
+                    Path dir = COOKIE_CHECK_DIR;
                     Files.createDirectories(dir);
                     probeFile = Files.createTempFile(dir, "pasted_", ".txt");
                     Files.writeString(probeFile, cookieContent, StandardCharsets.UTF_8);
@@ -376,23 +521,32 @@ public class AuthVerificationService {
             } catch (IOException e) {
                 return new AuthResult(false, "Error testing cookies: " + e.getMessage());
             } finally {
-                if (probeFile != null) {
-                    try {
-                        Files.deleteIfExists(probeFile);
-                    } catch (IOException ignored) {
+                try {
+                    if (probeFile != null) {
+                        try {
+                            Files.deleteIfExists(probeFile);
+                        } catch (IOException e) {
+                            System.err.println(
+                                    "[AuthVerificationService] Could not delete temporary cookie: " + e.getMessage());
+                        }
                     }
+                } finally {
+                    VERIFY_LOCK.unlock();
                 }
             }
         });
     }
 
     /**
-     * Judges whether cookies hold a live logged-in session: session cookies must exist, then the
-     * platform's account endpoint decides when available, and finally a yt-dlp probe.
+     * Judges whether cookies hold a live logged-in session: session cookies must
+     * exist, then the
+     * platform's account endpoint decides when available, and finally a yt-dlp
+     * probe.
      * 
      * @param platformKey - The key identifying the platform
      * @param content     - The raw cookie content
-     * @param probeFile   - Netscape cookie file for the yt-dlp probe, or null to skip it
+     * @param probeFile   - Netscape cookie file for the yt-dlp probe, or null to
+     *                    skip it
      * @return The verification result
      */
     private static AuthResult verifyCookies(String platformKey, String content, Path probeFile) {
@@ -412,9 +566,10 @@ public class AuthVerificationService {
     }
 
     /**
-     * Determines the live session state for the given platform using the provided cookie header.
+     * Determines the live session state for the given platform using the provided
+     * cookie header.
      * 
-     * @param platformKey - The key identifying the platform
+     * @param platformKey  - The key identifying the platform
      * @param cookieHeader - The cookie header to use for the session check
      * @return The session state indicating whether the user is logged in or out
      */
@@ -428,11 +583,13 @@ public class AuthVerificationService {
     }
 
     /**
-     * Runs yt-dlp with the cookie file against the platform's test URL. Failures that are not
-     * about authentication (extractor changes, anti-bot, network) do not mean the cookies are bad.
+     * Runs yt-dlp with the cookie file against the platform's test URL. Failures
+     * that are not
+     * about authentication (extractor changes, anti-bot, network) do not mean the
+     * cookies are bad.
      * 
      * @param platformKey - The key identifying the platform
-     * @param cookieFile - The path to the cookie file to use with yt-dlp
+     * @param cookieFile  - The path to the cookie file to use with yt-dlp
      * @return The result of the authentication probe
      */
     private static AuthResult probeWithYtDlp(String platformKey, Path cookieFile) {
@@ -449,7 +606,7 @@ public class AuthVerificationService {
         args.add(cookieFile.toAbsolutePath().toString());
         if ("youtube".equalsIgnoreCase(platformKey)) {
             args.add("--extractor-args");
-            args.add("youtube:player_client=mweb,tv_embedded,web_embedded");
+            args.add(YtDlpService.YOUTUBE_EXTRACTOR_ARGS);
             addDenoRuntime(args);
         }
         args.add("--simulate");
@@ -481,13 +638,19 @@ public class AuthVerificationService {
                 return AuthResult.definitive(notLoggedInMessage(platformKey));
             }
 
+            if ("youtube".equalsIgnoreCase(platformKey) && hasYouTubeChallengeFailure(lowerLog)) {
+                return new AuthResult(false,
+                        LanguageConfig.getInstance().getString("dialog.auth_failed.youtube_challenge"));
+            }
+
             if (exitCode == 0 && !fullLog.isBlank() && !lowerLog.contains("error:")) {
                 return new AuthResult(true, "Saved cookies successfully validated!");
             }
             if (looksLikeAuthFailure(lowerLog)) {
                 return new AuthResult(false, "Cookies expired or invalid.");
             }
-            System.out.println("[AuthVerificationService] yt-dlp probe inconclusive for " + platformKey + ": " + fullLog);
+            System.out
+                    .println("[AuthVerificationService] yt-dlp probe inconclusive for " + platformKey + ": " + fullLog);
             return new AuthResult(true, "Saved cookies accepted (the platform probe was inconclusive).");
         } catch (Exception e) {
             return new AuthResult(false, "Error testing saved cookies: " + e.getMessage());
@@ -497,7 +660,8 @@ public class AuthVerificationService {
     /**
      * Determines whether the given log output indicates an authentication failure.
      * 
-     * @param lowerLog - The log output from the authentication probe, converted to lowercase for easier matching
+     * @param lowerLog - The log output from the authentication probe, converted to
+     *                 lowercase for easier matching
      * @return True if the log indicates an authentication failure, false otherwise
      */
     private static boolean looksLikeAuthFailure(String lowerLog) {
@@ -506,17 +670,23 @@ public class AuthVerificationService {
                 || lowerLog.contains("confirm your age") || lowerLog.contains("cookies are no longer valid");
     }
 
+    private static boolean hasYouTubeChallengeFailure(String lowerLog) {
+        return lowerLog.contains("n challenge solving failed")
+                || lowerLog.contains("signature solving failed")
+                || (lowerLog.contains("[jsc]") && lowerLog.contains("error solving"));
+    }
+
     /**
      * Creates a non-existing temp file path where yt-dlp can dump the cookie jar,
      * so browser-extracted cookies can be inspected for a logged-in session.
      *
      * @param platformKey - The platform being verified
-     * @param browser - The browser used for extraction
+     * @param browser     - The browser used for extraction
      * @return A path for the cookie dump, or null if it could not be prepared
      */
     private static Path prepareSessionDumpPath(String platformKey, String browser) {
         try {
-            Path dir = Paths.get(System.getProperty("java.io.tmpdir"), "natmp3", "cookie-check");
+            Path dir = COOKIE_CHECK_DIR;
             Files.createDirectories(dir);
             String safePlatform = (platformKey == null || platformKey.isBlank())
                     ? "platform"
@@ -525,7 +695,8 @@ public class AuthVerificationService {
                     ? "browser"
                     : browser.replaceAll("[^a-zA-Z0-9]", "_");
             Path file = dir.resolve(safePlatform + "_" + safeBrowser + "_" + System.currentTimeMillis() + ".txt");
-            // yt-dlp rejects an existing empty file as a cookie source; the file must not exist yet
+            // yt-dlp rejects an existing empty file as a cookie source; the file must not
+            // exist yet
             Files.deleteIfExists(file);
             return file;
         } catch (IOException e) {
@@ -559,7 +730,8 @@ public class AuthVerificationService {
                         String name = parts[5].trim();
                         String val = parts[6].trim();
                         if (!name.isEmpty() && !val.isEmpty()) {
-                            if (cookieHeader.length() > 0) cookieHeader.append("; ");
+                            if (cookieHeader.length() > 0)
+                                cookieHeader.append("; ");
                             cookieHeader.append(name).append("=").append(val);
                         }
                     }
@@ -581,7 +753,8 @@ public class AuthVerificationService {
      * @return true if the session is confirmed active and not expired/logged-out
      */
     public static boolean checkTikTokPassportApi(String cookieHeader) {
-        // The endpoint answers inconsistently- only a repeated explicit expiry counts as logged out
+        // The endpoint answers inconsistently- only a repeated explicit expiry counts
+        // as logged out
         for (int attempt = 0; attempt < 3; attempt++) {
             if (checkTikTokPassportOnce(cookieHeader)) {
                 return true;
@@ -601,20 +774,23 @@ public class AuthVerificationService {
             URL url = new URL("https://www.tiktok.com/passport/web/account/info/");
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
             conn.setRequestProperty("Referer", "https://www.tiktok.com/");
             conn.setRequestProperty("Cookie", cookieHeader);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
 
             int code = conn.getResponseCode();
-            // Non-200 is inconclusive (rate limit/anti-bot)- cookies were already checked locally
+            // Non-200 is inconclusive (rate limit/anti-bot)- cookies were already checked
+            // locally
             if (code != HttpURLConnection.HTTP_OK) {
                 return true;
             }
 
             StringBuilder resp = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     resp.append(line);
@@ -645,7 +821,8 @@ public class AuthVerificationService {
     }
 
     /**
-     * Passes the Deno runtime explicitly to yt-dlp, which is required to solve YouTube
+     * Passes the Deno runtime explicitly to yt-dlp, which is required to solve
+     * YouTube
      * challenges (GUI apps on macOS do not inherit the shell PATH).
      *
      * @param args - The yt-dlp argument list to modify
@@ -709,7 +886,8 @@ public class AuthVerificationService {
                     return pattern.replace("{0}", platformName);
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return "Cookies were readable, but no active login session was detected for " + platformName
                 + ". Make sure you are logged in to " + platformName + " and try again.";
     }
@@ -721,7 +899,8 @@ public class AuthVerificationService {
      * @return Display name
      */
     private static String platformDisplayName(String platformKey) {
-        if (platformKey == null || platformKey.isBlank()) return "platform";
+        if (platformKey == null || platformKey.isBlank())
+            return "platform";
         return switch (platformKey.trim().toLowerCase(Locale.ROOT)) {
             case "youtube" -> "YouTube";
             case "tiktok" -> "TikTok";
@@ -745,6 +924,7 @@ public class AuthVerificationService {
         public AuthResult(boolean authenticated, String message) {
             this(authenticated, message, true);
         }
+
         static AuthResult definitive(String message) {
             return new AuthResult(false, message, false);
         }

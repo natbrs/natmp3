@@ -32,8 +32,12 @@ public final class DialogUtils {
         if (parent == null || child == null)
             return;
 
-        double childWidth = child.getWidth() > 0 ? child.getWidth() : child.getScene().getWidth();
-        double childHeight = child.getHeight() > 0 ? child.getHeight() : child.getScene().getHeight();
+        double childWidth = child.getWidth() > 0
+                ? child.getWidth()
+                : (child.getScene() != null ? child.getScene().getWidth() : 0);
+        double childHeight = child.getHeight() > 0
+                ? child.getHeight()
+                : (child.getScene() != null ? child.getScene().getHeight() : 0);
 
         double x = parent.getX() + (parent.getWidth() - childWidth) / 2;
         double y = parent.getY() + (parent.getHeight() - childHeight) / 2;
