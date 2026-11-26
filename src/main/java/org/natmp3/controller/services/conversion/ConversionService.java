@@ -392,18 +392,22 @@ public class ConversionService {
                     updateStatus("Failed: " + entry.getTitle());
                 }
             }
-            Platform.runLater(() -> {
+            Platform.runLater(() -> Platform.runLater(() -> {
                 if (entry.getErrorCode() != EntryError.CANCELLED) {
                     entry.setCompleted(true);
                 }
-                if (historyListView != null) {
+                int idx = conversionHistory.indexOf(entry);
+                if (idx >= 0) {
+                    conversionHistory.remove(idx);
+                    conversionHistory.add(idx, entry);
+                } else if (historyListView != null) {
                     historyListView.refresh();
                 }
                 try {
                     historyManager.saveConversionHistory(conversionHistory);
                 } catch (Exception ignored) {
                 }
-            });
+            }));
             runningTasks.remove(entry, task);
             handleBatchCompletion();
         });
@@ -1256,21 +1260,19 @@ public class ConversionService {
                 ? normalizeDisplayError(errorLine)
                 : DEFAULT_FAILURE_MESSAGE;
         boolean isCancelled = lineForLog != null && lineForLog.toLowerCase().contains("cancelled by user");
+        if (!isCancelled) {
+            return;
+        }
         Platform.runLater(() -> {
             if (entry.getErrorCode() == EntryError.CANCELLED)
                 return;
             ConversionTask still = runningTasks.get(entry);
             if (still != null && still.isCancelled())
                 return;
-            entry.setErrorCode(isCancelled ? EntryError.CANCELLED : EntryError.CONVERSION_FAILED);
-            entry.setTitle(isCancelled
-                    ? LanguageConfig.getInstance().getString("error.cancelled")
-                    : lineForLog);
+            entry.setErrorCode(EntryError.CANCELLED);
+            entry.setTitle(LanguageConfig.getInstance().getString("error.cancelled"));
             entry.setCompleted(true);
             entry.setProgress(0.0);
-            if (!isCancelled) {
-                entry.setErrorLog(lineForLog);
-            }
             historyService.updateHistoryAndSave(entry);
         });
     }
