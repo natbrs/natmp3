@@ -6,6 +6,7 @@ import javafx.scene.layout.*;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.controller.services.preferences.PreferencesService;
 
 import java.util.ResourceBundle;
 
@@ -18,7 +19,10 @@ public class InputArea {
     private ComboBox<Object> qualityCombo;
     private Button convertButton;
     private Button pasteUrlButton;
-    
+
+    private final PreferencesService preferences = new PreferencesService();
+    private boolean applyingSaved;
+
     /*
      * Constructor for InputArea.
      */
@@ -27,39 +31,36 @@ public class InputArea {
     }
 
     /**
-     * Creates input components: URL field, format ComboBox, convert and paste buttons.
+     * Creates input components: URL field, format ComboBox, convert and paste
+     * buttons.
      */
     private void createInputComponents() {
-        // YouTube URL field
         youtubeUrlField = new TextField();
         youtubeUrlField.setPromptText("Paste URL here");
         youtubeUrlField.getStyleClass().add("text-field");
 
-        // Simple i18n for headers
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         boolean isPt = "pt".equalsIgnoreCase(messages.getLocale().getLanguage());
         String audioHeader = isPt ? "Áudio" : "Audio";
         String videoHeader = isPt ? "Vídeo" : "Video";
-     
+
         formatComboBox = new ComboBox<>();
         formatComboBox.getStyleClass().add("combo-box");
         formatComboBox.getItems().addAll(
-            FormatItem.header(audioHeader),
-            FormatItem.value("mp3"),
-            FormatItem.value("wav"),
-            FormatItem.value("flac"),
-            FormatItem.value("aac"),
-            FormatItem.header(videoHeader),
-            FormatItem.value("mp4"),
-            FormatItem.value("mkv"),
-            FormatItem.value("avi"),
-            FormatItem.value("mov")
-        );
-        formatComboBox.getSelectionModel().select(1);
+                FormatItem.header(audioHeader),
+                FormatItem.value("mp3"),
+                FormatItem.value("wav"),
+                FormatItem.value("flac"),
+                FormatItem.value("aac"),
+                FormatItem.header(videoHeader),
+                FormatItem.value("mp4"),
+                FormatItem.value("mkv"),
+                FormatItem.value("avi"),
+                FormatItem.value("mov"));
 
-        // Cell factory to display headers and disable clicking on them
         formatComboBox.setCellFactory(cb -> new ListCell<>() {
-            @Override protected void updateItem(FormatItem item, boolean empty) {
+            @Override
+            protected void updateItem(FormatItem item, boolean empty) {
                 super.updateItem(item, empty);
                 if (empty || item == null) {
                     setText(null);
@@ -79,7 +80,8 @@ public class InputArea {
             }
         });
         formatComboBox.setButtonCell(new ListCell<>() {
-            @Override protected void updateItem(FormatItem item, boolean empty) {
+            @Override
+            protected void updateItem(FormatItem item, boolean empty) {
                 super.updateItem(item, empty);
                 setText(!empty && item != null && !item.isHeader() ? item.getLabel() : "");
             }
@@ -94,18 +96,30 @@ public class InputArea {
         qualityCombo.setMinHeight(37);
         qualityCombo.setPrefHeight(37);
 
-        updateQualityOptions("mp3");
-
         formatComboBox.getSelectionModel().selectedItemProperty().addListener((obs, oldIt, newIt) -> {
-            String fmt = (newIt != null && !newIt.isHeader()) ? newIt.getValue() : "mp3";
-            updateQualityOptions(fmt);
+            if (newIt == null || newIt.isHeader())
+                return;
+            String fmt = newIt.getValue();
+            updateQualityOptions(fmt, applyingSaved ? preferences.getLastQuality() : null);
+            if (!applyingSaved) {
+                preferences.setLastFormat(fmt);
+                Object q = qualityCombo.getValue();
+                if (q != null)
+                    preferences.setLastQuality(q.toString());
+            }
+        });
+        qualityCombo.valueProperty().addListener((obs, oldV, newV) -> {
+            if (applyingSaved || newV == null)
+                return;
+            preferences.setLastQuality(newV.toString());
         });
 
-        // Convert Button
+        applyingSaved = true;
+        selectFormat(preferences.getLastFormat());
+        applyingSaved = false;
+
         convertButton = new Button("Convert");
         convertButton.getStyleClass().add("convert");
-
-        // Paste URL Button
         pasteUrlButton = new Button("Paste URL");
         FontIcon paperclipIcon = new FontIcon("fas-paperclip");
         paperclipIcon.setIconSize(20);
@@ -116,40 +130,46 @@ public class InputArea {
     }
 
     /**
+     * Selects the given format in the format combo box.
+     * 
+     * @param format - The format to select in the combo box
+     */
+    private void selectFormat(String format) {
+        String wanted = (format == null || format.isBlank()) ? "mp3" : format.trim();
+        for (FormatItem item : formatComboBox.getItems()) {
+            if (!item.isHeader() && wanted.equalsIgnoreCase(item.getValue())) {
+                formatComboBox.getSelectionModel().select(item);
+                return;
+            }
+        }
+        formatComboBox.getSelectionModel().select(1);
+    }
+
+    /**
      * Updates quality options based on selected format.
      * 
      * @param format - Selected format
      */
-    private void updateQualityOptions(String format) {
+    private void updateQualityOptions(String format, String preferred) {
         qualityCombo.getItems().clear();
-        if (format == null) format = "mp3";
+        if (format == null)
+            format = "mp3";
         switch (format.toLowerCase()) {
-            case "mp3" -> {
-                qualityCombo.getItems().addAll("320 kbps", "256 kbps", "192 kbps", "128 kbps");
-                qualityCombo.getSelectionModel().selectFirst();
-            }
-            case "aac" -> {
-                qualityCombo.getItems().addAll("256 kbps", "192 kbps", "128 kbps");
-                qualityCombo.getSelectionModel().selectFirst();
-            }
-            case "flac" -> {
-                qualityCombo.getItems().addAll("Lossless", "Level 8", "Level 5");
-                qualityCombo.getSelectionModel().selectFirst();
-            }
-            case "wav" -> {
-                qualityCombo.getItems().addAll("PCM 24-bit", "PCM 16-bit");
-                qualityCombo.getSelectionModel().selectFirst();
-            }
-            case "mp4", "mkv", "avi", "mov" -> {
-                qualityCombo.getItems().addAll(
-                    "2160p", "1440p", "1080p", "720p", "480p", "432p", "360p", "288p", "240p", "144p"
-                );
-                qualityCombo.getSelectionModel().select("1080p");
-            }
-            default -> {
-                qualityCombo.getItems().addAll("Default");
-                qualityCombo.getSelectionModel().selectFirst();
-            }
+            case "mp3" -> qualityCombo.getItems().addAll("320 kbps", "256 kbps", "192 kbps", "128 kbps");
+            case "aac" -> qualityCombo.getItems().addAll("256 kbps", "192 kbps", "128 kbps");
+            case "flac" -> qualityCombo.getItems().addAll("Lossless", "Level 8", "Level 5");
+            case "wav" -> qualityCombo.getItems().addAll("PCM 24-bit", "PCM 16-bit");
+            case "mp4", "mkv", "avi", "mov" -> qualityCombo.getItems().addAll(
+                    "2160p", "1440p", "1080p", "720p", "480p", "432p", "360p", "288p", "240p", "144p");
+            default -> qualityCombo.getItems().add("Default");
+        }
+        if (preferred != null && qualityCombo.getItems().contains(preferred)) {
+            qualityCombo.getSelectionModel().select(preferred);
+        } else if ("mp4".equalsIgnoreCase(format) || "mkv".equalsIgnoreCase(format)
+                || "avi".equalsIgnoreCase(format) || "mov".equalsIgnoreCase(format)) {
+            qualityCombo.getSelectionModel().select("1080p");
+        } else {
+            qualityCombo.getSelectionModel().selectFirst();
         }
     }
 
@@ -178,8 +198,7 @@ public class InputArea {
         pasteUrlButton.prefWidthProperty().bind(youtubeUrlField.widthProperty());
 
         qualityCombo.prefWidthProperty().bind(
-            formatComboBox.widthProperty().add(convertButton.widthProperty())
-        );
+                formatComboBox.widthProperty().add(convertButton.widthProperty()));
 
         HBox secondRow = new HBox(0, pasteUrlButton, qualityCombo);
         secondRow.setSpacing(0);
@@ -198,7 +217,7 @@ public class InputArea {
         root.setPadding(Insets.EMPTY);
         return root;
     }
-    
+
     /**
      * Gets the selected format value.
      */
@@ -231,9 +250,13 @@ public class InputArea {
         private final String label;
         private final String value;
         private final boolean header;
+
         private FormatItem(String label, String value, boolean header) {
-            this.label = label; this.value = value; this.header = header;
+            this.label = label;
+            this.value = value;
+            this.header = header;
         }
+
         public static FormatItem header(String label) { return new FormatItem(label, null, true); }
         public static FormatItem value(String value) { return new FormatItem(value, value, false); }
         public String getLabel() { return label; }
