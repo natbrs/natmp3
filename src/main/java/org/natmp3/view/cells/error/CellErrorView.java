@@ -72,10 +72,11 @@ public final class CellErrorView {
         retryButton = new Button();
         FontIcon retryIcon = new FontIcon("fas-undo-alt");
         retryIcon.getStyleClass().add("retry-icon");
-        retryIcon.setIconSize(32);
+        retryIcon.setIconSize(34);
         retryButton.setGraphic(retryIcon);
         retryButton.getStyleClass().addAll("folder-btn", "retry-btn");
         retryButton.setFocusTraversable(false);
+        retryButton.setTranslateX(14);
         retryButton.setTooltip(new Tooltip(LanguageConfig.getInstance().getString("tooltip.retry")));
 
         Region spacer = new Region();
@@ -123,9 +124,10 @@ public final class CellErrorView {
         errorLabel.setText(ellipsize(fullSingleLine, maxLen));
         boolean isCancelled = code == EntryError.CANCELLED || looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
-        boolean hasLog = !isCancelled && entry != null
-                && ((entry.getErrorLogPath() != null && !entry.getErrorLogPath().isBlank())
-                        || (entry.getErrorLog() != null && !entry.getErrorLog().isBlank()));
+        boolean hasLog = !isCancelled
+                && entry != null
+                && entry.getErrorLogPath() != null
+                && !entry.getErrorLogPath().isBlank();
         viewLogsLabel.setVisible(hasLog);
         viewLogsLabel.setManaged(hasLog);
         if (hasLog) {
