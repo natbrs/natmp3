@@ -16,7 +16,7 @@ import java.util.List;
  */
 public class PlaylistProcessor {
     private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
-    
+
     /**
      * Extracts individual video URLs from a playlist URL
      * 
@@ -42,37 +42,36 @@ public class PlaylistProcessor {
         ProcessBuilder pb = new ProcessBuilder(args);
         pb.redirectErrorStream(true);
         Process process = pb.start();
-        
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
-        String line;
-        List<String> videoUrls = new ArrayList<>();
-        boolean authAccessFailure = false;
-        
-        while ((line = reader.readLine()) != null) {
-            String trimmed = line.trim();
-            String lower = trimmed.toLowerCase();
-            if (lower.contains("the caller does not have permission")
-                || lower.contains("http error 403")
-                || lower.contains("login required")
-                || lower.contains("private")) {
-                authAccessFailure = true;
-            }
+        return readPlaylistOutput(process);
+    }
 
-            if (!trimmed.startsWith("{")) {
-                System.out.println("Ignore non-JSON: " + line);
-                continue;
-            }
-            
-            JSONObject json = new JSONObject(line);
-            String entryUrl = extractUrlFromJson(json);
-            if (entryUrl != null) {
-                videoUrls.add(entryUrl);
+    List<String> readPlaylistOutput(Process process) throws Exception {
+        List<String> videoUrls = new ArrayList<>();
+        String error = null;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.regionMatches(true, 0, "ERROR:", 0, 6)) {
+                    error = trimmed;
+                }
+                if (!trimmed.startsWith("{")) {
+                    System.out.println("Ignore non-JSON: " + line);
+                    continue;
+                }
+                JSONObject json = new JSONObject(line);
+                String entryUrl = extractUrlFromJson(json);
+                if (entryUrl != null) {
+                    videoUrls.add(entryUrl);
+                }
             }
         }
-        
+
         int exitCode = process.waitFor();
-        if (videoUrls.isEmpty() && (authAccessFailure || exitCode != 0)) {
-            throw new IllegalStateException("Authentication required or access denied for this playlist.");
+        if (videoUrls.isEmpty() && exitCode != 0) {
+            throw new IllegalStateException(error != null ? error
+                    : "Playlist extraction failed (yt-dlp exit code " + exitCode + ").");
         }
         return videoUrls;
     }
@@ -105,14 +104,16 @@ public class PlaylistProcessor {
             Process process = pb.start();
 
             String title = null;
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     String s = line.trim();
-                    if (s.isEmpty()) continue;
+                    if (s.isEmpty())
+                        continue;
                     String lower = s.toLowerCase();
                     if (lower.startsWith("warning:") || lower.startsWith("error:") || lower.startsWith("status:")
-                        || lower.startsWith("[") || lower.startsWith("http") || lower.contains("yt-dlp")) {
+                            || lower.startsWith("[") || lower.startsWith("http") || lower.contains("yt-dlp")) {
                         continue;
                     }
                     title = s;
@@ -128,7 +129,7 @@ public class PlaylistProcessor {
         }
         return null;
     }
-    
+
     /**
      * Builds a YouTube URL from a video ID
      * 
@@ -138,7 +139,7 @@ public class PlaylistProcessor {
     private String buildYouTubeUrl(String videoId) {
         return "https://www.youtube.com/watch?v=" + videoId;
     }
-    
+
     /**
      * Extracts URL from JSON object based on extractor type
      * 
@@ -146,18 +147,57 @@ public class PlaylistProcessor {
      * @return Extracted URL or null if extraction fails
      */
     private String extractUrlFromJson(JSONObject json) {
-        String id = json.optString("id");
-        String extractor = json.optString("extractor_key");
-        
+        if (json == null)
+            return null;
+        String extractor = json.optString("extractor_key", json.optString("ie_key", ""));
         if ("Youtube".equalsIgnoreCase(extractor)) {
-            return buildYouTubeUrl(id);
-        } else if ("Soundcloud".equalsIgnoreCase(extractor)) {
-            return json.optString("url");
-        } else {
-            return json.optString("url", json.optString("webpage_url"));
+            String id = json.optString("id", "");
+            if (id.matches("[A-Za-z0-9_-]{6,}")) {
+                return buildYouTubeUrl(id);
+            }
         }
+        String page = firstRealPage(json, "webpage_url", "permalink_url", "original_url");
+        if (page != null)
+            return page;
+        String url = json.optString("url", "");
+        if (isTrackPage(url))
+            return url;
+        return null;
     }
-    
+
+    /**
+     * Returns the first valid track page URL found in the JSON object for the given keys
+     * 
+     * @param json - JSON object from yt-dlp
+     * @param keys - Keys to check for valid track page URLs
+     * @return First valid track page URL found, or null if none found
+     */
+    private static String firstRealPage(JSONObject json, String... keys) {
+        for (String key : keys) {
+            String value = json.optString(key, "");
+            if (isTrackPage(value))
+                return value;
+        }
+        return null;
+    }
+
+    /**
+     * Checks if a URL is a valid track page
+     * 
+     * @param url - URL to check
+     * @return true if URL is a valid track page, false otherwise
+     */
+    private static boolean isTrackPage(String url) {
+        if (url == null || url.isBlank())
+            return false;
+        String lower = url.toLowerCase();
+        if (lower.contains("playback.media-streaming.soundcloud.cloud"))
+            return false;
+        if (lower.contains(".m3u8") || lower.contains("/aac_") || lower.contains("/hls"))
+            return false;
+        return lower.startsWith("http://") || lower.startsWith("https://");
+    }
+
     /**
      * Validates if extracted URLs list is not empty
      * 
@@ -167,7 +207,7 @@ public class PlaylistProcessor {
     public boolean hasValidUrls(List<String> urls) {
         return urls != null && !urls.isEmpty();
     }
-    
+
     /**
      * Gets the count of URLs in a playlist
      * 

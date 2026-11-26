@@ -66,7 +66,8 @@ public final class AuthDialog {
             platformKey = validator.extractPlatformKey(sourceUrl);
         }
         if (platformKey == null || platformKey.isBlank()) {
-            platformKey = "youtube";
+            System.err.println("[AuthDialog] Cannot identify platform for authentication issue: " + line);
+            return;
         }
 
         PreferencesService preferencesService = new PreferencesService();
@@ -98,7 +99,7 @@ public final class AuthDialog {
      * @return true if the log line indicates an authentication issue, false
      *         otherwise
      */
-    private static boolean looksLikeAuthIssue(String lower) {
+    static boolean looksLikeAuthIssue(String lower) {
         if (lower.startsWith("warning:") || lower.contains("skipping client")) {
             return false;
         }
@@ -122,6 +123,10 @@ public final class AuthDialog {
 
         if (explicitAuthFailure) {
             return true;
+        }
+
+        if (lower.contains("http error 404")) {
+            return false;
         }
 
         boolean extractorTag = lower.contains("[youtube:tab]") || lower.contains("[soundcloud:set]");
