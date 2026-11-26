@@ -47,4 +47,4 @@ public class LayoutBuilder {
         root.setBottom(viewComponent.getFooterBar().getFooter());
         return root;
     }
-}
+} 

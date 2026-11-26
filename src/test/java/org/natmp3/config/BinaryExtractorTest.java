@@ -22,7 +22,7 @@ import org.junit.rules.TemporaryFolder;
  * Tests for the BinaryExtractor class.
  */
 public class BinaryExtractorTest {
-    
+
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -31,7 +31,8 @@ public class BinaryExtractorTest {
     private String originalTmp;
 
     /**
-     * Sets up the test environment by storing the original system properties and configuring the temporary folder and architecture.
+     * Sets up the test environment by storing the original system properties and
+     * configuring the temporary folder and architecture.
      */
     @Before
     public void setUp() {
@@ -53,7 +54,8 @@ public class BinaryExtractorTest {
     }
 
     /**
-     * Verifies that the macOS version of yt-dlp does not reuse the old cached binary and correctly extracts a new one.
+     * Verifies that the macOS version of yt-dlp does not reuse the old cached
+     * binary and correctly extracts a new one.
      * 
      * @throws Exception if an error occurs during the test execution
      */
@@ -106,15 +108,16 @@ public class BinaryExtractorTest {
     }
 
     /**
-     * Verifies that other platforms (Linux and Windows) keep their existing cached binary paths.
+     * Verifies that other platforms (Linux and Windows) keep their existing cached
+     * binary paths.
      * 
      * @throws Exception if an error occurs during the test execution
      */
     @Test
     public void otherPlatformsKeepTheirExistingCachedPaths() throws Exception {
         for (String[] platform : new String[][] {
-                {"Linux", "natmp3_linux_x86_64", "yt-dlp"},
-                {"Windows 11", "natmp3_win_x86_64", "yt-dlp.exe"}
+                { "Linux", "natmp3_linux_x86_64", "yt-dlp" },
+                { "Windows 11", "natmp3_win_x86_64", "yt-dlp.exe" }
         }) {
             System.setProperty("os.name", platform[0]);
             Path cached = temporaryFolder.getRoot().toPath().resolve(platform[1]).resolve(platform[2]);

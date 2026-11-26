@@ -18,6 +18,11 @@
     -fx-background-radius: 4;
     -fx-border-radius: 4;
 }
+
+.platform-badge {
+    -fx-border-radius: 4;
+}
+
 .percent-label {
     -fx-text-fill: #222;
     -fx-font-size: 9px;
