@@ -15,6 +15,7 @@ import javafx.scene.layout.VBox;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.view.cells.render.CellRenderer;
+import org.natmp3.view.components.PlatformBadge;
 
 import java.util.ResourceBundle;
 
@@ -78,6 +79,8 @@ public final class CellPartsFactory {
 
         public final VBox rightBox;
 
+        public final PlatformBadge platformBadge;
+
         private Parts(
                 HBox hbox,
                 ImageView thumbnailView,
@@ -107,7 +110,8 @@ public final class CellPartsFactory {
                 ProgressBar progressBar,
                 Label percentLabel,
                 Label loadingLabel,
-                VBox rightBox) {
+                VBox rightBox,
+                PlatformBadge platformBadge) {
             this.hbox = hbox;
 
             this.thumbnailView = thumbnailView;
@@ -145,6 +149,7 @@ public final class CellPartsFactory {
             this.loadingLabel = loadingLabel;
 
             this.rightBox = rightBox;
+            this.platformBadge = platformBadge;
         }
 
         /**
@@ -183,7 +188,8 @@ public final class CellPartsFactory {
                     openFolderButton,
                     progressBar,
                     percentLabel,
-                    loadingLabel);
+                    loadingLabel,
+                    platformBadge);
         }
     }
 
@@ -217,9 +223,20 @@ public final class CellPartsFactory {
         Label durationLabel = new Label();
         durationLabel.getStyleClass().add("duration-label");
         durationLabel.setVisible(false);
+        // Same height as the platform badge, whatever the text
+        durationLabel.setAlignment(Pos.CENTER);
+        durationLabel.setMinHeight(PlatformBadge.HEIGHT);
+        durationLabel.setPrefHeight(PlatformBadge.HEIGHT);
+        durationLabel.setMaxHeight(PlatformBadge.HEIGHT);
         StackPane.setAlignment(durationLabel, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(durationLabel, new Insets(0, 1, 1, 0));
         thumbWrapper.getChildren().add(durationLabel);
+
+        // Platform icon badge at the bottom-left corner of the thumbnail
+        PlatformBadge platformBadge = new PlatformBadge();
+        StackPane.setAlignment(platformBadge, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(platformBadge, new Insets(0, 0, 1, 1));
+        thumbWrapper.getChildren().add(platformBadge);
 
         // Folder button
         Button openFolderButton = new Button();
@@ -326,7 +343,8 @@ public final class CellPartsFactory {
                 titleValue, artistValue, albumValue, yearValue, genreValue,
                 formatLabel, sizeLabel, qualityLabel, sizeSpacer,
                 titleBox, artistBox, albumBox, yearBox, genreBox, sizeBox,
-                openFolderButton, progressBar, percentLabel, loadingLabel, rightBox);
+                openFolderButton, progressBar, percentLabel, loadingLabel, rightBox,
+                platformBadge);
     }
 
     /**

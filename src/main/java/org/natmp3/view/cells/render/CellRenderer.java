@@ -14,133 +14,122 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.models.MediaPlatform;
+import org.natmp3.controller.services.validation.PlatformResolver;
+import org.natmp3.controller.services.validation.UrlPlatformResolver;
 import org.natmp3.controller.services.media.MediaFileHelper;
+import org.natmp3.view.components.PlatformBadge;
 import org.natmp3.view.cells.support.CellTextFormat;
 import org.natmp3.view.utils.FileSize;
 import org.natmp3.view.utils.ImageFx;
 import org.natmp3.view.utils.MetadataText;
+import org.natmp3.view.utils.PlatformIconProvider;
 
 /**
- * CellRenderer: responsible only for rendering (View) the "normal" and
- * "progress" states.
+ * CellRenderer is responsible for rendering the UI components of a cell in the list view.
  */
 public final class CellRenderer {
+
+    private static final PlatformResolver DEFAULT_RESOLVER = new UrlPlatformResolver();
 
     /**
      * All parts of the cell needed for rendering.
      */
     public static final class Parts {
         public final HBox hbox;
-
         public final ImageView thumbnailView;
         public final StackPane thumbnailWrapper;
         public final Label durationLabel;
-
         public final FontIcon titleIcon;
         public final FontIcon artistIcon;
         public final FontIcon albumIcon;
         public final FontIcon yearIcon;
         public final FontIcon genreIcon;
-
         public final Label titleValue;
         public final Label artistValue;
         public final Label albumValue;
         public final Label yearValue;
         public final Label genreValue;
-
         public final Label formatLabel;
         public final Label sizeLabel;
         public final Label qualityLabel;
         public final Region sizeSpacer;
-
         public final HBox titleBox;
         public final HBox artistBox;
         public final HBox albumBox;
         public final HBox yearBox;
         public final HBox genreBox;
         public final HBox sizeBox;
-
         public final Button openFolderButton;
-
         public final ProgressBar progressBar;
         public final Label percentLabel;
         public final Label loadingLabel;
+        public final PlatformBadge platformBadge;
 
         /**
-         * Constructs a new Parts instance with all necessary UI components.
+         * Constructs the parts of the cell needed for rendering.
          */
         public Parts(
                 HBox hbox,
                 ImageView thumbnailView,
                 StackPane thumbnailWrapper,
                 Label durationLabel,
-
                 FontIcon titleIcon,
                 FontIcon artistIcon,
                 FontIcon albumIcon,
                 FontIcon yearIcon,
                 FontIcon genreIcon,
-
                 Label titleValue,
                 Label artistValue,
                 Label albumValue,
                 Label yearValue,
                 Label genreValue,
-
                 Label formatLabel,
                 Label sizeLabel,
                 Label qualityLabel,
                 Region sizeSpacer,
-
                 HBox titleBox,
                 HBox artistBox,
                 HBox albumBox,
                 HBox yearBox,
                 HBox genreBox,
                 HBox sizeBox,
-
                 Button openFolderButton,
-
                 ProgressBar progressBar,
                 Label percentLabel,
-                Label loadingLabel) {
+                Label loadingLabel,
+                PlatformBadge platformBadge) {
             this.hbox = hbox;
             this.thumbnailView = thumbnailView;
             this.thumbnailWrapper = thumbnailWrapper;
             this.durationLabel = durationLabel;
-
             this.titleIcon = titleIcon;
             this.artistIcon = artistIcon;
             this.albumIcon = albumIcon;
             this.yearIcon = yearIcon;
             this.genreIcon = genreIcon;
-
             this.titleValue = titleValue;
             this.artistValue = artistValue;
             this.albumValue = albumValue;
             this.yearValue = yearValue;
             this.genreValue = genreValue;
-
             this.formatLabel = formatLabel;
             this.sizeLabel = sizeLabel;
             this.qualityLabel = qualityLabel;
             this.sizeSpacer = sizeSpacer;
-
             this.titleBox = titleBox;
             this.artistBox = artistBox;
             this.albumBox = albumBox;
             this.yearBox = yearBox;
             this.genreBox = genreBox;
             this.sizeBox = sizeBox;
-
             this.openFolderButton = openFolderButton;
-
             this.progressBar = progressBar;
             this.percentLabel = percentLabel;
             this.loadingLabel = loadingLabel;
+            this.platformBadge = platformBadge;
         }
     }
 
@@ -148,14 +137,29 @@ public final class CellRenderer {
      * The UI components for the cell.
      */
     private final Parts ui;
+    private final PlatformResolver platformResolver;
+    private final PlatformIconProvider iconProvider;
 
     /**
      * Constructs a CellRenderer with the specified UI parts.
-     * 
+     *
      * @param ui - The UI components for the cell
      */
     public CellRenderer(Parts ui) {
+        this(ui, DEFAULT_RESOLVER, PlatformIconProvider.shared());
+    }
+
+    /**
+     * Constructs a CellRenderer with the specified UI parts and default platform resolver and icon provider.
+     *
+     * @param ui - The UI components for the cell
+     * @param platformResolver - The platform resolver to use
+     * @param iconProvider - The platform icon provider to use
+     */
+    public CellRenderer(Parts ui, PlatformResolver platformResolver, PlatformIconProvider iconProvider) {
         this.ui = ui;
+        this.platformResolver = platformResolver;
+        this.iconProvider = iconProvider;
     }
 
     /**
@@ -166,8 +170,7 @@ public final class CellRenderer {
      * @param item - The conversion entry containing the data
      */
     public void renderNormal(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null)
-            return;
+        if (cell == null || item == null) return;
 
         final double leftColWidth = 174;
         final double leftLabelMax = 150;
@@ -249,12 +252,17 @@ public final class CellRenderer {
         }
 
         ui.openFolderButton.setDisable(false);
+
         if (item.getDuration() != null && !item.getDuration().isEmpty()) {
             ui.durationLabel.setText(item.getDuration());
             ui.durationLabel.setVisible(true);
         } else {
             ui.durationLabel.setVisible(false);
         }
+
+        // Platform icon
+        MediaPlatform platform = platformResolver.resolve(item.getYoutubeUrl());
+        ui.platformBadge.show(platform, iconProvider.iconFor(platform).orElse(null));
 
         ui.sizeBox.getChildren().clear();
         ui.sizeBox.getChildren().addAll(ui.qualityLabel, ui.sizeLabel, ui.formatLabel);
@@ -274,7 +282,6 @@ public final class CellRenderer {
 
         ui.openFolderButton.setTranslateY(0);
         ui.openFolderButton.setTranslateX(-6);
-
         VBox.setMargin(ui.openFolderButton, new Insets(9, 0, 0, 0));
         VBox.setMargin(ui.sizeBox, new Insets(10, 0, 0, 0));
 
@@ -294,7 +301,6 @@ public final class CellRenderer {
 
         VBox leftMeta = new VBox(6, ui.titleBox, ui.artistBox, ui.albumBox);
         VBox rightMeta = new VBox(6, ui.yearBox, ui.genreBox);
-
         leftMeta.setAlignment(Pos.CENTER_LEFT);
         rightMeta.setAlignment(Pos.CENTER_LEFT);
 
@@ -353,10 +359,7 @@ public final class CellRenderer {
         ui.hbox.setAlignment(Pos.CENTER_LEFT);
         ui.hbox.getChildren().clear();
         ui.hbox.getChildren().addAll(
-                ui.thumbnailWrapper,
-                metadataBox,
-                spacer,
-                buttonContainer);
+                ui.thumbnailWrapper, metadataBox, spacer, buttonContainer);
 
         cell.setGraphic(ui.hbox);
     }
@@ -364,13 +367,13 @@ public final class CellRenderer {
     /**
      * Renders the cell in a "progress" state, showing a loading indicator and
      * progress bar.
-     * 
+     *
      * @param cell - The ListCell to render
      * @param item - The ConversionEntry to render
      */
     public void renderProgress(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null)
-            return;
+        if (cell == null || item == null) return;
+
         double percent = item.getProgress();
         ui.progressBar.setProgress(percent / 100.0);
         ui.percentLabel.setText(String.format("%.0f%%", percent));
@@ -398,33 +401,32 @@ public final class CellRenderer {
 
         ui.progressBar.prefWidthProperty().unbind();
         ui.progressBar.prefWidthProperty().bind(cell.widthProperty());
+
         cell.setGraphic(vbox);
     }
 
     /**
      * Renders the cell in an empty state, clearing any graphics.
-     * 
+     *
      * @param cell - The ListCell to clear
      */
     public void renderEmpty(ListCell<?> cell) {
-        if (cell == null)
-            return;
+        if (cell == null) return;
         cell.setGraphic(null);
     }
 
     /**
      * Sets the label text with ellipsis if it exceeds the maximum width and adds a
      * tooltip with the full text.
-     * 
-     * @param label    - The Label to set
+     *
+     * @param label - The Label to set
      * @param fullText - The full text to display
      * @param maxWidth - The maximum width of the label
      */
     private static void setEllipsized(Label label, String fullText, double maxWidth, int maxChars) {
-        if (label == null)
-            return;
-        String text = fullText != null ? fullText : "";
+        if (label == null) return;
 
+        String text = fullText != null ? fullText : "";
         label.setWrapText(false);
         label.setEllipsisString("...");
         label.setMinWidth(0);
