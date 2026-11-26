@@ -97,6 +97,30 @@ public final class UserDirs {
     }
 
     /**
+     * When running as root through sudo, points the child process at the invoking user's
+     * home so tools like yt-dlp read that user's browser profile (cookies) instead of root's.
+     * 
+     * @param pb - The process builder to adjust
+     * @return the same builder
+     */
+    public static ProcessBuilder applyUserEnvironment(ProcessBuilder pb) {
+        if (getSudoUser() == null) {
+            return pb;
+        }
+        String home = getUserHome();
+        if (home == null || home.isBlank()) {
+            return pb;
+        }
+        Map<String, String> env = pb.environment();
+        env.put("HOME", home);
+        env.put("XDG_CONFIG_HOME", home + "/.config");
+        env.put("XDG_DATA_HOME", home + "/.local/share");
+        env.put("XDG_CACHE_HOME", home + "/.cache");
+        env.remove("XDG_RUNTIME_DIR");
+        return pb;
+    }
+
+    /**
      * Returns the username of the user who invoked sudo, if applicable.
      * 
      * @return the sudo-invoking user name when running as root through sudo, otherwise null

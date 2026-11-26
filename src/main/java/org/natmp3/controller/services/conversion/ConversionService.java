@@ -3,6 +3,7 @@ package org.natmp3.controller.services.conversion;
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.models.EntryError;
 import org.natmp3.controller.services.media.CoverArtService;
@@ -1221,7 +1222,7 @@ public class ConversionService {
             ytDlpService.injectPlatformResilienceArgs(url, args);
             args.add(url);
 
-            ProcessBuilder pb = new ProcessBuilder(args);
+            ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
             pb.redirectErrorStream(true);
             Process p = pb.start();
             try (BufferedReader r = new BufferedReader(

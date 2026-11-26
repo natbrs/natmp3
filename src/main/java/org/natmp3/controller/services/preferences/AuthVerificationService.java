@@ -24,6 +24,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.validation.ChromiumDetector;
 import org.natmp3.controller.services.validation.CookiesFileService;
@@ -322,7 +323,7 @@ public class AuthVerificationService {
                     if (sessionDumpPath != null) {
                         Files.deleteIfExists(sessionDumpPath);
                     }
-                    ProcessBuilder pb = new ProcessBuilder(args);
+                    ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
                     pb.redirectErrorStream(true);
                     Process process = pb.start();
                     timedOut = startWatchdog(process);
@@ -617,7 +618,7 @@ public class AuthVerificationService {
         }
         args.add(testUrl);
 
-        ProcessBuilder pb = new ProcessBuilder(args);
+        ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
         pb.redirectErrorStream(true);
         try {
             Process process = pb.start();
