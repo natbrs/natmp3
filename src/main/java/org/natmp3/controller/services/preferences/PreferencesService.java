@@ -28,6 +28,8 @@ public class PreferencesService {
     private final AuthPreferencesRepository authRepo;
     private final Preferences prefs = Preferences.userNodeForPackage(PreferencesService.class);
     private static final String PREF_DOWNLOAD_DIR = "download_directory";
+    private static final String PREF_LAST_FORMAT = "last_format";
+    private static final String PREF_LAST_QUALITY = "last_quality";
     private static final String PREF_LANGUAGE = "app_language";
     private static final String PREF_THEME = "app_theme";
     private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
@@ -52,6 +54,46 @@ public class PreferencesService {
         if (dir != null && !dir.isBlank()) {
             prefs.put(PREF_DOWNLOAD_DIR, dir.trim());
         }
+    }
+
+    /**
+     * Retrieves the last format used for downloads.
+     * 
+     * @return The last format used for downloads (e.g., "mp3").
+     */
+    public String getLastFormat() {
+        return prefs.get(PREF_LAST_FORMAT, "mp3");
+    }
+
+    /**
+     * Sets the last format used for downloads.
+     * 
+     * @param format - The format to set for the last download (e.g., "mp3").
+     */
+    public void setLastFormat(String format) {
+        if (format == null || format.isBlank())
+            return;
+        prefs.put(PREF_LAST_FORMAT, format.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Retrieves the last quality used for downloads.
+     * 
+     * @return The last quality used for downloads (e.g., "320k").
+     */
+    public String getLastQuality() {
+        return prefs.get(PREF_LAST_QUALITY, "");
+    }
+
+    /**
+     * Sets the last quality used for downloads.
+     * 
+     * @param quality - The quality to set for the last download (e.g., "320k").
+     */
+    public void setLastQuality(String quality) {
+        if (quality == null || quality.isBlank())
+            return;
+        prefs.put(PREF_LAST_QUALITY, quality.trim());
     }
 
     /**
