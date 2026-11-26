@@ -1,7 +1,4 @@
-/* ========================================================================= * NatMP3 - Dark Theme Stylesheet * ========================================================================= */ 
-
 .root { 
-    /* Cores Globais de Fundo e Base do Tema Escuro */ 
     -fx-base: #2b2b2b; 
     -fx-background: #1e1e1e; 
     -fx-control-inner-background: #252526; 
@@ -15,13 +12,11 @@
     -fx-selection-bar-non-focused: #094771; 
 } 
 
-/* --- Janelas e Containers Gerais --- */ 
 .root, .dialog-pane, .settings-box, .browser-picker-root { 
     -fx-background-color: #1e1e1e; 
     -fx-text-fill: #d4d4d4; 
 } 
 
-/* --- Menus e MenuBar --- */ 
 .menu-bar { 
     -fx-background-color: #333337; 
     -fx-border-color: transparent transparent #3f3f46 transparent; 
@@ -48,7 +43,6 @@
     -fx-border-color: #3f3f46; 
 } 
 
-/* --- Campos de Texto --- */ 
 .text-field, .text-area { 
     -fx-background-color: #252526; 
     -fx-text-fill: #d4d4d4; 
@@ -60,7 +54,6 @@
     -fx-border-color: #007acc; 
 } 
 
-/* --- ComboBoxes (Formato, Qualidade e outros) com Hover Unificado --- */ 
 .combo-box, .quality-combo, .format-combo { 
     -fx-background-color: #333337; 
     -fx-border-color: #3f3f46; 
@@ -80,7 +73,6 @@
     -fx-text-fill: #d4d4d4; 
 } 
 
-/* Força o container do popup e as células a assumirem a cor #2d2d2d exata do menu de contexto */
 .combo-box-popup {
     -fx-background-color: #2d2d2d;
     -fx-border-color: #3f3f46;
@@ -105,7 +97,6 @@
     -fx-text-fill: #ffffff !important; 
 } 
 
-/* Força o fundo da célula exibida no botão fechado de qualquer ComboBox a ficar limpo */
 .combo-box > .list-cell, .quality-combo > .list-cell, .format-combo > .list-cell,
 .combo-box > .list-cell:selected, .quality-combo > .list-cell:selected, .format-combo > .list-cell:selected,
 .combo-box > .list-cell:focused, .quality-combo > .list-cell:focused, .format-combo > .list-cell:focused {
@@ -113,7 +104,6 @@
     -fx-text-fill: #d4d4d4 !important;
 } 
 
-/* Área da seta/ícone para todos os ComboBoxes */
 .combo-box .arrow-button, .quality-combo .arrow-button, .format-combo .arrow-button { 
     -fx-background-color: transparent; 
     -fx-background-insets: 0; 
@@ -124,7 +114,6 @@
     -fx-background-color: #d4d4d4; 
 } 
 
-/* --- Botões (Convert, Paste URL e Gerais) --- */ 
 .button { 
     -fx-background-color: #333337; 
     -fx-text-fill: #d4d4d4; 
@@ -139,7 +128,6 @@
     -fx-background-color: #094771; 
 } 
 
-/* Remove o fundo e borda do botão de ícone da pasta, mantendo-o transparente */
 .list-cell .button, .history-list-view .button { 
     -fx-background-color: transparent; 
     -fx-border-color: transparent; 
@@ -151,13 +139,11 @@
     -fx-border-color: transparent; 
 } 
 
-/* Altera apenas a cor do ícone da pasta ao passar o mouse por cima */
 .list-cell .button:hover .ikonli-font-icon, 
 .history-list-view .button:hover .ikonli-font-icon {
     -fx-icon-color: #ffffff; 
 }
 
-/* --- Filter Bar (Abas) --- */ 
 .filter-bar { 
     -fx-background-color: #1e1e1e; 
     -fx-border-color: #3f3f46; 
@@ -178,7 +164,6 @@
     -fx-text-fill: #ffffff; 
 } 
 
-/* --- Listas e Células de Histórico --- */ 
 .history-list-view, .list-view { 
     -fx-background-color: #1e1e1e; 
 } 
@@ -193,13 +178,11 @@
     -fx-text-fill: #ffffff; 
 } 
 
-/* Garante que os textos/labels dentro da célula selecionada fiquem claros e legíveis */ 
 .history-list-view .history-list-view .list-cell:selected .label, 
 .list-view .list-cell:selected .label { 
     -fx-text-fill: #ffffff !important; 
 } 
 
-/* --- Ícones e Textos Auxiliares --- */ 
 .ikonli-font-icon { 
     -ikonli-font-icon-color: #b0b0b0; 
     -fx-icon-color: #b0b0b0; 

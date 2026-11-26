@@ -95,8 +95,8 @@ public class MainView extends Application {
         ConverterController converterController = new ConverterController(
                 viewComponent.getHistoryListView(), this::setStatus);
 
-        viewComponent = new ViewComponent(converterController, primaryStage, downloadDirectory, this::centerDialog,
-                this::openPreferences);
+        viewComponent = new ViewComponent(converterController, primaryStage, downloadDirectory,
+                this::centerDialog, this::openPreferences, this::openAbout);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
 
         eventHandler = new MainViewHandler(inputArea, viewComponent);
@@ -266,7 +266,7 @@ public class MainView extends Application {
     private void initializeComponents(Stage primaryStage) {
         inputArea = new InputArea();
         viewComponent = new ViewComponent(null, primaryStage, downloadDirectory, this::centerDialog,
-                this::openPreferences);
+                this::openPreferences, this::openAbout);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
     }
 
@@ -326,6 +326,28 @@ public class MainView extends Application {
                 false,
                 null);
         preferencesDialog.show();
+    }
+
+    /**
+     * Opens the about dialog displaying application information.
+     */
+    private void openAbout() {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(messages.containsKey("dialog.about.title")
+                ? messages.getString("dialog.about.title")
+                : "About");
+        alert.setHeaderText(messages.containsKey("dialog.about.header")
+                ? messages.getString("dialog.about.header")
+                : "NatMP3");
+        alert.setContentText(messages.containsKey("dialog.about.content")
+                ? messages.getString("dialog.about.content")
+                : "NatMP3 - Multimedia Converter");
+        Stage owner = mainScene != null && mainScene.getWindow() instanceof Stage s
+                ? s
+                : (Stage) inputArea.getConvertButton().getScene().getWindow();
+        centerDialog(owner, alert);
+        alert.showAndWait();
     }
 
     /**

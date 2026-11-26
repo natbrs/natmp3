@@ -1,11 +1,16 @@
 /* TextField & ComboBox base */
-.text-field, .combo-box {
+.text-field,
+.combo-box {
     -fx-background-radius: 0;
     -fx-border-radius: 0;
 }
 
 /* Generic buttons */
-.button.convert { -fx-background-radius: 0; -fx-border-radius: 0; }
+.button.convert {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
 .button.paste-url {
     -fx-background-radius: 0;
     -fx-border-radius: 0;
@@ -14,7 +19,10 @@
     -fx-max-width: Infinity;
     -fx-min-height: 36px;
 }
-.button.broom, .button.settings {
+
+.button.broom,
+.button.settings,
+.button.help {
     -fx-font-size: 12px;
     -fx-background-radius: 4;
     -fx-border-radius: 4;
@@ -24,7 +32,10 @@
     -fx-max-width: 22px;
     -fx-max-height: 22px;
 }
-.button.settings { -fx-translate-x: 0; }
+
+.button.settings {
+    -fx-translate-x: 0;
+}
 
 .folder-btn {
     -fx-background-color: transparent;
@@ -35,9 +46,15 @@
     -fx-max-width: 28px;
     -fx-max-height: 28px;
 }
-.folder-btn .ikonli-font-icon.folder-icon { -fx-icon-size: 22px; }
+
+.folder-btn .ikonli-font-icon.folder-icon {
+    -fx-icon-size: 22px;
+}
+
 .folder-btn:hover .ikonli-font-icon.folder-icon,
-.retry-btn:hover .ikonli-font-icon.retry-icon { -fx-icon-color: rgb(72,72,72); }
+.retry-btn:hover .ikonli-font-icon.retry-icon {
+    -fx-icon-color: rgb(72, 72, 72);
+}
 
 .retry-btn {
     -fx-background-color: transparent;
@@ -48,5 +65,11 @@
     -fx-max-width: 36px;
     -fx-max-height: 36px;
 }
-.retry-btn .ikonli-font-icon.retry-icon { -fx-icon-size: 18px; }
-.error-icon { -fx-icon-size: 22px !important; }
+
+.retry-btn .ikonli-font-icon.retry-icon {
+    -fx-icon-size: 18px;
+}
+
+.error-icon {
+    -fx-icon-size: 22px !important;
+}
