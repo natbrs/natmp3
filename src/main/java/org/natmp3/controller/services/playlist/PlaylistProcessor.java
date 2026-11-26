@@ -2,6 +2,7 @@ package org.natmp3.controller.services.playlist;
 
 import org.json.JSONObject;
 import org.natmp3.config.BinaryExtractor;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
@@ -39,7 +40,7 @@ public class PlaylistProcessor {
         ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
         args.add(playlistUrl);
 
-        ProcessBuilder pb = new ProcessBuilder(args);
+        ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
         pb.redirectErrorStream(true);
         Process process = pb.start();
         return readPlaylistOutput(process);
@@ -99,7 +100,7 @@ public class PlaylistProcessor {
             ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
             args.add(playlistUrl);
 
-            ProcessBuilder pb = new ProcessBuilder(args);
+            ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
             pb.redirectErrorStream(true);
             Process process = pb.start();
 

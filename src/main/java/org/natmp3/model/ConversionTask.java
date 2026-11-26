@@ -458,6 +458,7 @@ public class ConversionTask {
      * @throws InterruptedException - Wait interrupted
      */
     private boolean executeProcess(ProcessBuilder processBuilder) throws IOException, InterruptedException {
+        org.natmp3.config.UserDirs.applyUserEnvironment(processBuilder);
         processBuilder.redirectErrorStream(true);
         processBuilder.environment().put("PYTHONIOENCODING", "utf-8");
         processBuilder.environment().put("PYTHONUTF8", "1");

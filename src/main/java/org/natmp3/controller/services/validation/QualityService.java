@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 import java.util.concurrent.TimeUnit;
 
 import org.natmp3.config.BinaryExtractor;
+import org.natmp3.config.UserDirs;
 
 /**
  * QualityService provides utilities for handling video quality selections.
@@ -108,7 +109,7 @@ public class QualityService {
             args.add("%(formats.:.{height,vcodec})j");
             args.add(url);
 
-            ProcessBuilder pb = new ProcessBuilder(args);
+            ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
             pb.redirectErrorStream(true);
             Process p = pb.start();
 
