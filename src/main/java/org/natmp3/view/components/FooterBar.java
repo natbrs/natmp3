@@ -47,6 +47,9 @@ public class FooterBar {
     private final Button settingsButton;
     private final ContextMenu broomMenu;
     private final ContextMenu settingsMenu;
+    private final Runnable openAboutAction;
+    private final Button helpButton;
+    private final ContextMenu helpMenu;
 
     /**
      * Constructor for FooterBar
@@ -58,19 +61,22 @@ public class FooterBar {
      */
     public FooterBar(ConverterController converterController, Stage primaryStage,
             BiConsumer<Stage, Dialog<?>> centerDialogFunction,
-            Runnable openPreferencesAction) {
+            Runnable openPreferencesAction, Runnable openAboutAction) {
         this.converterController = converterController;
         this.primaryStage = primaryStage;
         this.centerDialogFunction = centerDialogFunction;
         this.openPreferencesAction = openPreferencesAction;
+        this.openAboutAction = openAboutAction;
 
         // Create context menus
         broomMenu = createBroomMenu();
         settingsMenu = createSettingsMenu();
+        helpMenu = createHelpMenu();
 
         // Create buttons using the menus
         broomButton = createBroomButton();
         settingsButton = createSettingsButton();
+        helpButton = createHelpButton();
 
         footer = createFooter();
     }
@@ -178,6 +184,61 @@ public class FooterBar {
         button.setTooltip(new Tooltip("Settings"));
         button.setOnAction(event -> settingsMenu.show(button, Side.TOP, 0, 0));
         return button;
+    }
+
+    /**
+     * Creates the help button with its context menu.
+     * 
+     * @return Button the help button
+     */
+    private ContextMenu createHelpMenu() {
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        ContextMenu menu = new ContextMenu();
+        menu.getStyleClass().add("help-menu");
+        MenuItem aboutItem = new MenuItem(msg(messages, "menu.context.about", "About"));
+        aboutItem.setOnAction(event -> handleAbout());
+        menu.getItems().add(aboutItem);
+        DialogUtils.constrainToStage(menu, primaryStage);
+        return menu;
+    }
+
+    /**
+     * Creates the help button with its context menu.
+     * 
+     * @return Button the help button
+     */
+    private Button createHelpButton() {
+        Button button = new Button();
+        button.setGraphic(new FontIcon("fas-question-circle"));
+        button.getStyleClass().add("help");
+        button.setOnAction(event -> helpMenu.show(button, Side.TOP, 0, 0));
+        return button;
+    }
+
+    /**
+     * Handles the "About" action, displaying the about dialog.
+     */
+    private void handleAbout() {
+        if (openAboutAction != null) {
+            openAboutAction.run();
+            return;
+        }
+        ResourceBundle messages = LanguageConfig.getInstance().getResources();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(msg(messages, "dialog.about.title", "About"));
+        alert.setHeaderText(msg(messages, "dialog.about.header", "NatMP3"));
+        alert.setContentText(msg(messages, "dialog.about.content", "NatMP3 - Multimedia Converter"));
+        if (primaryStage != null) {
+            alert.initOwner(primaryStage);
+        }
+        DialogUtils.applyTheme(alert);
+        if (centerDialogFunction != null) {
+            centerDialogFunction.accept(primaryStage, alert);
+        } else {
+            DialogUtils.showCenteredAlert(alert);
+            return;
+        }
+        alert.showAndWait();
     }
 
     /**
@@ -459,7 +520,7 @@ public class FooterBar {
      * @return HBox - The footer layout
      */
     private HBox createFooter() {
-        HBox leftControls = new HBox(2, broomButton, settingsButton);
+        HBox leftControls = new HBox(2, broomButton, settingsButton, helpButton);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 

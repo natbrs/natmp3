@@ -25,6 +25,7 @@ public class ViewComponent {
     private final String downloadDirectory;
     private final BiConsumer<Stage, Dialog<?>> centerDialogFunction;
     private final Runnable openPreferencesAction;
+    private final Runnable openAboutAction;
 
     private FilterBar filterBar;
     private FooterBar footerBar;
@@ -43,12 +44,13 @@ public class ViewComponent {
      */
     public ViewComponent(ConverterController converterController, Stage primaryStage,
             String downloadDirectory, BiConsumer<Stage, Dialog<?>> centerDialogFunction,
-            Runnable openPreferencesAction) {
+            Runnable openPreferencesAction, Runnable openAboutAction) {
         this.converterController = converterController;
         this.primaryStage = primaryStage;
         this.downloadDirectory = downloadDirectory;
         this.centerDialogFunction = centerDialogFunction;
         this.openPreferencesAction = openPreferencesAction;
+        this.openAboutAction = openAboutAction;
     }
 
     /**
@@ -88,7 +90,8 @@ public class ViewComponent {
                     (requested, adjusted) -> QualityAdjustDialog.confirm(primaryStage, requested, adjusted));
 
             // Create FooterBar
-            footerBar = new FooterBar(converterController, primaryStage, centerDialogFunction, openPreferencesAction);
+            this.footerBar = new FooterBar(converterController, primaryStage, centerDialogFunction,
+                    openPreferencesAction, openAboutAction);
 
             // Create ConversionHandler
             conversionHandler = new ConversionHandler(converterController, downloadDirectory, centerDialogFunction);
@@ -150,10 +153,7 @@ public class ViewComponent {
 
     // Getters
     public FilterBar getFilterBar() { return filterBar; }
-
     public FooterBar getFooterBar() { return footerBar; }
-
     public ConversionHandler getConversionHandler() { return conversionHandler; }
-
     public ListView<ConversionEntry> getHistoryListView() { return historyListView; }
 }
