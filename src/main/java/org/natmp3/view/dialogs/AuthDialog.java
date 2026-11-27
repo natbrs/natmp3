@@ -104,6 +104,11 @@ public final class AuthDialog {
             return false;
         }
 
+        if (lower.contains("[errno 13]") || lower.contains("[errno 5]")
+                || lower.contains("cannot write video metadata to json file")) {
+            return false;
+        }
+
         boolean explicitAuthFailure = lower.contains("private video")
                 || lower.contains("this video is private")
                 || lower.contains("private track")
@@ -116,6 +121,7 @@ public final class AuthDialog {
                 || lower.contains("members-only")
                 || lower.contains("only available to members")
                 || lower.contains("permission denied")
+                || lower.contains("the caller does not have permission")
                 || (lower.contains("error:")
                         && (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized")
                                 || lower.contains("forbidden") || lower.contains("address is blocked")))
