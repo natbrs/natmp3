@@ -118,6 +118,10 @@ public class MetadataService {
             if (entry.getFilePath() != null && !entry.getFilePath().equals(filePath)) {
                 return;
             }
+            entry.setStageKey("status.stage.metadata");
+            entry.setDownloadSpeed(null);
+            entry.setEta(null);
+            refreshEntryNowAndSoon(entry);
 
             Path path = Paths.get(filePath);
             Path parentDir = path.getParent();
@@ -201,7 +205,7 @@ public class MetadataService {
                         coverArtService.embedThumbnailIntoAudio(entry.getFilePath(), thumb, entry);
                     }
                 }
-
+                entry.clearStageState();
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
                 String resolvedSize = FileSize.sizeForPath(entry.getFilePath());
@@ -241,6 +245,7 @@ public class MetadataService {
                         coverArtService.embedThumbnailIntoAudio(entry.getFilePath(), thumb, entry);
                     }
                 }
+                entry.clearStageState();
                 entry.setProgress(100.0);
                 entry.setCompleted(true);
 
@@ -262,13 +267,15 @@ public class MetadataService {
     private static boolean isPlaceholderTitle(String title) {
         if (title == null || title.isBlank())
             return true;
+        String normalized = title.trim().toLowerCase().replaceAll("\\.+$", "");
         String loading;
         try {
             loading = LanguageConfig.getInstance().getString("status.loading");
         } catch (Exception e) {
-            loading = "Loading...";
+            loading = "Loading";
         }
-        return title.equalsIgnoreCase(loading) || title.equalsIgnoreCase("Loading...");
+        String normalizedLoading = loading.trim().toLowerCase().replaceAll("\\.+$", "");
+        return normalized.equals(normalizedLoading) || normalized.equals("loading");
     }
 
     /**
@@ -282,6 +289,7 @@ public class MetadataService {
         Platform.runLater(() -> {
             entry.setErrorCode(EntryError.NO_METADATA);
             entry.setTitle(message("error.no_metadata", "ERROR: No metadata"));
+            entry.clearStageState();
             entry.setCompleted(true);
             entry.setProgress(100.0);
             refreshEntry(entry);
@@ -305,6 +313,7 @@ public class MetadataService {
             entry.setErrorCode(EntryError.PROCESSING_FAILED);
             entry.setErrorLog(detail);
             entry.setTitle(message("error.processing_failed", "ERROR: Processing failed"));
+            entry.clearStageState();
             entry.setCompleted(true);
             entry.setProgress(100.0);
             refreshEntry(entry);

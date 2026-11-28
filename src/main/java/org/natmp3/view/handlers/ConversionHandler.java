@@ -215,8 +215,9 @@ public class ConversionHandler {
             }
         } else if (result == PlaylistDialog.Result.ONE) {
             String singleUrl = resolveSingleItemFromPlaylist(youtubeUrl);
-            if (singleUrl == null || singleUrl.isBlank()) {
-                singleUrl = removePlaylistParameters(youtubeUrl);
+            if (singleUrl == null || singleUrl.isBlank() || urlValidator.isPlaylistUrl(singleUrl)) {
+                converterController.failPlaylistExtraction(youtubeUrl, audioFormat, quality);
+                return;
             }
             if (isVideoFormat) {
                 converterController.convertToMediaSingle(singleUrl, downloadDirectory, audioFormat, quality);
@@ -253,24 +254,6 @@ public class ConversionHandler {
             System.out.println("[ConversionHandler] Could not resolve first playlist item: " + e.getMessage());
         }
         return null;
-    }
-
-    /**
-     * Removes playlist parameters to convert only a single video.
-     *
-     * @param url - Original playlist URL
-     * @return URL without playlist parameters
-     */
-    private String removePlaylistParameters(String url) {
-        if (url.contains("youtube.com")) {
-            if (url.contains("&list=")) {
-                url = url.substring(0, url.indexOf("&list="));
-            }
-            if (url.contains("?list=")) {
-                url = url.substring(0, url.indexOf("?list="));
-            }
-        }
-        return url;
     }
 
     /**

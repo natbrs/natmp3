@@ -7,6 +7,9 @@ public class ConversionEntry{
     private String album;
     private String thumbnail;
     private double progress;
+    private String stageKey;
+    private String downloadSpeed;
+    private String eta;
     private boolean isCompleted;
     private String filePath;
     private String year;
@@ -49,6 +52,13 @@ public class ConversionEntry{
     public void setThumbnail(String thumbnail) { this.thumbnail = thumbnail; }
     public double getProgress() { return progress; }
     public void setProgress(double progress) { this.progress = progress; }
+    public String getDownloadSpeed() { return downloadSpeed; }
+    public void setDownloadSpeed(String downloadSpeed) { this.downloadSpeed = downloadSpeed; }
+    public String getEta() { return eta; }
+    public void setEta(String eta) { this.eta = eta; }
+    public String getStageKey() { return stageKey; } 
+    public void setStageKey(String stageKey) { this.stageKey = stageKey; }
+    public void clearStageState() { this.stageKey = null; this.downloadSpeed = null; this.eta = null; }
     public boolean isCompleted() { return isCompleted; }
     public void setCompleted(boolean completed) { isCompleted = completed; }
     public String getFilePath() { return filePath; }

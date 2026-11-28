@@ -19,6 +19,7 @@ import org.natmp3.view.cells.error.CellErrorView;
 import org.natmp3.view.cells.menu.CellContextMenu;
 import org.natmp3.view.cells.metadata.CellMetadataCommitter;
 import org.natmp3.view.cells.render.CellRenderer;
+import org.natmp3.view.cells.support.LoadingDots;
 import org.natmp3.view.dialogs.EditMetadataDialog;
 import org.natmp3.view.utils.MetadataEditor;
 
@@ -38,6 +39,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
     private final CellMetadataCommitter metadataCommitter;
     private final CellMetadataCommitter.ViewParts metadataViewParts;
     private final Stage primaryStage;
+    private final LoadingDots loadingDots;
 
     private final CellErrorView errorView = new CellErrorView();
 
@@ -93,7 +95,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
                 ui.albumValue,
                 ui.yearValue,
                 ui.genreValue);
-
+        this.loadingDots = new LoadingDots(ui.loadingLabel);
         this.actions = new CellActions(
                 converterController,
                 () -> getScene() != null ? (Stage) getScene().getWindow() : primaryStage,
@@ -237,8 +239,33 @@ public class ConversionCell extends ListCell<ConversionEntry> {
             return;
         }
         errorView.clear();
-        ui.loadingLabel.setText(messages.getString("status.loading"));
+        loadingDots.setBaseText(resolveStageBaseText(item, messages));
         showProgressLayout(item);
+        loadingDots.start();
+    }
+
+    /**
+     * Resolves the base text for the loading stage of the conversion entry.
+     *
+     * @param item     - Conversion entry
+     * @param messages - Resource bundle for localized messages
+     * @return The resolved base text for the loading stage.
+     */
+    private String resolveStageBaseText(ConversionEntry item, ResourceBundle messages) {
+        String fallback = (messages != null && messages.containsKey("status.loading"))
+                ? messages.getString("status.loading")
+                : "Loading...";
+        if (messages == null || item == null) {
+            return fallback;
+        }
+        String key = item.getStageKey();
+        if (key != null && !key.isBlank() && messages.containsKey(key)) {
+            String val = messages.getString(key);
+            if (val != null && !val.isBlank()) {
+                return val;
+            }
+        }
+        return fallback;
     }
 
     /**
@@ -305,7 +332,7 @@ public class ConversionCell extends ListCell<ConversionEntry> {
     private void applyI18n(ResourceBundle messages) {
         if (messages == null)
             return;
-        ui.loadingLabel.setText(messages.getString("status.loading"));
+        loadingDots.setBaseText(resolveStageBaseText(getItem(), messages));
         ui.openFolderButton.setTooltip(new Tooltip(messages.getString("tooltip.open_folder")));
         updateContextMenuLabels(messages);
     }
