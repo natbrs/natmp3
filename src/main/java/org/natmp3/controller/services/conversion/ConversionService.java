@@ -36,6 +36,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,6 +74,11 @@ public class ConversionService {
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
+
+    // Pattern to extract download progress details from yt-dlp output
+    private static final Pattern PROGRESS_DETAIL_PATTERN = Pattern.compile(
+            "\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%(?:\\s+of\\s+[^\\s]+)?(?:\\s+at\\s+([^\\s]+(?:\\s*/s)?))?(?:\\s+ETA\\s+([0-9:]+|Unknown))?",
+            Pattern.CASE_INSENSITIVE);
 
     // Batch conversion state
     private int pendingBatchConversions = 0;
@@ -204,7 +210,7 @@ public class ConversionService {
             System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
             isBatch = false;
             pendingBatchConversions = 0;
-            updateStatus("Error: " + (e.getMessage() != null ? e.getMessage() : "Playlist processing failed."));
+            reportPlaylistFailure(playlistUrl, audioFormat, quality, e.getMessage());
         }
     }
 
@@ -236,8 +242,50 @@ public class ConversionService {
             System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
             isBatch = false;
             pendingBatchConversions = 0;
-            updateStatus("Error: " + (e.getMessage() != null ? e.getMessage() : "Playlist processing failed."));
+            reportPlaylistFailure(playlistUrl, format, quality, e.getMessage());
         }
+    }
+
+    /**
+     * Reports a failure for a playlist conversion attempt.
+     * 
+     * @param url     - Playlist URL
+     * @param format  - Media format
+     * @param quality - Quality setting
+     * @param message - Error message describing the failure
+     */
+    public void reportPlaylistFailure(String url, String format, String quality, String message) {
+        String raw = (message != null && !message.isBlank()) ? message.trim() : "Playlist processing failed.";
+        String text = raw.regionMatches(true, 0, "ERROR:", 0, 6) ? raw : "ERROR: " + raw;
+
+        ConversionEntry entry = createAndRegisterEntry(url, format, quality);
+        entry.setErrorCode(EntryError.CONVERSION_FAILED);
+        entry.setTitle(text);
+        entry.setFilePath(null);
+        entry.setProgress(0);
+        entry.setCompleted(true);
+
+        String body = text;
+        if (url != null && !url.isBlank()) {
+            body = "URL: " + url + System.lineSeparator() + System.lineSeparator() + text;
+        }
+        entry.setErrorLog(body);
+
+        try {
+            String baseName = "playlist_" + System.currentTimeMillis();
+            synchronized (HistoryManager.ERROR_LOG_LOCK) {
+                Path dir = HistoryManager.ERROR_LOG_DIRECTORY;
+                Files.createDirectories(dir);
+                Path file = dir.resolve(baseName + ".log");
+                Files.write(file, body.getBytes());
+                entry.setErrorLogPath(file.toString());
+            }
+        } catch (Exception e) {
+            System.err.println("[ConversionService] Could not save playlist error log: " + e.getMessage());
+        }
+
+        updateStatus("Failed: " + text);
+        historyService.updateHistoryAndSave(entry);
     }
 
     /**
@@ -318,6 +366,9 @@ public class ConversionService {
                         }
                     }
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
+                        entry.setStageKey("status.stage.metadata");
+                        entry.setDownloadSpeed(null);
+                        entry.setEta(null);
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
                 } catch (Exception ignored) {
@@ -397,6 +448,7 @@ public class ConversionService {
                 if (entry.getErrorCode() != EntryError.CANCELLED) {
                     entry.setCompleted(true);
                 }
+                entry.clearStageState();
                 int idx = conversionHistory.indexOf(entry);
                 if (idx >= 0) {
                     conversionHistory.remove(idx);
@@ -462,6 +514,7 @@ public class ConversionService {
         entry.setErrorCode(EntryError.CANCELLED);
         entry.setFilePath(null);
         entry.setProgress(0.0);
+        entry.clearStageState();
         entry.setCompleted(true);
         String cancelMessage = LanguageConfig.getInstance().getString("error.cancelled");
         entry.setTitle(cancelMessage != null && !cancelMessage.isBlank()
@@ -534,6 +587,15 @@ public class ConversionService {
             String path = outputLine.substring("[ExtractAudio] Destination: ".length()).trim();
             updateEntryOutputState(entry, path);
         }
+        if (outputLine.contains("[ExtractAudio]")) {
+            entry.setStageKey("status.stage.extracting");
+            entry.setDownloadSpeed(null);
+            entry.setEta(null);
+            Platform.runLater(() -> {
+                if (historyListView != null)
+                    historyListView.refresh();
+            });
+        }
         if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
         }
@@ -583,6 +645,9 @@ public class ConversionService {
                     String ext = MediaFileHelper.getFileExtension(dest);
                     if (ext != null && !ext.isBlank()) {
                         entry.setFormat(ext);
+                        entry.setStageKey("status.stage.converting");
+                        entry.setDownloadSpeed(null);
+                        entry.setEta(null);
                     }
 
                     Platform.runLater(() -> {
@@ -601,6 +666,9 @@ public class ConversionService {
                 String dest = outputLine.substring(idx + "Destination:".length()).trim();
                 if (!dest.isBlank()) {
                     updateEntryOutputState(entry, dest);
+                    entry.setStageKey("status.stage.converting");
+                    entry.setDownloadSpeed(null);
+                    entry.setEta(null);
                 }
             }
         }
@@ -628,6 +696,9 @@ public class ConversionService {
                 // later.
                 if (!isAviOrMov(format)) {
                     updateEntryOutputState(entry, dest);
+                    entry.setStageKey("status.stage.merging");
+                    entry.setDownloadSpeed(null);
+                    entry.setEta(null);
                 }
             }
         }
@@ -756,6 +827,7 @@ public class ConversionService {
             entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
             entry.setFormat(freshFormat);
             entry.setQuality(freshQuality);
+            entry.setStageKey("status.stage.starting");
             Platform.runLater(() -> {
                 if (historyListView != null)
                     historyListView.refresh();
@@ -810,6 +882,7 @@ public class ConversionService {
         entry.setTitle(LanguageConfig.getInstance().getString("status.loading"));
         entry.setFormat(format);
         entry.setQuality(quality);
+        entry.setStageKey("status.stage.starting");
 
         Platform.runLater(() -> {
             if (historyListView != null)
@@ -1138,6 +1211,7 @@ public class ConversionService {
         ConversionEntry entry = new ConversionEntry(url);
         entry.setFormat(format);
         entry.setQuality(quality);
+        entry.setStageKey("status.stage.starting");
 
         if (entry.getComment() == null || entry.getComment().isBlank()) {
             entry.setComment(entry.getYoutubeUrl());
@@ -1160,17 +1234,37 @@ public class ConversionService {
      * @param entry      - Conversion entry
      */
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
-        Pattern PROGRESS_PATTERN = Pattern.compile("\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%");
-        Matcher progressMatcher = PROGRESS_PATTERN.matcher(outputLine);
-        if (progressMatcher.find()) {
-            double progress = Double.parseDouble(progressMatcher.group(1));
-            double last = entry.getProgress();
-            if (progress != last) {
-                Platform.runLater(() -> {
-                    entry.setProgress(progress);
-                    historyService.updateHistoryAndSave(entry);
-                });
-            }
+        if (outputLine == null || entry == null)
+            return;
+        Matcher matcher = PROGRESS_DETAIL_PATTERN.matcher(outputLine);
+        if (!matcher.find())
+            return;
+
+        double progress = Double.parseDouble(matcher.group(1));
+        String rawSpeed = matcher.group(2);
+        String rawEta = matcher.group(3);
+
+        String speed = (rawSpeed != null && !rawSpeed.isBlank()
+                && !rawSpeed.toLowerCase().contains("unknown"))
+                        ? rawSpeed.trim()
+                        : null;
+        String eta = (rawEta != null && !rawEta.isBlank()
+                && !rawEta.equalsIgnoreCase("Unknown"))
+                        ? rawEta.trim()
+                        : null;
+
+        double lastProgress = entry.getProgress();
+        boolean speedChanged = !Objects.equals(speed, entry.getDownloadSpeed());
+        boolean etaChanged = !Objects.equals(eta, entry.getEta());
+
+        if (progress != lastProgress || speedChanged || etaChanged) {
+            Platform.runLater(() -> {
+                entry.setProgress(progress);
+                entry.setDownloadSpeed(speed);
+                entry.setEta(eta);
+                entry.setStageKey("status.stage.downloading");
+                historyService.updateHistoryAndSave(entry);
+            });
         }
     }
 

@@ -14,7 +14,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+
+import java.util.ResourceBundle;
+
 import org.kordamp.ikonli.javafx.FontIcon;
+import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.models.MediaPlatform;
 import org.natmp3.controller.services.validation.PlatformResolver;
@@ -28,7 +32,8 @@ import org.natmp3.view.utils.MetadataText;
 import org.natmp3.view.utils.PlatformIconProvider;
 
 /**
- * CellRenderer is responsible for rendering the UI components of a cell in the list view.
+ * CellRenderer is responsible for rendering the UI components of a cell in the
+ * list view.
  */
 public final class CellRenderer {
 
@@ -150,11 +155,12 @@ public final class CellRenderer {
     }
 
     /**
-     * Constructs a CellRenderer with the specified UI parts and default platform resolver and icon provider.
+     * Constructs a CellRenderer with the specified UI parts and default platform
+     * resolver and icon provider.
      *
-     * @param ui - The UI components for the cell
+     * @param ui               - The UI components for the cell
      * @param platformResolver - The platform resolver to use
-     * @param iconProvider - The platform icon provider to use
+     * @param iconProvider     - The platform icon provider to use
      */
     public CellRenderer(Parts ui, PlatformResolver platformResolver, PlatformIconProvider iconProvider) {
         this.ui = ui;
@@ -170,7 +176,8 @@ public final class CellRenderer {
      * @param item - The conversion entry containing the data
      */
     public void renderNormal(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null) return;
+        if (cell == null || item == null)
+            return;
 
         final double leftColWidth = 174;
         final double leftLabelMax = 150;
@@ -372,7 +379,8 @@ public final class CellRenderer {
      * @param item - The ConversionEntry to render
      */
     public void renderProgress(ListCell<?> cell, ConversionEntry item) {
-        if (cell == null || item == null) return;
+        if (cell == null || item == null)
+            return;
 
         double percent = item.getProgress();
         ui.progressBar.setProgress(percent / 100.0);
@@ -382,6 +390,21 @@ public final class CellRenderer {
         ui.progressBar.setMaxHeight(13);
         ui.progressBar.setMaxWidth(Double.MAX_VALUE);
 
+        StringBuilder info = new StringBuilder(String.format("%.0f%%", percent));
+
+        String speed = item.getDownloadSpeed();
+        if (speed != null && !speed.isBlank()) {
+            info.append(" - ").append(speed);
+        }
+
+        String eta = item.getEta();
+        if (eta != null && !eta.isBlank()) {
+            String etaPrefix = resolveEtaLabel();
+            info.append(" - ").append(etaPrefix).append(" ").append(eta);
+        }
+
+        ui.percentLabel.setText(info.toString());
+        ui.percentLabel.setAlignment(Pos.CENTER);
         HBox loadingBox = new HBox(ui.loadingLabel);
         loadingBox.setAlignment(Pos.CENTER);
         loadingBox.setMinHeight(50);
@@ -406,12 +429,32 @@ public final class CellRenderer {
     }
 
     /**
+     * Resolves the ETA label from the resource bundle or returns a default value.
+     *
+     * @return The localized ETA label or "ETA" if not found
+     */
+    private static String resolveEtaLabel() {
+        try {
+            ResourceBundle messages = LanguageConfig.getInstance().getResources();
+            if (messages != null && messages.containsKey("progress.eta")) {
+                String value = messages.getString("progress.eta");
+                if (value != null && !value.isBlank()) {
+                    return value.trim();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "ETA";
+    }
+
+    /**
      * Renders the cell in an empty state, clearing any graphics.
      *
      * @param cell - The ListCell to clear
      */
     public void renderEmpty(ListCell<?> cell) {
-        if (cell == null) return;
+        if (cell == null)
+            return;
         cell.setGraphic(null);
     }
 
@@ -419,12 +462,13 @@ public final class CellRenderer {
      * Sets the label text with ellipsis if it exceeds the maximum width and adds a
      * tooltip with the full text.
      *
-     * @param label - The Label to set
+     * @param label    - The Label to set
      * @param fullText - The full text to display
      * @param maxWidth - The maximum width of the label
      */
     private static void setEllipsized(Label label, String fullText, double maxWidth, int maxChars) {
-        if (label == null) return;
+        if (label == null)
+            return;
 
         String text = fullText != null ? fullText : "";
         label.setWrapText(false);

@@ -339,6 +339,18 @@ public class ConverterController {
     }
 
     /**
+     * Fail the extraction of a playlist when no single track can be resolved
+     * 
+     * @param url     - Playlist URL
+     * @param format  - Media format
+     * @param quality - Quality setting
+     */
+    public void failPlaylistExtraction(String url, String format, String quality) {
+        conversionService.reportPlaylistFailure(url, format, quality,
+                "Could not resolve a single track from this playlist.");
+    }
+
+    /**
      * Shutdown the controller services
      */
     public void shutdown() {
