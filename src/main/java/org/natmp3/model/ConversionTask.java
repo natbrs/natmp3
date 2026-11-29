@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.media.MediaFileHelper;
@@ -32,6 +33,7 @@ import org.natmp3.config.LanguageConfig;
  * ConversionTask class to handle individual conversion tasks.
  */
 public class ConversionTask {
+    private static final AtomicLong LAST_RUN_TOKEN = new AtomicLong();
     private String youtubeUrl;
     private String outputPath;
     private String status;
@@ -80,7 +82,7 @@ public class ConversionTask {
         this.audioFormat = audioFormat;
         this.quality = quality;
         this.status = "Pending";
-        this.runToken = String.valueOf(System.currentTimeMillis());
+        this.runToken = nextRunToken();
         this.outputConsumer = outputConsumer;
         this.croppedThumbnailPath = croppedThumbnailPath;
         this.fixedOutputTemplate = fixedOutputTemplate;
@@ -196,7 +198,7 @@ public class ConversionTask {
                 : "Best";
 
         if (this.runToken == null || this.runToken.isBlank()) {
-            this.runToken = String.valueOf(System.currentTimeMillis());
+            this.runToken = nextRunToken();
         }
         String runToken = this.runToken;
         // avoids collision between mp4 vs mkv etc (same URL + same quality)
@@ -497,6 +499,9 @@ public class ConversionTask {
                 if (line.contains("[download] Destination:")) {
                     String dest = line.substring(line.indexOf("[download] Destination:") + 23).trim();
                     lastOutputFile = dest;
+                } else if (line.contains("[ExtractAudio] Destination:")) {
+                    lastOutputFile = line.substring(line.indexOf("[ExtractAudio] Destination:")
+                            + "[ExtractAudio] Destination:".length()).trim();
                 } else if (line.contains("Writing video metadata as JSON to:")) {
                     String jsonPath = line.substring(line.indexOf("Writing video metadata as JSON to:") + 34).trim();
                     // Replace .info.json with the final chosen video/audio extension
@@ -531,6 +536,15 @@ public class ConversionTask {
             return false;
         }
 
+        return completeSuccessfulProcess();
+    }
+
+    /**
+     * Completes the process successfully if a usable output file is found.
+     *
+     * @return true if the process completed successfully, false otherwise.
+     */
+    boolean completeSuccessfulProcess() {
         File usable = findUsableOutputCandidate();
         if (usable != null) {
             lastOutputFile = usable.getAbsolutePath();
@@ -539,12 +553,10 @@ public class ConversionTask {
             return true;
         }
 
-        if (lastOutputFile != null && !lastOutputFile.isBlank()) {
-            MediaFileHelper.cleanupTempSidecarsOnly(lastOutputFile);
-        }
-        MediaFileHelper.cleanupTempRunTokenArtifacts(this.runToken);
-
-        return true;
+        String message = "ERROR: yt-dlp completed without producing a usable output file for this conversion.";
+        logBuilder.append(message).append("\n");
+        System.err.println("[ConversionTask] " + message);
+        return false;
     }
 
     /**
@@ -565,7 +577,7 @@ public class ConversionTask {
             if (lastOutputFile != null && !lastOutputFile.isBlank()) {
                 File f = new File(lastOutputFile);
                 String lowerName = f.getName().toLowerCase();
-                boolean rightExtension = lowerName.endsWith("." + ext);
+                boolean rightExtension = matchesOutputExtension(lowerName, ext);
                 boolean intermediate = lowerName.matches(".*\\.f\\d+\\..+");
                 if (rightExtension && !intermediate && isUsableOutputFile(f) && belongsToThisRun(f))
                     return f;
@@ -583,7 +595,7 @@ public class ConversionTask {
                     return false;
                 if (lower.matches(".*\\.f\\d+\\..+"))
                     return false;
-                return lower.endsWith("." + ext);
+                return matchesOutputExtension(lower, ext);
             });
             if (files == null || files.length == 0)
                 return null;
@@ -599,6 +611,20 @@ public class ConversionTask {
     }
 
     /**
+     * Checks if the given file name matches the expected output extension for the
+     * specified format.
+     *
+     * @param lowerName - The lowercased file name to check.
+     * @param format    - The desired output format.
+     * @return true if the file name matches the expected extension, false
+     *         otherwise.
+     */
+    private static boolean matchesOutputExtension(String lowerName, String format) {
+        return lowerName.endsWith("." + format)
+                || ("aac".equals(format) && lowerName.endsWith(".m4a"));
+    }
+
+    /**
      * Only files produced by this conversion may count as its output; without this,
      * a file left
      * by an earlier conversion in the same folder made a failed run look
@@ -611,9 +637,21 @@ public class ConversionTask {
             return false;
         boolean customTemplate = fixedOutputTemplate != null && !fixedOutputTemplate.isBlank();
         if (!customTemplate) {
-            return runToken != null && f.getName().contains(runToken);
+            return runToken != null && f.getName().contains("_" + runToken + ".");
         }
-        return startedAtMs <= 0 || f.lastModified() >= startedAtMs - 2000L;
+        String stem = getFixedOutputStem();
+        return stem != null && f.getName().startsWith(stem + ".")
+                && (startedAtMs <= 0 || f.lastModified() >= startedAtMs - 2000L);
+    }
+
+    /**
+     * Generates the next unique run token.
+     *
+     * @return A string representing the next run token.
+     */
+    private static String nextRunToken() {
+        return Long
+                .toString(LAST_RUN_TOKEN.updateAndGet(previous -> Math.max(System.currentTimeMillis(), previous + 1)));
     }
 
     /**

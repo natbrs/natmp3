@@ -334,8 +334,8 @@ public final class CellPartsFactory {
         Label percentLabel = new Label();
         percentLabel.getStyleClass().add("percent-label");
         percentLabel.setMouseTransparent(true);
+        percentLabel.setAlignment(Pos.CENTER);
         percentLabel.setEllipsisString("...");
-        percentLabel.setMaxWidth(Double.MAX_VALUE);
 
         Label loadingLabel = new Label(loading);
 

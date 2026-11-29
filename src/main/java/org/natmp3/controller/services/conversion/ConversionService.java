@@ -77,8 +77,11 @@ public class ConversionService {
 
     // Pattern to extract download progress details from yt-dlp output
     private static final Pattern PROGRESS_DETAIL_PATTERN = Pattern.compile(
-            "\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%(?:\\s+of\\s+[^\\s]+)?(?:\\s+at\\s+([^\\s]+(?:\\s*/s)?))?(?:\\s+ETA\\s+([0-9:]+|Unknown))?",
-            Pattern.CASE_INSENSITIVE);
+            "\\[download\\]\\s+(\\d+(?:\\.\\d+)?)%", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROGRESS_SPEED_PATTERN = Pattern.compile(
+            "\\bat\\s+(\\S+(?:\\s*B/s)?)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROGRESS_ETA_PATTERN = Pattern.compile(
+            "\\bETA\\s+([0-9:]+|Unknown)", Pattern.CASE_INSENSITIVE);
 
     // Batch conversion state
     private int pendingBatchConversions = 0;
@@ -352,23 +355,12 @@ public class ConversionService {
                 applyCancelledState(entry);
             } else if (success) {
                 try {
-                    String format = ConversionDuplicator.detectFormatFromEntry(entry);
                     String verified = task.getLastOutputFile();
-                    boolean currentIsReal = entry.getFilePath() != null
-                            && !entry.getFilePath().isBlank()
-                            && new File(entry.getFilePath()).isFile();
-                    if (!currentIsReal && verified != null && new File(verified).isFile()) {
+                    if (verified != null && new File(verified).isFile()) {
                         updateEntryOutputState(entry, verified);
-                    } else if (entry.getFilePath() == null || entry.getFilePath().isBlank()) {
-                        String candidate = MediaFileHelper.findMostRecentFile(task.getOutputPath(), format);
-                        if (candidate != null) {
-                            entry.setFilePath(candidate);
-                        }
                     }
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
-                        entry.setStageKey("status.stage.metadata");
-                        entry.setDownloadSpeed(null);
-                        entry.setEta(null);
+                        updateStage(entry, "status.stage.metadata");
                         metadataService.processMetadataInBackground(entry.getFilePath(), entry, task.getOutputPath());
                     }
                 } catch (Exception ignored) {
@@ -588,13 +580,7 @@ public class ConversionService {
             updateEntryOutputState(entry, path);
         }
         if (outputLine.contains("[ExtractAudio]")) {
-            entry.setStageKey("status.stage.extracting");
-            entry.setDownloadSpeed(null);
-            entry.setEta(null);
-            Platform.runLater(() -> {
-                if (historyListView != null)
-                    historyListView.refresh();
-            });
+            updateStage(entry, "status.stage.extracting");
         }
         if (outputLine.contains("[download]")) {
             handleDownloadProgress(outputLine, entry);
@@ -645,9 +631,7 @@ public class ConversionService {
                     String ext = MediaFileHelper.getFileExtension(dest);
                     if (ext != null && !ext.isBlank()) {
                         entry.setFormat(ext);
-                        entry.setStageKey("status.stage.converting");
-                        entry.setDownloadSpeed(null);
-                        entry.setEta(null);
+                        updateStage(entry, "status.stage.converting");
                     }
 
                     Platform.runLater(() -> {
@@ -666,9 +650,7 @@ public class ConversionService {
                 String dest = outputLine.substring(idx + "Destination:".length()).trim();
                 if (!dest.isBlank()) {
                     updateEntryOutputState(entry, dest);
-                    entry.setStageKey("status.stage.converting");
-                    entry.setDownloadSpeed(null);
-                    entry.setEta(null);
+                    updateStage(entry, "status.stage.converting");
                 }
             }
         }
@@ -696,9 +678,7 @@ public class ConversionService {
                 // later.
                 if (!isAviOrMov(format)) {
                     updateEntryOutputState(entry, dest);
-                    entry.setStageKey("status.stage.merging");
-                    entry.setDownloadSpeed(null);
-                    entry.setEta(null);
+                    updateStage(entry, "status.stage.merging");
                 }
             }
         }
@@ -1236,36 +1216,73 @@ public class ConversionService {
     private void handleDownloadProgress(String outputLine, ConversionEntry entry) {
         if (outputLine == null || entry == null)
             return;
-        Matcher matcher = PROGRESS_DETAIL_PATTERN.matcher(outputLine);
-        if (!matcher.find())
+        DownloadProgress progress = parseDownloadProgress(outputLine);
+        if (progress == null)
             return;
 
-        double progress = Double.parseDouble(matcher.group(1));
-        String rawSpeed = matcher.group(2);
-        String rawEta = matcher.group(3);
-
-        String speed = (rawSpeed != null && !rawSpeed.isBlank()
-                && !rawSpeed.toLowerCase().contains("unknown"))
-                        ? rawSpeed.trim()
-                        : null;
-        String eta = (rawEta != null && !rawEta.isBlank()
-                && !rawEta.equalsIgnoreCase("Unknown"))
-                        ? rawEta.trim()
-                        : null;
-
-        double lastProgress = entry.getProgress();
-        boolean speedChanged = !Objects.equals(speed, entry.getDownloadSpeed());
-        boolean etaChanged = !Objects.equals(eta, entry.getEta());
-
-        if (progress != lastProgress || speedChanged || etaChanged) {
-            Platform.runLater(() -> {
-                entry.setProgress(progress);
-                entry.setDownloadSpeed(speed);
-                entry.setEta(eta);
+        Platform.runLater(() -> {
+            if (entry.isCompleted() || entry.hasError())
+                return;
+            boolean changed = progress.percent() != entry.getProgress()
+                    || !Objects.equals(progress.speed(), entry.getDownloadSpeed())
+                    || !Objects.equals(progress.eta(), entry.getEta())
+                    || !"status.stage.downloading".equals(entry.getStageKey());
+            if (changed) {
+                entry.setProgress(progress.percent());
+                entry.setDownloadSpeed(progress.speed());
+                entry.setEta(progress.eta());
                 entry.setStageKey("status.stage.downloading");
                 historyService.updateHistoryAndSave(entry);
-            });
-        }
+            }
+        });
+    }
+
+    /**
+     * Represents the download progress of a conversion task.
+     *
+     * @param percent - The download progress percentage.
+     * @param speed   - The current download speed.
+     * @param eta     - The estimated time remaining.
+     */
+    static record DownloadProgress(double percent, String speed, String eta) {}
+
+    /**
+     * Parses the download progress from an output line.
+     *
+     * @param outputLine - The output line containing progress information.
+     * @return A DownloadProgress object if parsing is successful, null otherwise.
+     */
+    static DownloadProgress parseDownloadProgress(String outputLine) {
+        Matcher matcher = PROGRESS_DETAIL_PATTERN.matcher(outputLine);
+        if (!matcher.find())
+            return null;
+        Matcher speedMatcher = PROGRESS_SPEED_PATTERN.matcher(outputLine);
+        Matcher etaMatcher = PROGRESS_ETA_PATTERN.matcher(outputLine);
+        String speed = speedMatcher.find() ? speedMatcher.group(1).trim() : null;
+        String eta = etaMatcher.find() ? etaMatcher.group(1).trim() : null;
+        if (speed != null && speed.toLowerCase(java.util.Locale.ROOT).contains("unknown"))
+            speed = null;
+        if ("Unknown".equalsIgnoreCase(eta))
+            eta = null;
+        return new DownloadProgress(Double.parseDouble(matcher.group(1)), speed, eta);
+    }
+
+    /**
+     * Updates the stage of a conversion entry.
+     *
+     * @param entry - The conversion entry to update.
+     * @param stage - The new stage key.
+     */
+    private void updateStage(ConversionEntry entry, String stage) {
+        Platform.runLater(() -> {
+            if (entry.isCompleted() || entry.hasError())
+                return;
+            entry.setStageKey(stage);
+            entry.setDownloadSpeed(null);
+            entry.setEta(null);
+            if (historyListView != null)
+                historyListView.refresh();
+        });
     }
 
     /**
