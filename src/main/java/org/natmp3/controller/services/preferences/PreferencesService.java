@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 import org.natmp3.config.AppConfig;
@@ -26,7 +28,7 @@ public class PreferencesService {
     public static final String BROWSER_NONE = "none";
 
     private final AuthPreferencesRepository authRepo;
-    private final Preferences prefs = Preferences.userNodeForPackage(PreferencesService.class);
+    private final Preferences prefs;
     private static final String PREF_DOWNLOAD_DIR = "download_directory";
     private static final String PREF_LAST_FORMAT = "last_format";
     private static final String PREF_LAST_QUALITY = "last_quality";
@@ -35,6 +37,18 @@ public class PreferencesService {
     private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
     private static final String PREF_SHOW_FILTERS = "show_filters";
     private static final String PREF_SHOW_COUNTERS = "show_counters";
+    private static final String PREF_PLATFORM_WARNING_PREFIX = "platform_warning_shown.";
+
+    /**
+     * Constructor for PreferencesService with full dependency injection.
+     * 
+     * @param authRepo - Repository for authentication preferences storage.
+     * @param prefs    - Preferences node for storing application preferences.
+     */
+    PreferencesService(AuthPreferencesRepository authRepo, Preferences prefs) {
+        this.authRepo = authRepo;
+        this.prefs = prefs;
+    }
 
     /**
      * Retrieves the application's current download directory.
@@ -168,7 +182,48 @@ public class PreferencesService {
      * @param authRepo - Repository for authentication preferences storage.
      */
     public PreferencesService(AuthPreferencesRepository authRepo) {
-        this.authRepo = authRepo;
+        this(authRepo, Preferences.userNodeForPackage(PreferencesService.class));
+    }
+
+
+    /**
+     * Checks if the platform warning for the given platform key has been shown.
+     * 
+     * @param platformKey - The platform key to check.
+     * @return boolean - True if the platform warning has been shown, false
+     *         otherwise.
+     */
+    public boolean isPlatformWarningShown(String platformKey) {
+        return prefs.getBoolean(platformWarningKey(platformKey), false);
+    }
+
+    /**
+     * Marks the platform warning for the given platform key as shown.
+     * 
+     * @param platformKey - The platform key for which to mark the warning as shown.
+     */
+    public void markPlatformWarningShown(String platformKey) {
+        prefs.putBoolean(platformWarningKey(platformKey), true);
+        try {
+            prefs.flush();
+        } catch (BackingStoreException e) {
+            System.err.println("[PreferencesService] Could not save platform warning preference: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Constructs the preference key for storing the platform warning status.
+     * 
+     * @param platformKey - The platform key for which to construct the preference
+     *                    key.
+     * @return The preference key for the platform warning.
+     */
+    private String platformWarningKey(String platformKey) {
+        String key = Objects.requireNonNull(platformKey, "platformKey").trim().toLowerCase(Locale.ROOT);
+        if (key.isEmpty()) {
+            throw new IllegalArgumentException("platformKey must not be blank");
+        }
+        return PREF_PLATFORM_WARNING_PREFIX + key;
     }
 
     /**
