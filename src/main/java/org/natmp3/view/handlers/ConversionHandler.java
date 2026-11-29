@@ -58,11 +58,11 @@ public class ConversionHandler {
             return;
         }
 
-        // Generic platform instability warning (non-blocking, once per
-        // platform/session)
+        // Generic platform instability warning, once per platform
         if (urlValidator.shouldShowStabilityWarning(youtubeUrl)) {
             String platformName = urlValidator.extractPlatformName(youtubeUrl);
-            PlatformWarningDialog.showOnce(primaryStage, platformName, centerDialogFunction);
+            String platformKey = urlValidator.extractPlatformKey(youtubeUrl);
+            PlatformWarningDialog.showOnce(primaryStage, platformKey, platformName, centerDialogFunction);
         }
 
         // Detect type before pre-check
