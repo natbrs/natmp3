@@ -28,7 +28,7 @@ public class ConversionDuplicator {
                 continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat))
+            if (!sameFormat(format, entryFormat))
                 continue;
 
             if (isFailedEntry(entry))
@@ -58,7 +58,7 @@ public class ConversionDuplicator {
                 continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat))
+            if (!sameFormat(format, entryFormat))
                 continue;
 
             String entryQ = normalizeQuality(entry.getQuality());
@@ -264,7 +264,7 @@ public class ConversionDuplicator {
                 continue;
 
             String entryFormat = detectFormatFromEntry(entry);
-            if (!format.equalsIgnoreCase(entryFormat))
+            if (!sameFormat(format, entryFormat))
                 continue;
 
             String entryQ = normalizeQuality(entry.getQuality());
@@ -275,5 +275,18 @@ public class ConversionDuplicator {
                 return true;
         }
         return false;
+    }
+
+    /**
+     * Checks if the requested format and existing format are considered the same.
+     *
+     * @param requested - The requested format.
+     * @param existing  - The existing format.
+     * @return true if the formats are considered the same, false otherwise.
+     */
+    private static boolean sameFormat(String requested, String existing) {
+        return requested != null && existing != null
+                && (requested.equalsIgnoreCase(existing)
+                        || ("aac".equalsIgnoreCase(requested) && "m4a".equalsIgnoreCase(existing)));
     }
 }
