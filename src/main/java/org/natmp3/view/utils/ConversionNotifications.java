@@ -9,6 +9,7 @@ import java.util.ResourceBundle;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.conversion.ConversionResult;
 import org.natmp3.controller.services.preferences.NotificationMode;
 import org.natmp3.controller.services.preferences.PreferencesService;
@@ -57,7 +58,7 @@ public final class ConversionNotifications {
                         result.completed(), result.failed(), result.cancelled())
                 : name;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.contains("mac") || os.contains("darwin")) {
+        if (UserDirs.isMac()) {
             runNotification(List.of("osascript", "-e",
                     "on run argv\n display notification (item 2 of argv) with title (item 1 of argv)\nend run",
                     title, text));

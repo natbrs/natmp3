@@ -22,8 +22,10 @@ import java.util.List;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
 
+import org.kordamp.ikonli.javafx.FontIcon;
 import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
+import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.preferences.AuthSetupController;
 import org.natmp3.controller.services.preferences.NotificationMode;
 import org.natmp3.controller.services.preferences.PreferencesHelper;
@@ -196,8 +198,24 @@ public class PreferencesDialog {
         notificationRow.setAlignment(Pos.CENTER_LEFT);
         notificationLabel.setMinWidth(110);
 
-        VBox container = new VBox(16, languageRow, themeRow, closeBehaviorRow, notificationRow);
+        boolean mac = UserDirs.isMac();
+        VBox container = new VBox(mac ? 8 : 16, languageRow, themeRow, closeBehaviorRow, notificationRow);
+        Label notificationWarning = new Label();
+        if (mac) {
+            notificationWarning.setText(messages.getString("preferences.notifications.macos.warning"));
+            FontIcon warningIcon = new FontIcon("fas-exclamation-circle");
+            warningIcon.getStyleClass().add("notification-warning-icon");
+            notificationWarning.setGraphic(warningIcon);
+            notificationWarning.setGraphicTextGap(8);
+            notificationWarning.setWrapText(true);
+            notificationWarning.setMinHeight(Region.USE_PREF_SIZE);
+            VBox.setMargin(notificationWarning, new Insets(4, 0, 0, 0));
+            container.getChildren().add(notificationWarning);
+        }
         container.getStyleClass().add("settings-box");
+        if (mac) {
+            container.getStyleClass().add("macos-general-settings");
+        }
         container.setPadding(new Insets(24, 24, 24, 24));
 
         // Listen for changes in the language resources and update the UI accordingly
@@ -206,6 +224,9 @@ public class PreferencesDialog {
             themeLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.theme", "Theme:"));
             closeBehaviorLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.close.behavior", "On Close:"));
             notificationLabel.setText(newRes.getString("preferences.notifications"));
+            if (mac) {
+                notificationWarning.setText(newRes.getString("preferences.notifications.macos.warning"));
+            }
             rebuildLanguageItems(newRes);
             rebuildThemeItems(newRes);
             rebuildCloseBehaviorItems(newRes);
@@ -497,6 +518,14 @@ public class PreferencesDialog {
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
+        boolean mac = UserDirs.isMac();
+        if (mac) {
+            ScrollPane generalScroll = new ScrollPane(generalBox);
+            generalScroll.setFitToWidth(true);
+            generalScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            generalScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+            generalTab.setContent(generalScroll);
+        }
         Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
         Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupScroll);
         Tab authTab = new Tab(messages.getString("preferences.tab.auth"), authScroll);
