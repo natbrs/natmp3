@@ -19,6 +19,7 @@ import org.natmp3.view.dialogs.ConfirmationDialog;
 import org.natmp3.view.dialogs.FileLockedDialog;
 import org.natmp3.view.dialogs.FileNotFoundDialog;
 import org.natmp3.view.dialogs.LogCleanupDialog;
+import org.natmp3.view.dialogs.HistoryCleanupDialog;
 import org.natmp3.view.dialogs.ThumbnailCleanupDialog;
 import org.natmp3.view.utils.DialogUtils;
 import org.natmp3.view.dialogs.TemporaryCleanupDialog;
@@ -89,45 +90,57 @@ public class FooterBar {
     private ContextMenu createBroomMenu() {
         ContextMenu menu = new ContextMenu();
         menu.getStyleClass().add("broom-menu");
-        menu.getItems().add(buildDeleteMenu(LanguageConfig.getInstance().getResources()));
+        menu.getItems().setAll(buildBroomMenuItems(LanguageConfig.getInstance().getResources()));
         DialogUtils.constrainToStage(menu, primaryStage);
         return menu;
     }
 
     /**
-     * Builds the "Delete" menu for the broom context menu.
+     * Builds the list of menu items for the broom context menu.
      * 
      * @param messages - ResourceBundle containing localized messages
-     * @return The "Delete" menu for the broom context menu
+     * @return List of menu items for the broom context menu
      */
-    private Menu buildDeleteMenu(ResourceBundle messages) {
-        Menu deleteMenu = new Menu(msg(messages, "menu.context.delete", "Delete"));
+    private List<MenuItem> buildBroomMenuItems(ResourceBundle messages) {
+        MenuItem allConversionsItem = new MenuItem(
+                msg(messages, "menu.context.delete_files", "All Conversions"));
+        allConversionsItem.setOnAction(event -> handleDeleteAllFiles());
 
-        MenuItem deleteFilesItem = new MenuItem(messages.getString("menu.context.delete_files"));
-        deleteFilesItem.setOnAction(event -> handleDeleteAllFiles());
+        MenuItem allFailedItem = new MenuItem(
+                msg(messages, "menu.context.delete_failed_conversions", "All Failed Conversions"));
+        allFailedItem.setOnAction(event -> handleDeleteFailedConversions());
 
-        MenuItem deleteFailedItem = new MenuItem(
-                msg(messages, "menu.context.delete_failed_conversions", "Delete failed conversions"));
-        deleteFailedItem.setOnAction(event -> handleDeleteFailedConversions());
+        MenuItem clearHistoryItem = new MenuItem(
+                msg(messages, "menu.context.clear_history", "Clear History"));
 
-        MenuItem clearHistoryItem = new MenuItem(messages.getString("menu.context.clear_history"));
-        clearHistoryItem.setOnAction(event -> converterController.clearHistory());
+        clearHistoryItem.setOnAction(event -> handleClearHistory());
 
-        Menu tempFilesMenu = new Menu(msg(messages, "menu.context.temp_files", "Temporary files"));
+        Menu tempFilesMenu = new Menu(
+                msg(messages, "menu.context.temp_files", "Temporary Files"));
         MenuItem unusedThumbsItem = new MenuItem(
                 msg(messages, "menu.context.delete_unused_thumbnails", "Delete unused thumbnails"));
         unusedThumbsItem.setOnAction(event -> handleDeleteUnusedThumbnails());
-        MenuItem unusedLogsItem = new MenuItem(messages.getString("menu.context.delete_unused_logs"));
+
+        MenuItem unusedLogsItem = new MenuItem(
+                msg(messages, "menu.context.delete_unused_logs", "Delete unused logs"));
         unusedLogsItem.setOnAction(event -> handleDeleteUnusedLogs());
-        MenuItem cookiesItem = new MenuItem(messages.getString("menu.context.delete_temporary_cookies"));
+
+        MenuItem cookiesItem = new MenuItem(
+                msg(messages, "menu.context.delete_temporary_cookies", "Delete temporary cookies"));
         cookiesItem.setOnAction(event -> handleTemporaryCleanup(true));
-        MenuItem allTempItem = new MenuItem(messages.getString("menu.context.delete_unused_temporary"));
+
+        MenuItem allTempItem = new MenuItem(
+                msg(messages, "menu.context.delete_unused_temporary", "Delete unused temporary"));
         allTempItem.setOnAction(event -> handleTemporaryCleanup(false));
+
         tempFilesMenu.getItems().addAll(unusedThumbsItem, unusedLogsItem, cookiesItem, allTempItem);
 
-        deleteMenu.getItems().addAll(deleteFilesItem, deleteFailedItem, clearHistoryItem,
-                new SeparatorMenuItem(), tempFilesMenu);
-        return deleteMenu;
+        return List.of(
+                allConversionsItem,
+                allFailedItem,
+                clearHistoryItem,
+                new SeparatorMenuItem(),
+                tempFilesMenu);
     }
 
     /**
@@ -242,23 +255,37 @@ public class FooterBar {
     }
 
     /**
+     * Handles the clearing of the conversion history.
+     */
+    private void handleClearHistory() {
+        var items = converterController.getConversionHistory();
+        if (items == null || items.isEmpty()) {
+            HistoryCleanupDialog.showEmpty(primaryStage, centerDialogFunction);
+            return;
+        }
+        converterController.clearHistory();
+        HistoryCleanupDialog.showCleared(primaryStage, centerDialogFunction);
+    }
+
+    /**
      * Handles the deletion of all files after user confirmation.
      */
     private void handleDeleteAllFiles() {
         var items = converterController.getConversionHistory();
-        if (items.isEmpty())
+        if (items == null || items.isEmpty()) {
+            HistoryCleanupDialog.showEmpty(primaryStage, centerDialogFunction);
             return;
-
-        // Only process completed entries
+        }
         List<ConversionEntry> completedEntries = new ArrayList<>();
         for (ConversionEntry e : items) {
-            if (e.isCompleted())
+            if (e.isCompleted()) {
                 completedEntries.add(e);
+            }
         }
-        if (completedEntries.isEmpty())
+        if (completedEntries.isEmpty()) {
+            HistoryCleanupDialog.showNoneCompleted(primaryStage, centerDialogFunction);
             return;
-
-        // Separate entries: files that no longer exist vs files that are present
+        }
         List<ConversionEntry> missingEntries = new ArrayList<>();
         List<ConversionEntry> existingEntries = new ArrayList<>();
         for (ConversionEntry e : completedEntries) {
@@ -269,50 +296,35 @@ public class FooterBar {
                 existingEntries.add(e);
             }
         }
-
-        // Notify the user about missing files and remove them from history
         if (!missingEntries.isEmpty()) {
             final List<ConversionEntry> toRemove = new ArrayList<>(missingEntries);
             FileNotFoundDialog.showForDeleteMultiple(primaryStage, toRemove.size(),
-                    () -> converterController.removeFromHistory(toRemove),
-                    centerDialogFunction);
+                    () -> converterController.removeFromHistory(toRemove), centerDialogFunction);
         }
-
-        // If no existing-file entries remain, nothing left to delete
-        if (existingEntries.isEmpty())
+        if (existingEntries.isEmpty()) {
             return;
-
-        // Check for file locks before confirmation (Windows Exclusive Flow)
+        }
         if (System.getProperty("os.name").toLowerCase().contains("win")) {
             List<String> lockedFilesNames = new ArrayList<>();
-
-            // Clear JVM handles before test to avoid false-positives
             System.gc();
-
             for (ConversionEntry entry : existingEntries) {
                 if (entry.getFilePath() != null && !entry.getFilePath().isBlank()) {
                     File f = new File(entry.getFilePath());
-
                     if (!f.exists()) {
                         f = converterController.resolveRealFileFallback(f, entry.getTitle());
                     }
-
                     if (f.exists() && f.isFile()) {
                         boolean lockDetected = false;
-
                         try (RandomAccessFile raf = new RandomAccessFile(f, "rw");
                                 FileChannel channel = raf.getChannel()) {
-
                             try (FileLock lock = channel.tryLock()) {
-                                if (lock == null)
+                                if (lock == null) {
                                     lockDetected = true;
+                                }
                             }
-                        } catch (IOException ioEx) {
-                            lockDetected = true;
                         } catch (Exception ex) {
                             lockDetected = true;
                         }
-
                         if (!lockDetected) {
                             File testBak = new File(f.getParentFile(),
                                     "locktest_" + System.currentTimeMillis() + "_" + f.getName());
@@ -322,22 +334,21 @@ public class FooterBar {
                                 lockDetected = true;
                             }
                         }
-
-                        if (lockDetected)
+                        if (lockDetected) {
                             lockedFilesNames.add(f.getName());
+                        }
                     }
                 }
             }
-
             if (!lockedFilesNames.isEmpty()) {
                 FileLockedDialog.showLockedWarning(primaryStage, lockedFilesNames, centerDialogFunction);
                 return;
             }
         }
-
-        // Standard flow: confirm then delete only the existing-file entries
         if (ConfirmationDialog.confirmDelete(primaryStage, existingEntries.size(), centerDialogFunction)) {
+            int count = existingEntries.size();
             converterController.deleteEntries(new ArrayList<>(existingEntries));
+            HistoryCleanupDialog.showDeleted(primaryStage, count, centerDialogFunction);
         }
     }
 
@@ -347,20 +358,22 @@ public class FooterBar {
      */
     private void handleDeleteFailedConversions() {
         var allItems = converterController.getConversionHistory();
-        if (allItems.isEmpty())
-            return;
-
         List<ConversionEntry> failed = new ArrayList<>();
-        for (ConversionEntry e : allItems) {
-            if (isFailedEntry(e)) {
-                failed.add(e);
+        if (allItems != null) {
+            for (ConversionEntry e : allItems) {
+                if (isFailedEntry(e)) {
+                    failed.add(e);
+                }
             }
         }
-        if (failed.isEmpty())
+        if (failed.isEmpty()) {
+            HistoryCleanupDialog.showNoFailed(primaryStage, centerDialogFunction);
             return;
-
+        }
         if (ConfirmationDialog.confirmDelete(primaryStage, failed.size(), centerDialogFunction)) {
+            int count = failed.size();
             converterController.deleteEntries(failed);
+            HistoryCleanupDialog.showFailedDeleted(primaryStage, count, centerDialogFunction);
         }
     }
 
@@ -405,7 +418,7 @@ public class FooterBar {
         broomButton.setTooltip(new Tooltip(messages.getString("button.clear")));
         settingsButton.setTooltip(new Tooltip(messages.getString("button.settings")));
 
-        broomMenu.getItems().setAll(buildDeleteMenu(messages));
+        broomMenu.getItems().setAll(buildBroomMenuItems(messages));
 
         settingsMenu.getItems().clear();
         MenuItem preferencesItem = new MenuItem(messages.getString("menu.context.preferences"));
