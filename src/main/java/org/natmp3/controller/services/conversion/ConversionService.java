@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -89,6 +90,17 @@ public class ConversionService {
 
     private String currentBatchTitle;
     private QualityConfirmProvider qualityConfirmProvider;
+    private Consumer<ConversionResult> resultListener = result -> {
+    };
+
+    /**
+     * Sets the listener for conversion results.
+     * 
+     * @param listener - Consumer to handle conversion results
+     */
+    public void setResultListener(Consumer<ConversionResult> listener) {
+        this.resultListener = Objects.requireNonNull(listener);
+    }
 
     /**
      * Constructor for ConversionService
@@ -206,8 +218,13 @@ public class ConversionService {
             isBatch = true;
             pendingBatchConversions = videoUrls.size();
             updateStatus("[[BATCH:START]] " + currentBatchTitle);
-            for (String entryUrl : videoUrls) {
-                convertSingleToAudio(entryUrl, downloadDirectory, audioFormat, quality);
+            ConversionBatch batch = new ConversionBatch(currentBatchTitle, resultListener);
+            try {
+                for (String entryUrl : videoUrls) {
+                    convertSingleToAudio(entryUrl, downloadDirectory, audioFormat, quality, false, batch);
+                }
+            } finally {
+                batch.close();
             }
         } catch (Exception e) {
             System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
@@ -238,8 +255,18 @@ public class ConversionService {
                     ? playlistTitle
                     : MediaFileHelper.extractTitleFromFilename(playlistUrl);
             updateStatus("[[BATCH:START]] " + currentBatchTitle);
-            for (String entryUrl : videoUrls) {
-                convertSingleToMedia(entryUrl, downloadDirectory, format, quality);
+            ConversionBatch batch = new ConversionBatch(currentBatchTitle, resultListener);
+            try {
+                for (String entryUrl : videoUrls) {
+                    String normalizedUrl = urlValidator.normalizeUrl(entryUrl);
+                    String effectiveQuality = resolveQualityWithUserConsent(normalizedUrl, format, quality,
+                            downloadDirectory);
+                    if (effectiveQuality != null) {
+                        convertSingleToMedia(normalizedUrl, downloadDirectory, format, effectiveQuality, false, batch);
+                    }
+                }
+            } finally {
+                batch.close();
             }
         } catch (Exception e) {
             System.out.println("[ConversionService] Error processing playlist: " + e.getMessage());
@@ -289,6 +316,7 @@ public class ConversionService {
 
         updateStatus("Failed: " + text);
         historyService.updateHistoryAndSave(entry);
+        resultListener.accept(new ConversionResult(url, 0, 1, 0, false));
     }
 
     /**
@@ -302,6 +330,11 @@ public class ConversionService {
      */
     public void convertSingleToAudio(String url, String downloadDirectory, String format, String quality,
             boolean skipDuplicateCheck) {
+        convertSingleToAudio(url, downloadDirectory, format, quality, skipDuplicateCheck, null);
+    }
+
+    private void convertSingleToAudio(String url, String downloadDirectory, String format, String quality,
+            boolean skipDuplicateCheck, ConversionBatch batch) {
         if (!skipDuplicateCheck && conversionDuplicator.isDuplicate(conversionHistory, url, format, quality)) {
             String videoTitle = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
             Platform.runLater(() -> DuplicateDialog.show(videoTitle, format, this::openDownloadsFolder));
@@ -315,7 +348,7 @@ public class ConversionService {
         entry.setOutputDir(downloadDirectory);
         saveHistory();
 
-        executeConversionTask(entry, task);
+        executeConversionTask(entry, task, batch);
     }
 
     /**
@@ -325,10 +358,24 @@ public class ConversionService {
      * @param task  - ConversionTask instance
      */
     private void executeConversionTask(ConversionEntry entry, ConversionTask task) {
+        executeConversionTask(entry, task, null);
+    }
+
+    /**
+     * Executes a conversion task and manages its lifecycle, optionally notifying a
+     * conversion batch.
+     * 
+     * @param entry - ConversionEntry associated with the task
+     * @param task  - ConversionTask instance
+     * @param batch - ConversionBatch to notify upon task completion (can be null)
+     */
+    private void executeConversionTask(ConversionEntry entry, ConversionTask task, ConversionBatch batch) {
         ConversionTask existing = runningTasks.putIfAbsent(entry, task);
         if (existing != null) {
             return;
         }
+        if (batch != null)
+            batch.register();
         final String journalToken = task.getRunToken();
         runJournal.begin(journalToken, task.getOutputPath(), task.getFixedOutputStem());
         task.setProcessListener(process -> runJournal.attachProcess(journalToken, process));
@@ -452,6 +499,13 @@ public class ConversionService {
                     historyManager.saveConversionHistory(conversionHistory);
                 } catch (Exception ignored) {
                 }
+                boolean wasCancelled = entry.getErrorCode() == EntryError.CANCELLED;
+                boolean succeeded = !wasCancelled && !entry.hasError();
+                if (batch != null) {
+                    batch.finish(succeeded, wasCancelled);
+                } else if (entry.getErrorCode() != EntryError.INTERRUPTED) {
+                    resultListener.accept(ConversionResult.forEntry(entry));
+                }
             }));
             runningTasks.remove(entry, task);
             handleBatchCompletion();
@@ -474,7 +528,7 @@ public class ConversionService {
             return;
         String name = file.getName();
         int dot = name.lastIndexOf('.');
-        String stem = (dot > 0 ? name.substring(0, dot) : name).toLowerCase(java.util.Locale.ROOT);
+        String stem = (dot > 0 ? name.substring(0, dot) : name).toLowerCase(Locale.ROOT);
         boolean audio = format != null && format.matches("(?i)mp3|m4a|aac|flac|wav|opus|ogg");
         File[] files = parent.listFiles();
         if (files == null)
@@ -482,8 +536,8 @@ public class ConversionService {
         for (File candidate : files) {
             if (!candidate.isFile())
                 continue;
-            String lower = candidate.getName().toLowerCase(java.util.Locale.ROOT);
-            if (lower.equals(name.toLowerCase(java.util.Locale.ROOT)))
+            String lower = candidate.getName().toLowerCase(Locale.ROOT);
+            if (lower.equals(name.toLowerCase(Locale.ROOT)))
                 continue;
             if (!lower.startsWith(stem + ".") && !lower.startsWith(stem + ".info."))
                 continue;
@@ -959,6 +1013,23 @@ public class ConversionService {
      */
     public void convertSingleToMedia(String url, String downloadDirectory, String format, String quality,
             boolean skipDuplicateCheck) {
+        convertSingleToMedia(url, downloadDirectory, format, quality, skipDuplicateCheck, null);
+    }
+
+    /**
+     * Converts a single video to media format, optionally notifying a conversion
+     * batch.
+     * 
+     * @param url                - Video URL
+     * @param downloadDirectory  - Output directory
+     * @param format             - Media format
+     * @param quality            - Quality setting
+     * @param skipDuplicateCheck - If true, bypass duplicate validation (for retry)
+     * @param batch              - ConversionBatch to notify upon task completion
+     *                           (can be null)
+     */
+    private void convertSingleToMedia(String url, String downloadDirectory, String format, String quality,
+            boolean skipDuplicateCheck, ConversionBatch batch) {
         if (!skipDuplicateCheck && conversionDuplicator.isDuplicate(conversionHistory, url, format, quality)) {
             String title = conversionDuplicator.extractTitleFromUrl(conversionHistory, url);
             DuplicateDialog.show(title, format, () -> {
@@ -980,7 +1051,7 @@ public class ConversionService {
         entry.setOutputDir(downloadDirectory);
         saveHistory();
 
-        executeConversionTask(entry, task);
+        executeConversionTask(entry, task, batch);
     }
 
     /**
@@ -1244,7 +1315,8 @@ public class ConversionService {
      * @param speed   - The current download speed.
      * @param eta     - The estimated time remaining.
      */
-    static record DownloadProgress(double percent, String speed, String eta) {}
+    static record DownloadProgress(double percent, String speed, String eta) {
+    }
 
     /**
      * Parses the download progress from an output line.
@@ -1260,7 +1332,7 @@ public class ConversionService {
         Matcher etaMatcher = PROGRESS_ETA_PATTERN.matcher(outputLine);
         String speed = speedMatcher.find() ? speedMatcher.group(1).trim() : null;
         String eta = etaMatcher.find() ? etaMatcher.group(1).trim() : null;
-        if (speed != null && speed.toLowerCase(java.util.Locale.ROOT).contains("unknown"))
+        if (speed != null && speed.toLowerCase(Locale.ROOT).contains("unknown"))
             speed = null;
         if ("Unknown".equalsIgnoreCase(eta))
             eta = null;

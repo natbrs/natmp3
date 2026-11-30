@@ -7,6 +7,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.ResourceBundle;
+
 import org.natmp3.config.LanguageConfig;
 
 /**
@@ -20,13 +21,13 @@ public class SystemTrayManager {
      * Initializes the system tray icon and its menu for the application.
      * 
      * @param primaryStage - The primary stage of the JavaFX application.
-     * @param onExit - A runnable to execute when the application is exiting.
+     * @param onExit       - A runnable to execute when the application is exiting.
      */
     public static void initTray(Stage primaryStage, Runnable onExit) {
         if (isInitialized || !SystemTray.isSupported()) {
             return;
         }
-     
+
         Platform.setImplicitExit(false);
         SystemTray tray = SystemTray.getSystemTray();
 
@@ -44,7 +45,7 @@ public class SystemTrayManager {
             String exitLabel = safeGet(messages, "tray.menu.exit", "Exit");
 
             PopupMenu popup = new PopupMenu();
-            
+
             MenuItem openItem = new MenuItem(openLabel);
             openItem.addActionListener(e -> Platform.runLater(() -> {
                 primaryStage.show();
@@ -84,9 +85,28 @@ public class SystemTrayManager {
         if (isInitialized && SystemTray.isSupported()) {
             try {
                 SystemTray.getSystemTray().remove(trayIcon);
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
             isInitialized = false;
         }
+    }
+
+    /**
+     * Shows a system tray notification with the specified title, message, and error
+     * status.
+     * 
+     * @param title   - The title of the notification.
+     * @param message - The message content of the notification.
+     * @param error   - Whether the notification represents an error.
+     * @return true if the notification was successfully shown, false otherwise.
+     */
+    public static boolean showNotification(String title, String message, boolean error) {
+        if (!isInitialized || trayIcon == null) {
+            System.err.println("[SystemTrayManager] Cannot show notification: system tray is unavailable.");
+            return false;
+        }
+        trayIcon.displayMessage(title, message, error ? TrayIcon.MessageType.ERROR : TrayIcon.MessageType.INFO);
+        return true;
     }
 
     /**
@@ -94,16 +114,19 @@ public class SystemTrayManager {
      * 
      * @param bundle   - The resource bundle to retrieve the value from.
      * @param key      - The key of the string value to retrieve.
-     * @param fallback - The fallback value to return if the key is not found or the value is blank.
+     * @param fallback - The fallback value to return if the key is not found or the
+     *                 value is blank.
      * @return The retrieved string value, or the fallback if not found or blank.
      */
     private static String safeGet(ResourceBundle bundle, String key, String fallback) {
         try {
             if (bundle != null && bundle.containsKey(key)) {
                 String val = bundle.getString(key);
-                if (val != null && !val.isBlank()) return val;
+                if (val != null && !val.isBlank())
+                    return val;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return fallback;
     }
 }

@@ -17,6 +17,7 @@ import org.natmp3.view.dialogs.PreferencesDialog;
 import org.natmp3.view.handlers.MainViewHandler;
 import org.natmp3.view.orchestrators.ViewComponent;
 import org.natmp3.view.utils.AppInitial;
+import org.natmp3.view.utils.ConversionNotifications;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -94,6 +95,12 @@ public class MainView extends Application {
 
         ConverterController converterController = new ConverterController(
                 viewComponent.getHistoryListView(), this::setStatus);
+        Runnable saveOnExit = () -> {
+            sessionCheckScheduler.shutdownNow();
+            converterController.saveConversionHistory();
+        };
+        converterController.setConversionResultListener(
+                new ConversionNotifications(primaryStage, preferencesService, saveOnExit)::onResult);
 
         viewComponent = new ViewComponent(converterController, primaryStage, downloadDirectory,
                 this::centerDialog, this::openPreferences, this::openAbout);
@@ -126,10 +133,7 @@ public class MainView extends Application {
 
         eventHandler.setupConvertButton(primaryStage);
 
-        AppInitial.setupCloseHandler(primaryStage, () -> {
-            sessionCheckScheduler.shutdownNow();
-            converterController.saveConversionHistory();
-        });
+        AppInitial.setupCloseHandler(primaryStage, saveOnExit);
 
         AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
 
