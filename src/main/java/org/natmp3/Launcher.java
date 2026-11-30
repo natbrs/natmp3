@@ -1,7 +1,9 @@
 package org.natmp3;
 
+import org.natmp3.view.MainView;
+
 public class Launcher {
     public static void main(String[] args) {
-        org.natmp3.view.MainView.main(args);
+        MainView.main(args);
     }
 }
