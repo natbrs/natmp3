@@ -8,6 +8,8 @@
 }
 .footer { -fx-alignment: center-right; -fx-text-alignment: right; }
 .settings-box { -fx-padding: 24 24 24 24; }
+.settings-box.macos-general-settings { -fx-padding: 12 24 12 24; }
+.notification-warning-icon {  -fx-icon-size: 14px; }
 .edit-metadata-root { -fx-background-color: -fx-control-inner-background; }
 .dialog-footer-bar {
     -fx-background-color: linear-gradient(to bottom, -fx-control-inner-background 0%, derive(-fx-control-inner-background,-6%) 100%);
