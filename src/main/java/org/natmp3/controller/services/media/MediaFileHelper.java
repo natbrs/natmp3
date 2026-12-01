@@ -8,6 +8,7 @@ import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,7 +47,7 @@ public final class MediaFileHelper {
         File[] files = dir.listFiles((d, name) -> name.toLowerCase().endsWith("." + extension.toLowerCase()));
         if (files == null || files.length == 0)
             return null;
-        File newest = java.util.Arrays.stream(files)
+        File newest = Arrays.stream(files)
                 .max(Comparator.comparingLong(File::lastModified))
                 .orElse(null);
         return (newest != null) ? newest.getAbsolutePath() : null;

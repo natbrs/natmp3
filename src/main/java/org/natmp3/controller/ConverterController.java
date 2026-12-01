@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.conversion.ConversionService;
+import org.natmp3.controller.services.conversion.ConversionResult;
 import org.natmp3.controller.services.media.ThumbnailManager;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
 import org.natmp3.controller.storage.HistoryManager;
@@ -46,6 +47,7 @@ public class ConverterController {
             System.out.println("[ConverterController] Cleaned " + cleaned
                     + " interrupted conversion(s) from a previous session");
         }
+
         loadConversionHistory();
 
         if (historyListView != null) {
@@ -56,6 +58,15 @@ public class ConverterController {
                 }
             });
         }
+    }
+
+    /**
+     * Sets the listener for conversion results.
+     * 
+     * @param listener - Consumer to handle conversion results
+     */
+    public void setConversionResultListener(Consumer<ConversionResult> listener) {
+        conversionService.setResultListener(listener);
     }
 
     /**

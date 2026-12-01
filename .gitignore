@@ -4,6 +4,7 @@ error_logs/
 thumbs/
 /target/
 .vscode/
+jpackage-input/
 
 # temp files and logs
 *.log

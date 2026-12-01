@@ -13,6 +13,26 @@ public final class UserDirs {
     private UserDirs() {}
 
     /**
+     * Determines whether the current operating system is macOS.
+     *
+     * @return true for macOS or Darwin
+     */
+    public static boolean isMac() {
+        return isMac(System.getProperty("os.name", ""));
+    }
+
+    /**
+     * Determines whether the given operating system string represents macOS.
+     *
+     * @param os - The operating system name
+     * @return true for macOS or Darwin
+     */
+    static boolean isMac(String os) {
+        String normalized = os.toLowerCase(Locale.ROOT);
+        return normalized.contains("mac") || normalized.contains("darwin");
+    }
+
+    /**
      * Returns the home directory of the interactive user, even when running as root through sudo.
      * 
      * @return the home directory of the interactive user
@@ -23,8 +43,7 @@ public final class UserDirs {
         boolean rootHome = home == null || home.isBlank() || home.equals("/root") || home.equals("/var/root");
 
         if (sudoUser != null && !sudoUser.isBlank() && !"root".equals(sudoUser) && rootHome) {
-            boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
-            File candidate = new File(mac ? "/Users" : "/home", sudoUser);
+            File candidate = new File(isMac() ? "/Users" : "/home", sudoUser);
             if (candidate.isDirectory()) {
                 return candidate.getAbsolutePath();
             }

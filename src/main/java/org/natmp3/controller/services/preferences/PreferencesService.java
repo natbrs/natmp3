@@ -37,6 +37,7 @@ public class PreferencesService {
     private static final String PREF_CLOSE_BEHAVIOR = "close_behavior";
     private static final String PREF_SHOW_FILTERS = "show_filters";
     private static final String PREF_SHOW_COUNTERS = "show_counters";
+    private static final String PREF_NOTIFICATION_MODE = "notification_mode";
     private static final String PREF_PLATFORM_WARNING_PREFIX = "platform_warning_shown.";
 
     /**
@@ -185,7 +186,6 @@ public class PreferencesService {
         this(authRepo, Preferences.userNodeForPackage(PreferencesService.class));
     }
 
-
     /**
      * Checks if the platform warning for the given platform key has been shown.
      * 
@@ -234,6 +234,30 @@ public class PreferencesService {
      */
     public String getCloseBehavior() {
         return prefs.get(PREF_CLOSE_BEHAVIOR, "exit");
+    }
+
+    /**
+     * Retrieves the current notification mode preference.
+     * 
+     * @return The notification mode currently set for the application.
+     */
+    public NotificationMode getNotificationMode() {
+        String value = prefs.get(PREF_NOTIFICATION_MODE, NotificationMode.DISABLED.name());
+        try {
+            return NotificationMode.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            System.err.println("[PreferencesService] Invalid notification mode: " + value);
+            return NotificationMode.DISABLED;
+        }
+    }
+
+    /**
+     * Sets the current notification mode preference.
+     * 
+     * @param mode - The notification mode to set for the application.
+     */
+    public void setNotificationMode(NotificationMode mode) {
+        prefs.put(PREF_NOTIFICATION_MODE, Objects.requireNonNull(mode, "mode").name());
     }
 
     /**

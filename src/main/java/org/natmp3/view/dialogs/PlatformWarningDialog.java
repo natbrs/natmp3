@@ -62,9 +62,10 @@ public final class PlatformWarningDialog {
     /**
      * Shows the platform warning dialog.
      * 
-     * @param owner                - the owner stage
-     * @param platformName         - the platform name (defaults to "Platform" if null/blank)
-     * @param centerDialogFunction - function to center the dialog
+     * @param owner                - The owner stage
+     * @param platformName         - The platform name (defaults to "Platform" if
+     *                             null/blank)
+     * @param centerDialogFunction - Function to center the dialog
      */
     private static void showWarning(Stage owner, String platformName,
             BiConsumer<Stage, Dialog<?>> centerDialogFunction) {
