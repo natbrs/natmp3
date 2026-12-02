@@ -2,10 +2,10 @@ package org.natmp3.controller.services.playlist;
 
 import org.json.JSONObject;
 import org.natmp3.config.BinaryExtractor;
-import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +40,7 @@ public class PlaylistProcessor {
         ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
         args.add(playlistUrl);
 
-        ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
+        ProcessBuilder pb = new ProcessBuilder(args);
         pb.redirectErrorStream(true);
         Process process = pb.start();
         return readPlaylistOutput(process);
@@ -100,7 +100,7 @@ public class PlaylistProcessor {
             ytDlpService.injectPlatformResilienceArgs(playlistUrl, args);
             args.add(playlistUrl);
 
-            ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
+            ProcessBuilder pb = new ProcessBuilder(args);
             pb.redirectErrorStream(true);
             Process process = pb.start();
 
@@ -167,7 +167,8 @@ public class PlaylistProcessor {
     }
 
     /**
-     * Returns the first valid track page URL found in the JSON object for the given keys
+     * Returns the first valid track page URL found in the JSON object for the given
+     * keys
      * 
      * @param json - JSON object from yt-dlp
      * @param keys - Keys to check for valid track page URLs

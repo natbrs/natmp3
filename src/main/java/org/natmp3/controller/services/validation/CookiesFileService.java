@@ -602,6 +602,39 @@ public final class CookiesFileService {
     }
 
     /**
+     * Builds a header for the root HTTPS path using only cookies scoped to the host.
+     * 
+     * @param host - The host for which to build the cookie header
+     * @param cookieContent - The raw cookie content
+     * @return The cookie header string for the specified host
+     */
+    public static String toCookieHeaderForHost(String host, String cookieContent) {
+        if (host == null || cookieContent == null) return "";
+        List<String> pairs = new ArrayList<>();
+        long now = System.currentTimeMillis() / 1000L;
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        for (String line : cookieContent.split("\\R")) {
+            if (line.isBlank() || (line.startsWith("#") && !line.startsWith("#HttpOnly_"))) continue;
+            String[] parts = line.split("\t", -1);
+            if (parts.length != 7 || !"/".equals(parts[2]) || parts[5].isBlank()
+                    || parts[6].isBlank() || "deleted".equalsIgnoreCase(parts[6])) continue;
+            String domain = parts[0].toLowerCase(Locale.ROOT);
+            if (domain.startsWith("#httponly_")) domain = domain.substring("#httponly_".length());
+            boolean domainCookie = domain.startsWith(".") || "TRUE".equalsIgnoreCase(parts[1]);
+            if (domain.startsWith(".")) domain = domain.substring(1);
+            if (!(normalizedHost.equals(domain) || (domainCookie && normalizedHost.endsWith("." + domain)))) continue;
+            try {
+                long expires = Long.parseLong(parts[4]);
+                if (expires > 0 && expires < now) continue;
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            pairs.add(parts[5] + "=" + parts[6]);
+        }
+        return String.join("; ", pairs);
+    }
+
+    /**
      * Checks if a domain string belongs to the given platform.
      *
      * @param domain      - The cookie domain
@@ -644,10 +677,7 @@ public final class CookiesFileService {
         }
         return switch (platformKey.toLowerCase(Locale.ROOT)) {
             case "youtube" ->
-                names.contains("sid") || names.contains("__secure-1psid")
-                        || names.contains("__secure-3psid") || names.contains("login_info")
-                        || names.contains("sapisid") || names.contains("apisid")
-                        || names.contains("hsid") || names.contains("ssid");
+                names.contains("login_info");
             case "twitter" ->
                 names.contains("auth_token") && names.contains("ct0");
             case "instagram" ->

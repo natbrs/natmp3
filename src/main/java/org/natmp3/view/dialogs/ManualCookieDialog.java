@@ -52,7 +52,7 @@ public final class ManualCookieDialog {
         cookieArea.setPromptText(
             msg.containsKey("dialog.manual_cookie.prompt") 
                 ? msg.getString("dialog.manual_cookie.prompt") 
-                : "Paste your cookies here (Netscape or Header format)..."
+                : "Paste your cookies here (Netscape cookies.txt format)..."
         );
         cookieArea.setEditable(true);
         cookieArea.setWrapText(true);

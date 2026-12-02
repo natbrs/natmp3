@@ -19,6 +19,8 @@ import org.natmp3.view.dialogs.ChromiumWarningDialog;
 import org.natmp3.view.dialogs.ManualCookieDialog;
 
 import javafx.application.Platform;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -34,15 +36,20 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 /**
- * Authentication tab of the preferences dialog. It renders one row per platform (label, button
- * showing the linked browser and status icon) and forwards the user's actions to the
+ * Authentication tab of the preferences dialog. It renders one row per platform
+ * (label, button
+ * showing the linked browser and status icon) and forwards the user's actions
+ * to the
  * {@link AuthSetupController}.
  */
 public class AuthSettingsPane {
 
-    private enum AuthStatus { NONE, LOADING, AUTHENTICATED }
+    private enum AuthStatus {
+        NONE, LOADING, AUTHENTICATED, UNKNOWN
+    }
 
     /**
      * The widgets of a platform row and the status currently shown.
@@ -54,10 +61,12 @@ public class AuthSettingsPane {
         final StackPane statusIcon;
         final FontIcon checkIcon = new FontIcon("fas-check-circle");
         final ProgressIndicator loadingIndicator = new ProgressIndicator();
+        final Tooltip statusTooltip = new Tooltip();
         AuthStatus status = AuthStatus.NONE;
 
         Row() {
             statusIcon = new StackPane(checkIcon, loadingIndicator);
+            Tooltip.install(statusIcon, statusTooltip);
         }
     }
 
@@ -68,12 +77,16 @@ public class AuthSettingsPane {
     private Label titleLabel;
     private Label descriptionLabel;
     private int busyCount;
-    private Consumer<Boolean> busyListener = busy -> { };
+    private Consumer<Boolean> busyListener = busy -> {
+    };
+    private Timeline sessionChecks;
+    private boolean active;
 
     /**
      * Creates the pane.
      * 
-     * @param parentStage - The stage used as owner of the dialogs when the pane is not yet attached
+     * @param parentStage - The stage used as owner of the dialogs when the pane is
+     *                    not yet attached
      * @param controller  - Controller holding the authentication state
      */
     public AuthSettingsPane(Stage parentStage, AuthSetupController controller) {
@@ -82,20 +95,24 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Registers a listener notified when a verification starts (true) or all verifications finish (false).
+     * Registers a listener notified when a verification starts (true) or all
+     * verifications finish (false).
      * 
      * @param listener - The busy-state listener
      */
     public void setBusyListener(Consumer<Boolean> listener) {
-        this.busyListener = listener != null ? listener : busy -> { };
+        this.busyListener = listener != null ? listener : busy -> {
+        };
     }
 
     /**
-     * Builds the pane and starts checking the sessions of the platforms already linked.
+     * Builds the pane and starts checking the sessions of the platforms already
+     * linked.
      * 
      * @return The scrollable authentication tab content
      */
     public ScrollPane build() {
+        active = true;
         ResourceBundle msg = messages();
         titleLabel = new Label(msg.getString("preferences.tab.auth"));
         descriptionLabel = new Label(msg.getString("preferences.auth.description"));
@@ -130,11 +147,24 @@ public class AuthSettingsPane {
 
         refresh();
         validateLinkedSessions();
+        sessionChecks = new Timeline(new KeyFrame(Duration.seconds(60), event -> checkLinkedSessions()));
+        sessionChecks.setCycleCount(Timeline.INDEFINITE);
+        sessionChecks.play();
         return scroll;
     }
 
     /**
-     * Re-renders every row from the controller state (button texts and status icons).
+     * Stops the session checks and marks the pane as inactive.
+     */
+    public void stop() {
+        active = false;
+        if (sessionChecks != null)
+            sessionChecks.stop();
+    }
+
+    /**
+     * Re-renders every row from the controller state (button texts and status
+     * icons).
      */
     public void refresh() {
         ResourceBundle msg = messages();
@@ -190,7 +220,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Creates a horizontal layout container for the given row, arranging the platform label, trigger button, and status icon.
+     * Creates a horizontal layout container for the given row, arranging the
+     * platform label, trigger button, and status icon.
      * 
      * @param row - The row to be laid out
      * @return The HBox layout containing the row elements
@@ -203,7 +234,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Updates the trigger button text and tooltip for the specified row based on the current authentication status.
+     * Updates the trigger button text and tooltip for the specified row based on
+     * the current authentication status.
      * 
      * @param key - The platform key
      * @param row - The row to be updated
@@ -239,34 +271,39 @@ public class AuthSettingsPane {
         switch (decision.action()) {
             case UNLINK -> controller.unlink(key);
             case SAVE -> startLink(key, decision.browserValue());
-            case CANCEL -> { }
+            case CANCEL -> {
+            }
         }
         // Removing a custom browser may have unlinked other platforms too
         refresh();
     }
 
     /**
-     * Initiates the linking process for the specified platform key and browser value.
+     * Initiates the linking process for the specified platform key and browser
+     * value.
      * 
-     * @param key - The platform key to link
+     * @param key          - The platform key to link
      * @param browserValue - The browser value to link with the platform
      */
     private void startLink(String key, String browserValue) {
         Row row = rows.get(key);
-        AuthStatus before = row.status == AuthStatus.LOADING ? AuthStatus.NONE : row.status;
+        AuthStatus before = row.status == AuthStatus.LOADING
+                ? (controller.isLinked(key) ? AuthStatus.UNKNOWN : AuthStatus.NONE)
+                : row.status;
         beginBusy(row);
         controller.link(key, browserValue).whenComplete((outcome, error) -> Platform
                 .runLater(() -> onLinkFinished(key, browserValue, before, outcome, error)));
     }
 
     /**
-     * Handles the completion of the linking process for a platform key and browser value.
+     * Handles the completion of the linking process for a platform key and browser
+     * value.
      * 
-     * @param key - The platform key that was linked
+     * @param key          - The platform key that was linked
      * @param browserValue - The browser value that was linked
-     * @param before - The authentication status before the linking attempt
-     * @param outcome - The outcome of the linking attempt
-     * @param error - Any error that occurred during the linking attempt
+     * @param before       - The authentication status before the linking attempt
+     * @param outcome      - The outcome of the linking attempt
+     * @param error        - Any error that occurred during the linking attempt
      */
     private void onLinkFinished(String key, String browserValue, AuthStatus before, LinkOutcome outcome,
             Throwable error) {
@@ -291,7 +328,8 @@ public class AuthSettingsPane {
             case INVALID_COOKIES -> {
                 restoreStatus(key, row, before);
                 AuthDialog.showAuthFailedDialog(platformLabel, browserLabel,
-                        msg.getString("dialog.auth_failed.no_session").replace("{0}", platformLabel));
+                        result.message() != null ? result.message()
+                                : msg.getString("dialog.auth_failed.no_session").replace("{0}", platformLabel));
             }
             case FAILED -> {
                 restoreStatus(key, row, before);
@@ -304,7 +342,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Chromium browsers on Windows protect their cookies, so the user may paste them manually.
+     * Chromium browsers on Windows protect their cookies, so the user may paste
+     * them manually.
      */
     private void promptManualCookies(String key, String browserValue, String browserLabel, AuthStatus before) {
         Row row = rows.get(key);
@@ -326,7 +365,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Validates all currently linked platform sessions and updates the UI accordingly.
+     * Validates all currently linked platform sessions and updates the UI
+     * accordingly.
      */
     private void validateLinkedSessions() {
         rows.forEach((key, row) -> {
@@ -334,12 +374,29 @@ public class AuthSettingsPane {
                 setStatus(row, AuthStatus.LOADING);
             }
         });
-        controller.validateLinkedSessions((key, authenticated) -> Platform.runLater(() -> {
-            Row row = rows.get(key);
-            if (row != null) {
-                setStatus(row, authenticated ? AuthStatus.AUTHENTICATED : AuthStatus.NONE);
+        checkLinkedSessions();
+    }
+
+    /**
+     * Checks the validity of all linked sessions and updates the UI accordingly.
+     */
+    private void checkLinkedSessions() {
+        controller.validateLinkedSessions(validation -> Platform.runLater(() -> {
+            if (!active)
+                return;
+            Row row = rows.get(validation.platformKey());
+            if (row != null && controller.isCurrentSessionValidation(validation)) {
+                setStatus(row, validation.result().authenticated() ? AuthStatus.AUTHENTICATED : AuthStatus.UNKNOWN);
+                if (!validation.result().authenticated()) {
+                    row.statusTooltip.setText(validation.result().message());
+                }
             }
         }), loggedOut -> Platform.runLater(() -> {
+            if (!active)
+                return;
+            if (controller.isLinked(loggedOut.platformKey()) || controller.isLinking(loggedOut.platformKey())) {
+                return;
+            }
             refresh();
             ResourceBundle msg = messages();
             AuthDialog.showAuthFailedDialog(AuthDialog.platformLabelFor(loggedOut.platformKey(), msg),
@@ -350,8 +407,9 @@ public class AuthSettingsPane {
     /**
      * Restores the authentication status of a platform row to its previous state.
      * 
-     * @param key - The platform key whose authentication status is being restored
-     * @param row - The UI row corresponding to the platform key
+     * @param key    - The platform key whose authentication status is being
+     *               restored
+     * @param row    - The UI row corresponding to the platform key
      * @param before - The authentication status before the change
      */
     private void restoreStatus(String key, Row row, AuthStatus before) {
@@ -359,7 +417,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Begins a busy state for the given row, disabling its trigger and showing a loading indicator.
+     * Begins a busy state for the given row, disabling its trigger and showing a
+     * loading indicator.
      * 
      * @param row - The UI row to set as busy
      */
@@ -372,7 +431,8 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Ends the busy state for the given row, re-enabling its trigger and hiding the loading indicator.
+     * Ends the busy state for the given row, re-enabling its trigger and hiding the
+     * loading indicator.
      * 
      * @param row - The UI row to set as not busy
      */
@@ -384,13 +444,16 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Returns the owner stage for the given row, or the parent stage if the row's stage is not available.
+     * Returns the owner stage for the given row, or the parent stage if the row's
+     * stage is not available.
      * 
      * @param row - The UI row whose owner stage is being determined
-     * @return The owner stage for the given row, or the parent stage if not available
+     * @return The owner stage for the given row, or the parent stage if not
+     *         available
      */
     private Stage ownerStage(Row row) {
-        if (row != null && row.trigger.getScene() != null && row.trigger.getScene().getWindow() instanceof Stage stage) {
+        if (row != null && row.trigger.getScene() != null
+                && row.trigger.getScene().getWindow() instanceof Stage stage) {
             return stage;
         }
         return parentStage;
@@ -406,26 +469,32 @@ public class AuthSettingsPane {
     }
 
     /**
-     * Sets the authentication status for the given row, updating its UI elements accordingly.
+     * Sets the authentication status for the given row, updating its UI elements
+     * accordingly.
      * 
-     * @param row - The UI row whose status is being updated
+     * @param row    - The UI row whose status is being updated
      * @param status - The new authentication status to set
      */
     private void setStatus(Row row, AuthStatus status) {
         row.status = status;
+        row.statusTooltip.setText(status == AuthStatus.UNKNOWN
+                ? messages().getString("preferences.auth.status_unknown")
+                : "");
         boolean visible = status != AuthStatus.NONE;
         row.statusIcon.setVisible(visible);
         row.statusIcon.setManaged(visible);
         row.checkIcon.getStyleClass().removeIf(style -> style.startsWith("status-"));
         boolean authenticated = status == AuthStatus.AUTHENTICATED;
+        boolean unknown = status == AuthStatus.UNKNOWN;
         boolean loading = status == AuthStatus.LOADING;
-        row.checkIcon.setVisible(authenticated);
-        row.checkIcon.setManaged(authenticated);
+        row.checkIcon.setVisible(authenticated || unknown);
+        row.checkIcon.setManaged(authenticated || unknown);
         row.loadingIndicator.setVisible(loading);
         row.loadingIndicator.setManaged(loading);
-        if (authenticated) {
-            row.checkIcon.setIconColor(Color.web("#69c779"));
-            row.checkIcon.getStyleClass().add("status-ok-icon");
+        if (authenticated || unknown) {
+            row.checkIcon.setIconLiteral(authenticated ? "fas-check-circle" : "fas-question-circle");
+            row.checkIcon.setIconColor(Color.web(authenticated ? "#69c779" : "#c99b45"));
+            row.checkIcon.getStyleClass().add(authenticated ? "status-ok-icon" : "status-warn-icon");
         }
     }
 }

@@ -9,7 +9,15 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Confirms against a platform's own account endpoint whether a cookie jar holds a live, logged-in
@@ -24,6 +32,13 @@ public final class LiveSessionChecker {
     // Public web-client identifiers, the same ones yt-dlp's extractors use
     private static final String INSTAGRAM_APP_ID = "936619743392459";
     private static final String TWITTER_BEARER = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
+    private static final String TWITTER_SETTINGS_API = "https://api.x.com/1.1/account/settings.json"
+            + "?include_ext_sharing_audiospaces_listening_data_with_followers=true"
+            + "&include_mention_filter=true&include_nsfw_user_flag=true&include_nsfw_admin_flag=true"
+            + "&include_ranked_timeline=true&include_alt_text_compose=true"
+            + "&include_ext_dm_av_call_settings=true&ext=ssoConnections&include_country_code=true"
+            + "&include_ext_dm_nsfw_media_filter=true";
+    private static final Pattern YOUTUBE_LOGIN_STATE = Pattern.compile("\"LOGGED_IN\"\\s*:\\s*(true|false)");
 
     private LiveSessionChecker() {
     }
@@ -40,20 +55,164 @@ public final class LiveSessionChecker {
             return SessionState.UNKNOWN;
         }
         return switch (platformKey.toLowerCase(Locale.ROOT)) {
+            case "youtube" -> checkYouTube(cookieHeader);
             case "instagram" -> request("https://www.instagram.com/api/v1/accounts/current_user/?edit=true",
                     Map.of("X-IG-App-ID", INSTAGRAM_APP_ID,
                             "X-CSRFToken", cookieValue(cookieHeader, "csrftoken"),
                             "Referer", "https://www.instagram.com/",
                             "Cookie", cookieHeader),
                     body -> body.contains("\"user\""));
-            case "twitter" -> request("https://api.x.com/1.1/account/settings.json",
-                    Map.of("Authorization", "Bearer " + TWITTER_BEARER,
-                            "x-csrf-token", cookieValue(cookieHeader, "ct0"),
-                            "x-twitter-auth-type", "OAuth2Session",
-                            "Cookie", cookieHeader),
-                    body -> body.contains("\"screen_name\""));
             default -> SessionState.UNKNOWN;
         };
+    }
+
+    /**
+     * Checks the session state for YouTube using the provided cookie header.
+     * 
+     * @param cookieHeader - The formatted Cookie header string
+     * @return The session state indicating whether the user is logged in or out
+     */
+    private static SessionState checkYouTube(String cookieHeader) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://www.youtube.com/").openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Cookie", cookieHeader);
+            int code = conn.getResponseCode();
+            System.out.println("[LiveSessionChecker] YouTube account check -> HTTP " + code);
+            SessionState state = code == HttpURLConnection.HTTP_OK ? classifyYouTube(read(conn.getInputStream()))
+                    : SessionState.UNKNOWN;
+            System.out.println("[LiveSessionChecker] YouTube account check: " + state);
+            return state;
+        } catch (IOException e) {
+            System.out.println("[LiveSessionChecker] YouTube check failed: " + e.getMessage());
+            return SessionState.UNKNOWN;
+        }
+    }
+
+    /**
+     * Classifies the YouTube page content to determine the session state.
+     * 
+     * @param body - The raw HTML content of the YouTube page
+     * @return The session state indicating whether the user is logged in, logged out, or unknown
+     */
+    static SessionState classifyYouTube(String body) {
+        Matcher matcher = YOUTUBE_LOGIN_STATE.matcher(body);
+        if (!matcher.find()) return SessionState.UNKNOWN;
+        boolean loggedIn = Boolean.parseBoolean(matcher.group(1));
+        while (matcher.find()) {
+            if (loggedIn != Boolean.parseBoolean(matcher.group(1))) return SessionState.UNKNOWN;
+        }
+        return loggedIn ? SessionState.LOGGED_IN : SessionState.LOGGED_OUT;
+    }
+
+    /**
+     * Checks the session state for Twitter using the provided API cookies.
+     * 
+     * @param apiCookies - The formatted Cookie header string for Twitter API
+     * @return The session state indicating whether the user is logged in or out
+     */
+    static SessionState checkTwitter(String apiCookies) {
+        return checkTwitter(apiCookies, XTransactionId::generate, LiveSessionChecker::checkTwitterEndpoint);
+    }
+
+    /**
+     * Checks the session state for Twitter using the provided API cookies, transaction ID supplier, and probe function.
+     * 
+     * @param apiCookies - The formatted Cookie header string for Twitter API
+     * @param transactionId - Supplier for generating the transaction ID
+     * @param probe - Function to perform the actual session check
+     * @return The session state indicating whether the user is logged in or out
+     */
+    static SessionState checkTwitter(String apiCookies, Supplier<String> transactionId,
+            BiFunction<String, String, SessionState> probe) {
+        if (apiCookies == null || apiCookies.isBlank()) return SessionState.UNKNOWN;
+        String id = transactionId.get();
+        return id == null ? SessionState.UNKNOWN : probe.apply(apiCookies, id);
+    }
+
+    /**
+     * Performs the actual session check for Twitter using the provided cookie header and transaction ID.
+     * 
+     * @param cookieHeader - The formatted Cookie header string for Twitter API
+     * @param transactionId - The transaction ID for the request
+     * @return The session state indicating whether the user is logged in or out
+     */
+    private static SessionState checkTwitterEndpoint(String cookieHeader, String transactionId) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(TWITTER_SETTINGS_API).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Authorization", "Bearer " + TWITTER_BEARER);
+            conn.setRequestProperty("x-csrf-token", cookieValue(cookieHeader, "ct0"));
+            conn.setRequestProperty("x-twitter-auth-type", "OAuth2Session");
+            conn.setRequestProperty("x-twitter-active-user", "yes");
+            conn.setRequestProperty("x-twitter-client-language", "en");
+            conn.setRequestProperty("x-client-transaction-id", transactionId);
+            conn.setRequestProperty("Referer", "https://x.com/");
+            conn.setRequestProperty("Cookie", cookieHeader);
+            int code = conn.getResponseCode();
+            System.out.println("[LiveSessionChecker] X account check -> HTTP " + code);
+            if (code != HttpURLConnection.HTTP_OK && conn.getErrorStream() != null) {
+                System.out.println("[LiveSessionChecker] X error codes: "
+                        + twitterErrorCodes(read(conn.getErrorStream())));
+            }
+            SessionState state = classifyTwitter(code, code == HttpURLConnection.HTTP_OK
+                    ? read(conn.getInputStream()) : "");
+            System.out.println("[LiveSessionChecker] X account check: " + state);
+            return state;
+        } catch (IOException e) {
+            System.out.println("[LiveSessionChecker] X check failed: " + e.getMessage());
+            return SessionState.UNKNOWN;
+        }
+    }
+
+    /**
+     * Classifies the Twitter API response to determine the session state.
+     * 
+     * @param code - The HTTP response code from the Twitter API
+     * @param body - The raw response body from the Twitter API
+     * @return The session state indicating whether the user is logged in, logged out, or unknown
+     */
+    static SessionState classifyTwitter(int code, String body) {
+        if (code != HttpURLConnection.HTTP_OK) return SessionState.UNKNOWN;
+        try {
+            JSONObject json = new JSONObject(body);
+            if (json.has("errors")) return SessionState.UNKNOWN;
+            return json.optString("screen_name", "").matches("[A-Za-z0-9_]{1,15}")
+                    ? SessionState.LOGGED_IN : SessionState.UNKNOWN;
+        } catch (JSONException e) {
+            return SessionState.UNKNOWN;
+        }
+    }
+
+    /**
+     * Extracts the error codes from the Twitter API response body.
+     * 
+     * @param body - The raw response body from the Twitter API
+     * @return A comma-separated string of error codes, or "unavailable" if none are found
+     */
+    static String twitterErrorCodes(String body) {
+        try {
+            JSONArray errors = new JSONObject(body).optJSONArray("errors");
+            if (errors == null) return "unavailable";
+            StringBuilder codes = new StringBuilder();
+            for (int i = 0; i < errors.length() && i < 5; i++) {
+                JSONObject error = errors.optJSONObject(i);
+                Object value = error == null ? null : error.opt("code");
+                if (value instanceof Integer code && code >= 0 && code <= 99999) {
+                    if (!codes.isEmpty()) codes.append(", ");
+                    codes.append(code);
+                }
+            }
+            return codes.isEmpty() ? "unavailable" : codes.toString();
+        } catch (JSONException e) {
+            return "unavailable";
+        }
     }
 
     /**

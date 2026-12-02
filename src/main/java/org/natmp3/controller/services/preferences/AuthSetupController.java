@@ -11,8 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import org.natmp3.controller.services.validation.ChromiumDetector;
@@ -42,9 +41,6 @@ public class AuthSetupController {
         }
     }
 
-    private static final long SESSION_RECHECK_MILLIS = TimeUnit.HOURS.toMillis(12);
-    private static final int STATUS_CHECK_ATTEMPTS = 3;
-
     private final PreferencesService preferencesService;
     private final BrowserDetectionService detectionService;
     private final CustomBrowserService customBrowserService;
@@ -53,8 +49,10 @@ public class AuthSetupController {
     private final Map<String, String> pendingCookiesToSave = new ConcurrentHashMap<>();
     private final Set<String> pendingCookiesToDelete = ConcurrentHashMap.newKeySet();
     private final Map<String, String> validationTokens = new ConcurrentHashMap<>();
-    private final Map<String, String> originalBrowsers = new LinkedHashMap<>();
-    private final Map<String, String> originalCookies = new LinkedHashMap<>();
+    private final Map<String, String> sessionRevisions = new ConcurrentHashMap<>();
+    private final AtomicBoolean statusChecking = new AtomicBoolean();
+    private final Map<String, String> originalBrowsers = new ConcurrentHashMap<>();
+    private final Map<String, String> originalCookies = new ConcurrentHashMap<>();
     private final Set<String> originalCookiesUnreadable = ConcurrentHashMap.newKeySet();
     private List<String> originalCustomBrowsers = List.of();
 
@@ -83,6 +81,11 @@ public class AuthSetupController {
         captureOriginalState();
     }
 
+    /**
+     * Gets the list of platform keys.
+     *
+     * @return The list of platform keys
+     */
     public List<String> platformKeys() {
         return PreferencesService.PLATFORM_KEYS;
     }
@@ -97,6 +100,12 @@ public class AuthSetupController {
         return pendingBrowsers.getOrDefault(platformKey, PreferencesService.BROWSER_NONE);
     }
 
+    /**
+     * Checks if a platform is linked to a browser.
+     * 
+     * @param platformKey - The platform key
+     * @return True if linked, false otherwise
+     */
     public boolean isLinked(String platformKey) {
         return !PreferencesService.BROWSER_NONE.equalsIgnoreCase(browserFor(platformKey));
     }
@@ -123,35 +132,25 @@ public class AuthSetupController {
      */
     public CompletableFuture<LinkOutcome> link(String platformKey, String browserValue) {
         String token = newToken(platformKey);
-        boolean hasSavedCookies = hasUsableSavedCookies(platformKey, browserValue);
-
+        if (ChromiumDetector.requiresManualCookieCheck(browserValue)) {
+            return CompletableFuture.completedFuture(finish(platformKey, token,
+                    LinkOutcome.of(LinkStatus.MANUAL_COOKIES_REQUIRED)));
+        }
         return AuthVerificationService.verifyBrowserAuth(platformKey, browserValue)
                 .thenCompose(result -> {
-                    if (!isCurrent(platformKey, token)) {
-                        return CompletableFuture.completedFuture(LinkOutcome.of(LinkStatus.CANCELLED));
+                    synchronized (this) {
+                        if (!isCurrent(platformKey, token)) {
+                            return CompletableFuture.completedFuture(LinkOutcome.of(LinkStatus.CANCELLED));
+                        }
+                        if (result.authenticated()) {
+                            return CompletableFuture.completedFuture(accept(platformKey, browserValue, token,
+                                    !"cookies_file".equalsIgnoreCase(browserValue)));
+                        }
+                        LinkOutcome outcome = new LinkOutcome(LinkStatus.FAILED, result.message());
+                        return CompletableFuture.completedFuture(finish(platformKey, token, outcome));
                     }
-                    if (result.authenticated()) {
-                        return CompletableFuture.completedFuture(accept(platformKey, browserValue, token, true));
-                    }
-                    if (hasSavedCookies) {
-                        return AuthVerificationService.verifySavedCookiesAuth(platformKey).thenApply(cookieResult -> {
-                            if (!isCurrent(platformKey, token)) {
-                                return LinkOutcome.of(LinkStatus.CANCELLED);
-                            }
-                            if (cookieResult.authenticated()) {
-                                return accept(platformKey, browserValue, token, false);
-                            }
-                            return finish(platformKey, token,
-                                    new LinkOutcome(LinkStatus.FAILED, cookieResult.message()));
-                        });
-                    }
-                    LinkOutcome outcome = ChromiumDetector.requiresManualCookieCheck(browserValue)
-                            ? LinkOutcome.of(LinkStatus.MANUAL_COOKIES_REQUIRED)
-                            : new LinkOutcome(LinkStatus.FAILED, result.message());
-                    return CompletableFuture.completedFuture(finish(platformKey, token, outcome));
                 })
-                .exceptionally(error -> finish(platformKey, token,
-                        new LinkOutcome(LinkStatus.FAILED, error.getMessage())));
+                .exceptionally(error -> finishFailure(platformKey, token, error));
     }
 
     /**
@@ -168,20 +167,21 @@ public class AuthSetupController {
         String token = newToken(platformKey);
         return AuthVerificationService.verifyCookieContent(platformKey, rawCookies)
                 .thenApply(result -> {
-                    if (!isCurrent(platformKey, token)) {
-                        return LinkOutcome.of(LinkStatus.CANCELLED);
+                    synchronized (this) {
+                        if (!isCurrent(platformKey, token)) {
+                            return LinkOutcome.of(LinkStatus.CANCELLED);
+                        }
+                        if (!result.authenticated()) {
+                            return finish(platformKey, token,
+                                    new LinkOutcome(LinkStatus.INVALID_COOKIES, result.message()));
+                        }
+                        pendingCookiesToSave.put(platformKey, rawCookies);
+                        pendingCookiesToDelete.remove(platformKey);
+                        pendingBrowsers.put(platformKey, browserValue);
+                        return finish(platformKey, token, LinkOutcome.of(LinkStatus.AUTHENTICATED));
                     }
-                    if (!result.authenticated()) {
-                        return finish(platformKey, token,
-                                new LinkOutcome(LinkStatus.INVALID_COOKIES, result.message()));
-                    }
-                    pendingCookiesToSave.put(platformKey, rawCookies);
-                    pendingCookiesToDelete.remove(platformKey);
-                    pendingBrowsers.put(platformKey, browserValue);
-                    return finish(platformKey, token, LinkOutcome.of(LinkStatus.AUTHENTICATED));
                 })
-                .exceptionally(error -> finish(platformKey, token,
-                        new LinkOutcome(LinkStatus.FAILED, error.getMessage())));
+                .exceptionally(error -> finishFailure(platformKey, token, error));
     }
 
     /**
@@ -190,7 +190,8 @@ public class AuthSetupController {
      * 
      * @param platformKey - The platform key
      */
-    public void unlink(String platformKey) {
+    public synchronized void unlink(String platformKey) {
+        invalidateSessionCheck(platformKey);
         validationTokens.remove(platformKey);
         pendingBrowsers.put(platformKey, PreferencesService.BROWSER_NONE);
         pendingCookiesToDelete.add(platformKey);
@@ -213,47 +214,92 @@ public class AuthSetupController {
     }
 
     /**
+     * Represents the result of validating a session for a specific platform and
+     * browser.
+     * 
+     * @param platformKey - The platform key
+     * @param browser     - The browser being validated
+     * @param revision    - The session revision
+     * @param result      - The authentication result
+     *
+     */
+    public record SessionValidation(String platformKey, String browser, String revision,
+            AuthVerificationService.AuthResult result) {
+    }
+
+    /**
+     * Checks if the given session validation corresponds to the current session for
+     * the platform.
+     *
+     * @param validation - The session validation to check
+     * @return true if the validation matches the current session, false otherwise
+     */
+    public boolean isCurrentSessionValidation(SessionValidation validation) {
+        return validation.revision().equals(sessionRevisions.get(validation.platformKey()))
+                && validation.browser().equals(browserFor(validation.platformKey()))
+                && validation.browser().equals(preferencesService.getPlatformBrowser(validation.platformKey()))
+                && !pendingCookiesToSave.containsKey(validation.platformKey())
+                && !pendingCookiesToDelete.contains(validation.platformKey())
+                && !isLinking(validation.platformKey());
+    }
+
+    /**
      * Checks, one platform at a time, whether the linked browsers still hold a
      * logged-in session.
      * Results are reported from a background thread and dropped if the platform
      * changed meanwhile.
      * A confirmed logout resets the platform immediately.
      * 
-     * @param onResult    - Receives the platform key and whether its session is
-     *                    authenticated
+     * @param onResult    - Receives the session result and its validation revision
      * @param onLoggedOut - Receives the platforms that were confirmed logged out
      *                    and were reset
      */
-    public void validateLinkedSessions(BiConsumer<String, Boolean> onResult, Consumer<LoggedOutSession> onLoggedOut) {
+    public synchronized void validateLinkedSessions(Consumer<SessionValidation> onResult,
+            Consumer<LoggedOutSession> onLoggedOut) {
         Map<String, String> toValidate = new LinkedHashMap<>();
         for (String key : platformKeys()) {
-            if (isLinked(key)) {
+            if (isLinked(key) && !isLinking(key) && !pendingCookiesToSave.containsKey(key)
+                    && !pendingCookiesToDelete.contains(key)
+                    && browserFor(key).equals(preferencesService.getPlatformBrowser(key))) {
                 toValidate.put(key, browserFor(key));
             }
         }
-        if (toValidate.isEmpty()) {
+        if (toValidate.isEmpty() || !statusChecking.compareAndSet(false, true)) {
             return;
         }
 
-        // Sequential with retries: parallel reads of the same browser cookie DB and
-        // transient 5xx cause false negatives
-        Thread worker = new Thread(() -> toValidate.forEach((platformKey, browser) -> {
-            var result = checkSession(platformKey, browser);
-            if (!browser.equals(browserFor(platformKey)) || isLinking(platformKey)) {
-                return;
+        Map<String, String> revisions = new LinkedHashMap<>();
+        toValidate.keySet().forEach(key -> revisions.put(key, invalidateSessionCheck(key)));
+        Thread worker = new Thread(() -> {
+            try {
+                toValidate.forEach((platformKey, browser) -> {
+                    SessionValidation validation = new SessionValidation(platformKey, browser,
+                            revisions.get(platformKey), null);
+                    if (!isCurrentSessionValidation(validation))
+                        return;
+                    var result = checkSession(platformKey, browser);
+                    validation = new SessionValidation(platformKey, browser, revisions.get(platformKey), result);
+                    synchronized (this) {
+                        if (!isCurrentSessionValidation(validation))
+                            return;
+                        if (!result.authenticated() && !result.retryable()) {
+                            unlink(platformKey);
+                            preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
+                            CookiesFileService.deleteCookies(platformKey);
+                            pendingCookiesToDelete.remove(platformKey);
+                            originalBrowsers.put(platformKey, PreferencesService.BROWSER_NONE);
+                            originalCookies.remove(platformKey);
+                            originalCookiesUnreadable.remove(platformKey);
+                            onLoggedOut.accept(new LoggedOutSession(platformKey, browser, result.message()));
+                            return;
+                        }
+                        onResult.accept(validation);
+                    }
+                });
+            } finally {
+                statusChecking.set(false);
             }
-            if (!result.authenticated() && !result.retryable()) {
-                // Confirmed logout: reset the platform right away instead of only hiding the
-                // check icon
-                unlink(platformKey);
-                preferencesService.setPlatformBrowser(platformKey, PreferencesService.BROWSER_NONE);
-                CookiesFileService.deleteCookies(platformKey);
-                pendingCookiesToDelete.remove(platformKey);
-                onLoggedOut.accept(new LoggedOutSession(platformKey, browser, result.message()));
-                return;
-            }
-            onResult.accept(platformKey, result.authenticated());
-        }), "auth-status-validation");
+        }, "auth-status-validation");
         worker.setDaemon(true);
         worker.start();
     }
@@ -291,7 +337,7 @@ public class AuthSetupController {
      * 
      * Apply: linked browsers, saved cookies and the custom browser list.
      */
-    public void restoreOriginal() {
+    public synchronized void restoreOriginal() {
         cancelPending();
 
         customBrowserService.restore(originalCustomBrowsers);
@@ -327,7 +373,8 @@ public class AuthSetupController {
      * Discards the staged changes and ignores the results of verifications still
      * running.
      */
-    public void cancelPending() {
+    public synchronized void cancelPending() {
+        platformKeys().forEach(this::invalidateSessionCheck);
         validationTokens.clear();
         pendingCookiesToDelete.clear();
         pendingCookiesToSave.clear();
@@ -337,13 +384,15 @@ public class AuthSetupController {
     /**
      * Persists the staged changes.
      */
-    public void apply() {
+    public synchronized void apply() {
         validationTokens.clear();
+        for (Map.Entry<String, String> entry : pendingCookiesToSave.entrySet()) {
+            if (!CookiesFileService.saveCookies(entry.getKey(), entry.getValue())) {
+                throw new IllegalStateException("Could not save cookies for " + entry.getKey() + ".");
+            }
+        }
         for (String platformKey : pendingCookiesToDelete) {
             CookiesFileService.deleteCookies(platformKey);
-        }
-        for (Map.Entry<String, String> entry : pendingCookiesToSave.entrySet()) {
-            CookiesFileService.saveCookies(entry.getKey(), entry.getValue());
         }
         pendingCookiesToDelete.clear();
         pendingCookiesToSave.clear();
@@ -399,29 +448,26 @@ public class AuthSetupController {
      * @return The result of the authentication check.
      */
     private AuthVerificationService.AuthResult checkSession(String platformKey, String browser) {
-        AuthVerificationService.AuthResult last = new AuthVerificationService.AuthResult(false, "", true);
-        for (int attempt = 0; attempt < STATUS_CHECK_ATTEMPTS; attempt++) {
-            try {
-                var result = AuthVerificationService
-                        .verifyBrowserAuthCached(platformKey, browser, SESSION_RECHECK_MILLIS).join();
-                // Saved cookies only back up an inconclusive read; a confirmed logout must not
-                // be masked by them
-                if (!result.authenticated() && result.retryable()
-                        && !ChromiumDetector.requiresManualCookieCheck(browser)) {
-                    var saved = AuthVerificationService.verifySavedCookiesAuth(platformKey).join();
-                    if (saved.authenticated()) {
-                        result = saved;
-                    }
-                }
-                last = result;
-                // A confirmed state will not change by retrying
-                if (result.authenticated() || !result.retryable()) {
-                    return result;
-                }
-            } catch (Exception ignored) {
-            }
+        try {
+            return AuthVerificationService.verifyBrowserAuthFresh(platformKey, browser).join();
+        } catch (Exception e) {
+            System.err.println("[AuthSetupController] Session check failed for " + platformKey + ": " + e.getMessage());
+            return new AuthVerificationService.AuthResult(false, "Session check failed: " + e.getMessage());
         }
-        return last;
+    }
+
+    /**
+     * Invalidates the current session check for the specified platform key by
+     * generating a new session revision.
+     *
+     * @param platformKey - The key identifying the platform for which to invalidate
+     *                    the session check.
+     * @return The newly generated session revision.
+     */
+    private String invalidateSessionCheck(String platformKey) {
+        String revision = UUID.randomUUID().toString();
+        sessionRevisions.put(platformKey, revision);
+        return revision;
     }
 
     /**
@@ -431,7 +477,8 @@ public class AuthSetupController {
      *                    new validation token.
      * @return The newly generated validation token.
      */
-    private String newToken(String platformKey) {
+    private synchronized String newToken(String platformKey) {
+        invalidateSessionCheck(platformKey);
         String token = UUID.randomUUID().toString();
         validationTokens.put(platformKey, token);
         return token;
@@ -468,6 +515,23 @@ public class AuthSetupController {
     }
 
     /**
+     * Finalizes the authentication process for the specified platform key and token
+     * with a failure outcome.
+     *
+     * @param platformKey - The key identifying the platform for which to finalize
+     *                    authentication.
+     * @param token       - The validation token associated with the authentication
+     *                    session.
+     * @param error       - The error that caused the failure.
+     * @return The outcome of the authentication failure.
+     */
+    private synchronized LinkOutcome finishFailure(String platformKey, String token, Throwable error) {
+        return isCurrent(platformKey, token)
+                ? finish(platformKey, token, new LinkOutcome(LinkStatus.FAILED, error.getMessage()))
+                : LinkOutcome.of(LinkStatus.CANCELLED);
+    }
+
+    /**
      * Accepts the authentication for the specified platform key and browser value,
      * handling live browser sessions and cookie management.
      * 
@@ -492,27 +556,4 @@ public class AuthSetupController {
         return finish(platformKey, token, LinkOutcome.of(LinkStatus.AUTHENTICATED));
     }
 
-    /**
-     * Checks whether a saved (or staged) cookie file can stand in for a failed
-     * browser read.
-     * Chromium browsers on Windows never do: the user must paste fresh cookies,
-     * since a leftover
-     * file may belong to a session that no longer exists.
-     * 
-     * @param platformKey  - The key identifying the platform for which to check
-     *                     saved cookies.
-     * @param browserValue - The browser value associated with the authentication
-     *                     session.
-     * @return True if there are usable saved cookies for the specified platform and
-     *         browser, false otherwise.
-     */
-    private boolean hasUsableSavedCookies(String platformKey, String browserValue) {
-        if (ChromiumDetector.requiresManualCookieCheck(browserValue)) {
-            return false;
-        }
-        File existingCookieFile = CookiesFileService.getCookieFile(platformKey);
-        boolean onDisk = existingCookieFile != null && existingCookieFile.exists() && existingCookieFile.length() > 0
-                && !pendingCookiesToDelete.contains(platformKey);
-        return onDisk || pendingCookiesToSave.containsKey(platformKey);
-    }
 }

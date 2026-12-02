@@ -17,11 +17,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.config.UserDirs;
@@ -155,7 +159,7 @@ public class AuthVerificationService {
      */
     private static final Map<String, String> TEST_URLS = Map.of(
             "youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-            "tiktok", "https://www.tiktok.com/embed/v2/7265098338641382698",
+            "tiktok", "https://www.tiktok.com/@_/video/7265098338641382698",
             "vimeo", "https://vimeo.com/76979871",
             "soundcloud", "https://soundcloud.com/ethmusic/lostin-powers-she-so-heavy",
             "instagram", "https://www.instagram.com/p/Da26QiqAggP/",
@@ -173,12 +177,17 @@ public class AuthVerificationService {
      *         authentication status.
      */
     public static CompletableFuture<AuthResult> verifyBrowserAuth(String platformKey, String browser) {
+        if ("cookies_file".equalsIgnoreCase(browser)) {
+            return verifySavedCookiesAuth(platformKey);
+        }
         return CompletableFuture.supplyAsync(() -> {
             VERIFY_LOCK.lock();
             try {
                 AuthResult result = verifyBrowserAuthBlocking(platformKey, browser);
                 if (result.authenticated()) {
                     VERIFIED_AT.put(cacheKey(platformKey, browser), System.currentTimeMillis());
+                } else {
+                    VERIFIED_AT.remove(cacheKey(platformKey, browser));
                 }
                 return result;
             } finally {
@@ -212,6 +221,20 @@ public class AuthVerificationService {
             }
         }
         return verifyBrowserAuth(platformKey, browser);
+    }
+
+    /**
+     * Verifies the authentication status for the specified platform and browser,
+     * bypassing any cached results.
+     *
+     * @param platformKey - The platform key
+     * @param browser     - The browser from which to extract cookies
+     * @return A CompletableFuture with the authentication result
+     */
+    public static CompletableFuture<AuthResult> verifyBrowserAuthFresh(String platformKey, String browser) {
+        return ChromiumDetector.requiresManualCookieCheck(browser)
+                ? verifySavedCookiesAuth(platformKey)
+                : verifyBrowserAuth(platformKey, browser);
     }
 
     /**
@@ -379,37 +402,24 @@ public class AuthVerificationService {
                                     + ".\n\nIf " + BrowserSpec.name(browser) + " is open, close it and try again.");
                 }
 
-                // TikTok extraction is frequently blocked by anti-bot or outdated extractors
-                // even with valid
-                // cookies, so the login state is judged by the dumped cookies plus the live
-                // account endpoint
-                if (!usesCookieFile && "tiktok".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
-                        && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
-                        && CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath)
-                        && verifyTikTokLiveSession(sessionDumpPath)) {
-                    return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
+                if ("youtube".equalsIgnoreCase(platformKey) && lowerLog.contains("cookies are no longer valid")) {
+                    return new AuthResult(false,
+                            "YouTube rejected the extracted cookies; the browser session could not be confirmed.");
                 }
 
-                // The probe tweet may no longer contain a video- the extractor then fails
-                // despite valid cookies
-                if (!usesCookieFile && "twitter".equalsIgnoreCase(platformKey) && exitCode != 0 && !timedOut.get()
-                        && lowerLog.contains("no video could be found")
-                        && sessionDumpPath != null && Files.exists(sessionDumpPath) && Files.size(sessionDumpPath) > 0
-                        && CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath)) {
-                    return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
+                if (!usesCookieFile && sessionDumpPath != null && Files.isRegularFile(sessionDumpPath)) {
+                    AuthResult session = inspectBrowserCookies(platformKey,
+                            Files.readString(sessionDumpPath, StandardCharsets.UTF_8),
+                            cookies -> liveSessionState(platformKey, cookies));
+                    if (session != null) {
+                        return session;
+                    }
                 }
 
                 if (exitCode != 0 && (lowerLog.contains("403: forbidden") || lowerLog.contains("http error 403"))) {
                     return new AuthResult(false,
-                            platformDisplayName(platformKey) + " blocked direct browser access (Error 403).\n\n" +
-                                    "Please export your " + platformDisplayName(platformKey) + " cookies to '"
-                                    + platformKey
-                                    + "_cookies.txt' and place it in the application cookies folder.");
-                }
-
-                if ("youtube".equalsIgnoreCase(platformKey) && lowerLog.contains("cookies are no longer valid")) {
-                    System.out.println("[AuthVerificationService] YouTube rejected the cookies (rotated/logged out).");
-                    return AuthResult.definitive(notLoggedInMessage(platformKey));
+                            platformDisplayName(platformKey)
+                                    + " blocked the test request (HTTP 403); the session could not be verified.");
                 }
 
                 if ("youtube".equalsIgnoreCase(platformKey) && hasYouTubeChallengeFailure(lowerLog)) {
@@ -419,40 +429,19 @@ public class AuthVerificationService {
 
                 if (exitCode == 0 && !fullLog.isBlank() && !lowerLog.contains("error:")) {
                     if (!usesCookieFile) {
-                        boolean loggedIn = false;
-                        boolean dumpChecked = false;
-
-                        // Prefer the yt-dlp cookie dump when it was actually written
-                        if (sessionDumpPath != null && Files.exists(sessionDumpPath)
-                                && Files.size(sessionDumpPath) > 0) {
-                            dumpChecked = true;
-                            loggedIn = CookiesFileService.hasLoggedInSessionCookies(platformKey, sessionDumpPath);
-                            if (loggedIn && "tiktok".equalsIgnoreCase(platformKey)) {
-                                loggedIn = verifyTikTokLiveSession(sessionDumpPath);
-                            }
-                        }
-
-                        // The saved cookie file belongs to another browser/session and must not vouch
-                        // for this one
-                        if (!dumpChecked) {
+                        if (sessionDumpPath == null || !Files.isRegularFile(sessionDumpPath)
+                                || !isValidBrowserCookieDump(
+                                        Files.readString(sessionDumpPath, StandardCharsets.UTF_8))) {
                             System.out.println("[AuthVerificationService] No cookie dump produced for " + platformKey);
                             return new AuthResult(false,
                                     "Could not read the session cookies from " + selectedBrowser + ".");
                         }
-
-                        if (!loggedIn) {
-                            System.out.println(
-                                    "[AuthVerificationService] Cookies readable, but no logged-in session detected for "
-                                            + platformKey + ".");
-                            return AuthResult.definitive(notLoggedInMessage(platformKey));
-                        }
-                    } else if ("tiktok".equalsIgnoreCase(platformKey) && hasCookieFile) {
-                        if (!verifyTikTokLiveSession(manualCookieFile.toPath())) {
-                            System.out.println(
-                                    "[AuthVerificationService] TikTok cookie file rejected by account endpoint.");
-                            return AuthResult.definitive(notLoggedInMessage(platformKey));
-                        }
+                    } else if ("tiktok".equalsIgnoreCase(platformKey) && hasCookieFile
+                            && liveSessionState(platformKey, Files.readString(manualCookieFile.toPath(),
+                                    StandardCharsets.UTF_8)) == LiveSessionChecker.SessionState.LOGGED_OUT) {
+                        return AuthResult.definitive(notLoggedInMessage(platformKey));
                     }
+
                     return new AuthResult(true, "Session successfully validated via " + selectedBrowser + "!");
                 } else {
                     return new AuthResult(false,
@@ -475,6 +464,65 @@ public class AuthVerificationService {
     }
 
     /**
+     * Inspects the browser cookies for the specified platform and determines the
+     * session state.
+     *
+     * @param platformKey - The key identifying the platform.
+     * @param content     - The content of the browser cookie dump.
+     * @param liveChecker - A function to check the live session state from the
+     *                    cookie dump.
+     * @return An AuthResult indicating the session state, or null if the cookies
+     *         are invalid or inconclusive.
+     */
+    static AuthResult inspectBrowserCookies(String platformKey, String content,
+            Function<String, LiveSessionChecker.SessionState> liveChecker) {
+        if (!isValidBrowserCookieDump(content))
+            return null;
+        if (!hasSessionCookies(platformKey, content)) {
+            return AuthResult.definitive(notLoggedInMessage(platformKey));
+        }
+        LiveSessionChecker.SessionState state = liveChecker.apply(content);
+        if (state == LiveSessionChecker.SessionState.LOGGED_OUT) {
+            return AuthResult.definitive(notLoggedInMessage(platformKey));
+        }
+        if (state == LiveSessionChecker.SessionState.LOGGED_IN) {
+            return new AuthResult(true, "Browser session successfully validated.");
+        }
+        if ("youtube".equalsIgnoreCase(platformKey) || "tiktok".equalsIgnoreCase(platformKey)
+                || "instagram".equalsIgnoreCase(platformKey)
+                || "twitter".equalsIgnoreCase(platformKey)) {
+            return new AuthResult(false, "Could not confirm the browser session with "
+                    + platformDisplayName(platformKey) + ".");
+        }
+        return null;
+    }
+
+    /**
+     * Checks if the given browser cookie dump is valid.
+     *
+     * @param content - The content of the browser cookie dump.
+     * @return True if the cookie dump is valid, false otherwise.
+     */
+    static boolean isValidBrowserCookieDump(String content) {
+        if (content == null || !(content.startsWith("# Netscape HTTP Cookie File")
+                || content.startsWith("# HTTP Cookie File")))
+            return false;
+        for (String line : content.split("\\R")) {
+            if (line.isBlank() || (line.startsWith("#") && !line.startsWith("#HttpOnly_")))
+                continue;
+            String[] fields = line.split("\t", -1);
+            if (fields.length != 7 || fields[0].isBlank() || fields[5].isBlank())
+                return false;
+            try {
+                Long.parseLong(fields[4]);
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Verifies if the saved cookies for the specified platform are valid.
      * 
      * @param platformKey - The key identifying the platform for which to verify
@@ -486,14 +534,20 @@ public class AuthVerificationService {
         return CompletableFuture.supplyAsync(() -> {
             File manualCookieFile = CookiesFileService.getCookieFile(platformKey);
             if (manualCookieFile == null || !manualCookieFile.exists() || manualCookieFile.length() == 0) {
-                return new AuthResult(false, "No cookies file found.");
+                return null;
             }
             try {
-                String content = Files.readString(manualCookieFile.toPath(), StandardCharsets.UTF_8);
-                return verifyCookies(platformKey, content, content.contains("\t") ? manualCookieFile.toPath() : null);
+                return Files.readString(manualCookieFile.toPath(), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                return new AuthResult(false, "Error testing saved cookies: " + e.getMessage());
+                throw new CompletionException(e);
             }
+        }).thenCompose(content -> {
+            if (content == null)
+                return CompletableFuture.completedFuture(new AuthResult(false, "No cookies file found."));
+            return verifyCookieContent(platformKey, content);
+        }).exceptionally(e -> {
+            System.err.println("[AuthVerificationService] Error testing saved cookies: " + e.getMessage());
+            return new AuthResult(false, "Error testing saved cookies: " + e.getMessage());
         });
     }
 
@@ -501,7 +555,7 @@ public class AuthVerificationService {
      * Verifies cookies pasted by the user before they are saved.
      * 
      * @param platformKey   - The key identifying the platform
-     * @param cookieContent - Raw cookie content (Netscape or header format)
+     * @param cookieContent - Cookies in Netscape file format
      * @return A CompletableFuture that resolves to an AuthResult indicating whether
      *         they hold a live session.
      */
@@ -510,14 +564,14 @@ public class AuthVerificationService {
             VERIFY_LOCK.lock();
             Path probeFile = null;
             try {
-                // yt-dlp only reads Netscape files; header-format content is checked without
-                // the probe
-                if (cookieContent.contains("\t")) {
-                    Path dir = COOKIE_CHECK_DIR;
-                    Files.createDirectories(dir);
-                    probeFile = Files.createTempFile(dir, "pasted_", ".txt");
-                    Files.writeString(probeFile, cookieContent, StandardCharsets.UTF_8);
+                if (!isValidBrowserCookieDump(cookieContent)) {
+                    return new AuthResult(false,
+                            "Export cookies in Netscape cookies.txt format; a Cookie header cannot be used by yt-dlp.");
                 }
+                Path dir = COOKIE_CHECK_DIR;
+                Files.createDirectories(dir);
+                probeFile = Files.createTempFile(dir, "pasted_", ".txt");
+                Files.writeString(probeFile, cookieContent, StandardCharsets.UTF_8);
                 return verifyCookies(platformKey, cookieContent, probeFile);
             } catch (IOException e) {
                 return new AuthResult(false, "Error testing cookies: " + e.getMessage());
@@ -551,36 +605,97 @@ public class AuthVerificationService {
      * @return The verification result
      */
     private static AuthResult verifyCookies(String platformKey, String content, Path probeFile) {
-        if (!CookiesFileService.hasLoggedInSessionCookiesFromContent(platformKey, content)) {
+        if (!isValidBrowserCookieDump(content)) {
+            return new AuthResult(false, "The saved cookies are not in Netscape cookies.txt format.");
+        }
+        if (!hasSessionCookies(platformKey, content)) {
             return AuthResult.definitive(notLoggedInMessage(platformKey));
         }
 
-        LiveSessionChecker.SessionState live = liveSessionState(platformKey,
-                CookiesFileService.toCookieHeader(platformKey, content));
+        LiveSessionChecker.SessionState live = liveSessionState(platformKey, content);
         if (live == LiveSessionChecker.SessionState.LOGGED_OUT) {
             return AuthResult.definitive(notLoggedInMessage(platformKey));
         }
-        if (live == LiveSessionChecker.SessionState.LOGGED_IN || probeFile == null) {
+        if (live == LiveSessionChecker.SessionState.LOGGED_IN) {
             return new AuthResult(true, "Saved cookies successfully validated!");
+        }
+        if ("youtube".equalsIgnoreCase(platformKey) || "tiktok".equalsIgnoreCase(platformKey)
+                || "instagram".equalsIgnoreCase(platformKey) || "twitter".equalsIgnoreCase(platformKey)) {
+            return new AuthResult(false,
+                    "Could not confirm the saved session with " + platformDisplayName(platformKey) + ".");
+        }
+        if (probeFile == null || !isValidBrowserCookieDump(content)) {
+            return new AuthResult(false, "The saved cookies are not in Netscape cookies.txt format.");
         }
         return probeWithYtDlp(platformKey, probeFile);
     }
 
     /**
      * Determines the live session state for the given platform using the provided
-     * cookie header.
+     * cookie dump.
      * 
-     * @param platformKey  - The key identifying the platform
-     * @param cookieHeader - The cookie header to use for the session check
+     * @param platformKey - The key identifying the platform
+     * @param content     - The Netscape cookie dump to use for the session check
      * @return The session state indicating whether the user is logged in or out
      */
-    private static LiveSessionChecker.SessionState liveSessionState(String platformKey, String cookieHeader) {
+    private static LiveSessionChecker.SessionState liveSessionState(String platformKey, String content) {
+        if ("twitter".equalsIgnoreCase(platformKey)) {
+            return LiveSessionChecker.checkTwitter(scopedSessionHeader(platformKey, content, "api.x.com"));
+        }
+        String cookieHeader = cookieHeaderForLiveCheck(platformKey, content);
         if ("tiktok".equalsIgnoreCase(platformKey)) {
-            return checkTikTokPassportApi(cookieHeader)
-                    ? LiveSessionChecker.SessionState.LOGGED_IN
-                    : LiveSessionChecker.SessionState.LOGGED_OUT;
+            return checkTikTokPassportState(cookieHeader);
         }
         return LiveSessionChecker.check(platformKey, cookieHeader);
+    }
+
+    /**
+     * Constructs the appropriate cookie header for performing a live session check
+     * for the given platform.
+     * 
+     * @param platformKey - The key identifying the platform
+     * @param content     - The Netscape cookie dump to use for the session check
+     * @return The cookie header to use for the live session check
+     */
+    private static String cookieHeaderForLiveCheck(String platformKey, String content) {
+        String host = switch (platformKey.toLowerCase(Locale.ROOT)) {
+            case "youtube" -> "www.youtube.com";
+            case "tiktok" -> "www.tiktok.com";
+            case "instagram" -> "www.instagram.com";
+            default -> null;
+        };
+        if (host == null)
+            return CookiesFileService.toCookieHeader(platformKey, content);
+        return scopedSessionHeader(platformKey, content, host);
+    }
+
+    /**
+     * Constructs a scoped session header for the given platform, content, and host.
+     * 
+     * @param platformKey - The key identifying the platform
+     * @param content     - The Netscape cookie dump to use for the session check
+     * @param host        - The host for which to scope the session
+     * @return The scoped session header if logged-in session cookies are present,
+     *         otherwise an empty string
+     */
+    private static String scopedSessionHeader(String platformKey, String content, String host) {
+        String header = CookiesFileService.toCookieHeaderForHost(host, content);
+        return CookiesFileService.hasLoggedInSessionCookiesFromContent(platformKey, header) ? header : "";
+    }
+
+    /**
+     * Checks if the provided content contains session cookies for the specified
+     * platform.
+     * 
+     * @param platformKey - The key identifying the platform
+     * @param content     - The Netscape cookie dump to check for session cookies
+     * @return True if session cookies are present, false otherwise
+     */
+    private static boolean hasSessionCookies(String platformKey, String content) {
+        String relevant = "youtube".equalsIgnoreCase(platformKey)
+                ? CookiesFileService.toCookieHeaderForHost("www.youtube.com", content)
+                : content;
+        return CookiesFileService.hasLoggedInSessionCookiesFromContent(platformKey, relevant);
     }
 
     /**
@@ -652,7 +767,8 @@ public class AuthVerificationService {
             }
             System.out
                     .println("[AuthVerificationService] yt-dlp probe inconclusive for " + platformKey + ": " + fullLog);
-            return new AuthResult(true, "Saved cookies accepted (the platform probe was inconclusive).");
+            return new AuthResult(false,
+                    "Could not confirm the saved session with " + platformDisplayName(platformKey) + ".");
         } catch (Exception e) {
             return new AuthResult(false, "Error testing saved cookies: " + e.getMessage());
         }
@@ -710,7 +826,7 @@ public class AuthVerificationService {
      * an active, live logged-in session, detecting server-side logged-out tokens.
      *
      * @param cookieFilePath - Path to the Netscape cookie file
-     * @return true if the account endpoint confirms an active user session
+     * @return false only when the endpoint repeatedly confirms a logged-out session
      */
     public static boolean verifyTikTokLiveSession(Path cookieFilePath) {
         if (cookieFilePath == null || !Files.exists(cookieFilePath)) {
@@ -751,26 +867,46 @@ public class AuthVerificationService {
      * Queries TikTok's passport account info API with the provided cookie header.
      *
      * @param cookieHeader - The formatted Cookie header string
-     * @return true if the session is confirmed active and not expired/logged-out
+     * @return false only when the endpoint repeatedly confirms a logged-out session
      */
     public static boolean checkTikTokPassportApi(String cookieHeader) {
-        // The endpoint answers inconsistently- only a repeated explicit expiry counts
-        // as logged out
-        for (int attempt = 0; attempt < 3; attempt++) {
-            if (checkTikTokPassportOnce(cookieHeader)) {
-                return true;
-            }
-            try {
-                Thread.sleep(700L);
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                return true;
-            }
-        }
-        return false;
+        return checkTikTokPassportState(cookieHeader) != LiveSessionChecker.SessionState.LOGGED_OUT;
     }
 
-    private static boolean checkTikTokPassportOnce(String cookieHeader) {
+    /**
+     * Checks the session state for TikTok using the provided cookie header.
+     * 
+     * @param cookieHeader - The formatted Cookie header string
+     * @return The session state indicating whether the user is logged in or out
+     */
+    private static LiveSessionChecker.SessionState checkTikTokPassportState(String cookieHeader) {
+        if (cookieHeader == null || cookieHeader.isBlank())
+            return LiveSessionChecker.SessionState.UNKNOWN;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            LiveSessionChecker.SessionState state = checkTikTokPassportOnce(cookieHeader);
+            if (state != LiveSessionChecker.SessionState.LOGGED_OUT) {
+                return state;
+            }
+            if (attempt < 2) {
+                try {
+                    Thread.sleep(700L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return LiveSessionChecker.SessionState.UNKNOWN;
+                }
+            }
+        }
+        return LiveSessionChecker.SessionState.LOGGED_OUT;
+    }
+
+    /**
+     * Performs a single attempt to check the TikTok passport session state using
+     * the provided cookie header.
+     * 
+     * @param cookieHeader - The formatted Cookie header string
+     * @return The session state indicating whether the user is logged in or out
+     */
+    private static LiveSessionChecker.SessionState checkTikTokPassportOnce(String cookieHeader) {
         try {
             URL url = new URL("https://www.tiktok.com/passport/web/account/info/");
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -783,10 +919,9 @@ public class AuthVerificationService {
             conn.setReadTimeout(8000);
 
             int code = conn.getResponseCode();
-            // Non-200 is inconclusive (rate limit/anti-bot)- cookies were already checked
-            // locally
+            System.out.println("[AuthVerificationService] TikTok account check -> HTTP " + code);
             if (code != HttpURLConnection.HTTP_OK) {
-                return true;
+                return LiveSessionChecker.SessionState.UNKNOWN;
             }
 
             StringBuilder resp = new StringBuilder();
@@ -798,27 +933,43 @@ public class AuthVerificationService {
                 }
             }
 
-            String body = resp.toString().toLowerCase(Locale.ROOT);
-            System.out.println("[AuthVerificationService] TikTok passport status: " + body);
-
-            if (body.contains("session_expired") || body.contains("session expired")
-                    || body.contains("\"error_code\":13") || body.contains("\"error_code\": 13")
-                    || body.contains("not login") || body.contains("not_login")) {
-                return false;
-            }
-
-            if (body.contains("\"user_id\"") || body.contains("\"username\"")
-                    || body.contains("\"mobile\"") || body.contains("\"email\"")
-                    || body.contains("\"status\": 0") || body.contains("\"status\":0")) {
-                return true;
-            }
-
-            // Unrecognized body (anti-bot/empty) is inconclusive, not a logout
-            return true;
-        } catch (Exception e) {
-            System.out.println("[AuthVerificationService] TikTok passport check error: " + e.getMessage());
-            return true;
+            LiveSessionChecker.SessionState state = classifyTikTokPassport(resp.toString());
+            System.out.println("[AuthVerificationService] TikTok account check: " + state);
+            return state;
+        } catch (IOException e) {
+            System.err.println("[AuthVerificationService] TikTok passport check error: " + e.getMessage());
+            return LiveSessionChecker.SessionState.UNKNOWN;
         }
+    }
+
+    /**
+     * Classifies the TikTok passport response to determine the session state.
+     * 
+     * @param response - The raw response string from the TikTok passport check
+     * @return The session state indicating whether the user is logged in, logged
+     *         out, or unknown
+     */
+    static LiveSessionChecker.SessionState classifyTikTokPassport(String response) {
+        try {
+            JSONObject json = new JSONObject(response);
+            String message = json.optString("message", "").toLowerCase(Locale.ROOT);
+            if (message.contains("session_expired") || message.contains("session expired")
+                    || message.contains("not login") || message.contains("not_login")) {
+                return LiveSessionChecker.SessionState.LOGGED_OUT;
+            }
+            JSONObject data = json.optJSONObject("data");
+            if (data != null && "session_expired".equalsIgnoreCase(data.optString("name", ""))
+                    && data.optInt("error_code", -1) == 13) {
+                return LiveSessionChecker.SessionState.LOGGED_OUT;
+            }
+            if (data != null && (data.optString("user_id_str", "").matches("0*[1-9][0-9]*")
+                    || data.optLong("user_id", 0) > 0)) {
+                return LiveSessionChecker.SessionState.LOGGED_IN;
+            }
+        } catch (JSONException e) {
+            return LiveSessionChecker.SessionState.UNKNOWN;
+        }
+        return LiveSessionChecker.SessionState.UNKNOWN;
     }
 
     /**

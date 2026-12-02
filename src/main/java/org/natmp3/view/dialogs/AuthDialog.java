@@ -216,31 +216,19 @@ public final class AuthDialog {
             alert.setHeaderText(msg.containsKey("dialog.auth_success.header")
                     ? msg.getString("dialog.auth_success.header")
                     : "Session Detected!");
-
             String resolvedBrowserLabel = browserLabelFromValue(browser, msg);
             if (resolvedBrowserLabel == null || resolvedBrowserLabel.isBlank()) {
                 resolvedBrowserLabel = browser;
             }
-
             String body = msg.containsKey("dialog.auth_success.body")
-                    ? msg.getString("dialog.auth_success.body").replace("{0}", platformLabel).replace("{1}",
-                            resolvedBrowserLabel)
+                    ? msg.getString("dialog.auth_success.body")
+                            .replace("{0}", platformLabel)
+                            .replace("{1}", resolvedBrowserLabel)
                     : "Authentication for " + platformLabel + " using the browser " + resolvedBrowserLabel
                             + " was successfully validated.";
-
             alert.setContentText(body);
-
-            Stage activeStage = Stage.getWindows().stream()
-                    .filter(window -> window instanceof Stage && window.isShowing() && window.isFocused())
-                    .map(window -> (Stage) window)
-                    .findFirst()
-                    .orElse(null);
-
-            if (activeStage != null) {
-                alert.initOwner(activeStage);
-            }
             DialogUtils.applyTheme(alert);
-            alert.showAndWait();
+            DialogUtils.showCenteredAlert(alert);
         });
     }
 

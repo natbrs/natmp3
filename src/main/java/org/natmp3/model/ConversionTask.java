@@ -13,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -259,8 +260,17 @@ public class ConversionTask {
             args.add(youtubeUrl);
 
             processBuilder = new ProcessBuilder(args);
+            int logStart = logBuilder.length();
             boolean success = executeProcess(processBuilder);
 
+            if (!success && !cancelled && isTikTok) {
+                List<String> anonymous = anonymousTikTokRetry(args, logBuilder.substring(logStart));
+                if (anonymous != null) {
+                    if (outputConsumer != null)
+                        outputConsumer.accept("[TikTok] Retrying without cookies after HTTP 403.");
+                    return executeProcess(new ProcessBuilder(anonymous));
+                }
+            }
             if (!success && !cancelled && !isTikTok) {
                 List<String> argsFallback = new ArrayList<>();
                 argsFallback.addAll(List.of(
@@ -327,8 +337,17 @@ public class ConversionTask {
             args.add(youtubeUrl);
 
             processBuilder = new ProcessBuilder(args);
+            int logStart = logBuilder.length();
             boolean success = executeProcess(processBuilder);
             boolean postprocessFailed = logBuilder.toString().contains("Postprocessing: Conversion failed");
+            if (!success && !cancelled && isTikTok) {
+                List<String> anonymous = anonymousTikTokRetry(args, logBuilder.substring(logStart));
+                if (anonymous != null) {
+                    if (outputConsumer != null)
+                        outputConsumer.accept("[TikTok] Retrying without cookies after HTTP 403.");
+                    return executeProcess(new ProcessBuilder(anonymous));
+                }
+            }
             if (!success && !cancelled && !isTikTok && !postprocessFailed) {
                 List<String> argsFallback = new ArrayList<>();
                 argsFallback.addAll(List.of(
@@ -351,8 +370,35 @@ public class ConversionTask {
                 processBuilder = new ProcessBuilder(argsFallback);
                 return executeProcess(processBuilder);
             }
+
             return success;
         }
+    }
+
+    /**
+     * Attempts to retry a TikTok download anonymously if a 403 HTTP error occurred.
+     *
+     * @param args   - The original command-line arguments
+     * @param output - The output from the previous attempt
+     * @return A modified argument list for retrying without cookies, or null if not
+     *         applicable
+     */
+    static List<String> anonymousTikTokRetry(List<String> args, String output) {
+        String lower = output.toLowerCase(Locale.ROOT);
+        if (!lower.contains("http error 403") && !lower.contains("403: forbidden"))
+            return null;
+        List<String> retry = new ArrayList<>(args);
+        boolean removed = false;
+        for (int i = 0; i < retry.size(); i++) {
+            if (retry.get(i).equals("--cookies") || retry.get(i).equals("--cookies-from-browser")) {
+                retry.remove(i);
+                if (i < retry.size())
+                    retry.remove(i);
+                i--;
+                removed = true;
+            }
+        }
+        return removed ? retry : null;
     }
 
     /**

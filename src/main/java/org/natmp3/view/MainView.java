@@ -56,12 +56,12 @@ public class MainView extends Application {
     private ToolPathService toolPathService;
     private PreferencesService preferencesService;
     private Scene mainScene;
-    private static final long CHROMIUM_RECHECK_MILLIS = TimeUnit.HOURS.toMillis(12);
     private static final long SESSION_CHECK_INTERVAL_SECONDS = 60;
     private static final long FOCUS_RECHECK_MIN_MILLIS = TimeUnit.SECONDS.toMillis(15);
     private static final int FAILURES_BEFORE_UNLINK = 2;
 
     private final Map<String, Integer> consecutiveFailures = new ConcurrentHashMap<>();
+    private long checkedAuthEditGeneration = -1;
     private final AtomicLong lastSessionCheckAt = new AtomicLong();
 
     /**
@@ -176,14 +176,21 @@ public class MainView extends Application {
      */
     private void verifyLinkedSessions() {
         lastSessionCheckAt.set(System.currentTimeMillis());
-        if (preferencesService == null)
+        if (preferencesService == null || PreferencesDialog.isAuthEditing())
             return;
+        long generation = PreferencesDialog.authEditGeneration();
+        if (checkedAuthEditGeneration != generation) {
+            consecutiveFailures.clear();
+            checkedAuthEditGeneration = generation;
+        }
         Map<String, String> platformBrowsers = preferencesService.getPlatformBrowsers();
         if (platformBrowsers == null || platformBrowsers.isEmpty())
             return;
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
         for (Map.Entry<String, String> entry : platformBrowsers.entrySet()) {
+            if (PreferencesDialog.isAuthEditing() || generation != PreferencesDialog.authEditGeneration())
+                return;
             String platformKey = entry.getKey();
             String browser = entry.getValue();
 
@@ -191,15 +198,22 @@ public class MainView extends Application {
                     || PreferencesService.BROWSER_NONE.equalsIgnoreCase(browser.trim())) {
                 continue;
             }
+            if (!browser.equals(preferencesService.getPlatformBrowser(platformKey)))
+                continue;
 
             try {
-                var result = AuthVerificationService
-                        .verifyBrowserAuthCached(platformKey, browser, CHROMIUM_RECHECK_MILLIS)
-                        .get();
+                var result = AuthVerificationService.verifyBrowserAuthFresh(platformKey, browser).get();
+
+                if (PreferencesDialog.isAuthEditing() || generation != PreferencesDialog.authEditGeneration()
+                        || !browser.equals(preferencesService.getPlatformBrowser(platformKey))) {
+                    consecutiveFailures.remove(platformKey);
+                    continue;
+                }
 
                 if (result.authenticated()) {
                     consecutiveFailures.remove(platformKey);
                 } else if (result.retryable()) {
+                    consecutiveFailures.remove(platformKey);
                     System.out.println("[MainView] Session check inconclusive for " + platformKey + ": "
                             + result.message());
                 } else {
@@ -222,7 +236,8 @@ public class MainView extends Application {
                     });
                     break;
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                System.err.println("[MainView] Session check failed for " + platformKey + ": " + e.getMessage());
             }
         }
     }

@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.CookiesFileService;
+import org.natmp3.controller.services.validation.ChromiumDetector;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.model.BrowserSpec;
@@ -77,11 +78,11 @@ public class YtDlpService {
         File platformCookieFile = CookiesFileService.getCookieFile(platform);
         boolean hasCookieFile = platformCookieFile != null && platformCookieFile.exists()
                 && platformCookieFile.length() > 0;
-        // If both a cookie file and browser are configured, prioritize the cookie file
         args.add("--user-agent");
         args.add(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
-        if (hasCookieFile) {
+        if (hasCookieFile && (!hasBrowserConfigured || "cookies_file".equalsIgnoreCase(browser)
+                || ChromiumDetector.requiresManualCookieCheck(browser))) {
             args.add("--cookies");
             args.add(platformCookieFile.getAbsolutePath());
             System.out.println("[YtDlpService] Using dedicated cookie file: " + platformCookieFile.getAbsolutePath());

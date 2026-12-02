@@ -3,11 +3,13 @@ package org.natmp3.model;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.Rule;
@@ -18,6 +20,23 @@ import org.junit.rules.TemporaryFolder;
  * Unit tests for ConversionTask output handling
  */
 public class ConversionTaskOutputTest {
+
+    /**
+     * Tests that TikTok 403 errors trigger retries only when authentication was used.
+     */
+    @Test
+    public void retryTikTok403WithoutCookiesIfAuth() {
+        List<String> args = List.of("yt-dlp", "--cookies-from-browser", "firefox", "-x", "https://example.com");
+        assertEquals(List.of("yt-dlp", "-x", "https://example.com"),
+                ConversionTask.anonymousTikTokRetry(args, "ERROR: HTTP Error 403: Forbidden"));
+        assertEquals(List.of("yt-dlp", "-x", "https://example.com"),
+                ConversionTask.anonymousTikTokRetry(
+                        List.of("yt-dlp", "--cookies", "synthetic.txt", "-x", "https://example.com"),
+                        "HTTP Error 403: Forbidden"));
+        assertNull(ConversionTask.anonymousTikTokRetry(args, "ERROR: video is private"));
+        assertNull(ConversionTask.anonymousTikTokRetry(List.of("yt-dlp", "https://example.com"), "HTTP Error 403"));
+        assertTrue(args.contains("--cookies-from-browser"));
+    }
     
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();

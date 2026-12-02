@@ -4,6 +4,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.control.Alert.AlertType;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -20,6 +21,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -41,6 +43,41 @@ import org.natmp3.view.utils.DialogUtils;
  */
 public class PreferencesDialog {
     private static Stage openStage;
+    private static volatile boolean authEditing;
+    private static final AtomicLong authEditGeneration = new AtomicLong();
+
+    /**
+     * Marks the start of an authentication edit session.
+     */
+    public static void startAuthEditing() {
+        authEditing = true;
+        authEditGeneration.incrementAndGet();
+    }
+
+    /**
+     * Marks the end of an authentication edit session.
+     */
+    public static void stopAuthEditing() {
+        authEditing = false;
+    }
+
+    /**
+     * Checks if an authentication edit session is currently active.
+     * 
+     * @return true if editing, false otherwise
+     */
+    public static boolean isAuthEditing() {
+        return authEditing;
+    }
+
+    /**
+     * Retrieves the current authentication edit generation.
+     * 
+     * @return the current auth edit generation
+     */
+    public static long authEditGeneration() {
+        return authEditGeneration.get();
+    }
 
     private final Stage parentStage;
     private final Consumer<String> onDirectoryChanged;
@@ -236,6 +273,11 @@ public class PreferencesDialog {
         return container;
     }
 
+    /**
+     * Rebuilds notification combo box items and selects based on pending notification mode.
+     * 
+     * @param messages - Resource bundle for labels
+     */
     private void rebuildNotificationItems(ResourceBundle messages) {
         notificationComboBox.getItems().setAll(
                 messages.getString("preferences.notifications.disabled"),
@@ -427,8 +469,18 @@ public class PreferencesDialog {
      * @param showConfirmation - Whether to show a confirmation dialog after
      *                         applying changes
      */
-    private void applyChanges(boolean showConfirmation) {
+    private boolean applyChanges(boolean showConfirmation) {
         System.out.println("[PreferencesDialog] Saving preference changes");
+        try {
+            authController.apply();
+        } catch (IllegalStateException e) {
+            Alert alert = new Alert(AlertType.ERROR);
+            alert.initOwner(settingsScene.getWindow());
+            alert.setHeaderText(null);
+            alert.setContentText(e.getMessage());
+            alert.showAndWait();
+            return false;
+        }
         if (pendingDirectory != null && !pendingDirectory.isBlank()) {
             if (preferencesService != null) {
                 preferencesService.setDownloadDirectory(pendingDirectory);
@@ -457,11 +509,11 @@ public class PreferencesDialog {
             preferencesService.setCloseBehavior(pendingCloseBehavior);
         }
         preferencesService.setNotificationMode(pendingNotificationMode);
-        authController.apply();
         System.out.println("[PreferencesDialog] Preference changes saved successfully");
         if (showConfirmation) {
             showPreferencesSavedDialog();
         }
+        return true;
     }
 
     /**
@@ -495,6 +547,8 @@ public class PreferencesDialog {
         }
 
         Stage settingsStage = new Stage();
+        authEditing = true;
+        authEditGeneration.incrementAndGet();
         if (!forceAuthSetup) {
             openStage = settingsStage;
         }
@@ -575,9 +629,10 @@ public class PreferencesDialog {
         });
 
         okBtn.setOnAction(e -> {
-            confirmedChanges = true;
-            applyChanges(false);
-            settingsStage.close();
+            if (applyChanges(false)) {
+                confirmedChanges = true;
+                settingsStage.close();
+            }
         });
 
         commitButtons.add(applyBtn);
@@ -592,10 +647,11 @@ public class PreferencesDialog {
             Button skipBtn = new Button(messages.getString("preferences.auth.required.skip"));
 
             configureBtn.setOnAction(e -> {
-                confirmedChanges = true;
-                applyChanges(false);
-                authController.completeSetup();
-                settingsStage.close();
+                if (applyChanges(false)) {
+                    confirmedChanges = true;
+                    authController.completeSetup();
+                    settingsStage.close();
+                }
             });
             skipBtn.setOnAction(e -> {
                 confirmedChanges = true;
@@ -649,6 +705,7 @@ public class PreferencesDialog {
         }
 
         settingsStage.setOnHiding(e -> {
+            authPane.stop();
             if (!confirmedChanges) {
                 if (onDirectoryChanged != null) {
                     onDirectoryChanged.accept(originalDirectory);
@@ -676,6 +733,8 @@ public class PreferencesDialog {
         });
 
         settingsStage.setOnHidden(e -> {
+            authEditGeneration.incrementAndGet();
+            authEditing = false;
             if (openStage == settingsStage) {
                 openStage = null;
             }
