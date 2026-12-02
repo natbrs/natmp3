@@ -21,6 +21,7 @@ import org.natmp3.controller.storage.HistoryService;
 import org.natmp3.controller.storage.RunJournal;
 import org.natmp3.model.ConversionTask;
 import org.natmp3.view.cells.error.CellErrorView;
+import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.view.dialogs.DuplicateDialog;
 import org.natmp3.view.utils.FileSize;
 import org.natmp3.view.utils.OsActions;
@@ -374,8 +375,9 @@ public class ConversionService {
         if (existing != null) {
             return;
         }
-        if (batch != null)
+        if (batch != null) {
             batch.register();
+        }
         final String journalToken = task.getRunToken();
         runJournal.begin(journalToken, task.getOutputPath(), task.getFixedOutputStem());
         task.setProcessListener(process -> runJournal.attachProcess(journalToken, process));
@@ -389,6 +391,7 @@ public class ConversionService {
                 System.err.println("[ConversionService] Conversion task failed: " + e.getMessage());
             }
             if (shuttingDown || entry.getErrorCode() == EntryError.INTERRUPTED) {
+                AuthDialog.discard(entry.getYoutubeUrl());
                 runningTasks.remove(entry, task);
                 return;
             }
@@ -413,6 +416,7 @@ public class ConversionService {
                 } catch (Exception ignored) {
                 }
                 if (shuttingDown || entry.getErrorCode() == EntryError.INTERRUPTED) {
+                    AuthDialog.discard(entry.getYoutubeUrl());
                     runningTasks.remove(entry, task);
                     return;
                 }
@@ -466,14 +470,13 @@ public class ConversionService {
                 }
                 entry.setTitle(finalTitle);
                 try {
-                    String baseName = (entry.getTitle() != null && !entry.getTitle().isBlank())
-                            ? entry.getTitle().replaceAll("[^a-zA-Z0-9._-]", "_")
-                            : "error_" + System.currentTimeMillis();
+                    String baseName = errorLogFileName(entry.getTitle());
                     synchronized (HistoryManager.ERROR_LOG_LOCK) {
                         Path dir = HistoryManager.ERROR_LOG_DIRECTORY;
                         Files.createDirectories(dir);
                         Path file = dir.resolve(baseName + ".log");
-                        Files.write(file, (fullLog != null ? fullLog : "").getBytes());
+                        Files.write(file,
+                                (fullLog != null ? fullLog : "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                         entry.setErrorLogPath(file.toString());
                     }
                 } catch (IOException e) {
@@ -506,10 +509,37 @@ public class ConversionService {
                 } else if (entry.getErrorCode() != EntryError.INTERRUPTED) {
                     resultListener.accept(ConversionResult.forEntry(entry));
                 }
+                if (entry.hasError()
+                        && entry.getErrorCode() != EntryError.CANCELLED
+                        && entry.getErrorCode() != EntryError.INTERRUPTED) {
+                    AuthDialog.presentAfterCell(entry.getYoutubeUrl());
+                } else {
+                    AuthDialog.discard(entry.getYoutubeUrl());
+                }
             }));
             runningTasks.remove(entry, task);
             handleBatchCompletion();
         });
+    }
+
+    /**
+     * Generates a safe file name for an error log based on the given title and the
+     * current timestamp.
+     * 
+     * @param title - The title to base the error log file name on.
+     * @return The generated safe file name for the error log.
+     */
+    private static String errorLogFileName(String title) {
+        String stamp = Long.toString(System.currentTimeMillis());
+        String raw = title == null ? "" : title.replaceAll("[^a-zA-Z0-9._-]", "_").replaceAll("_+", "_");
+        if (raw.length() > 48) {
+            raw = raw.substring(0, 48);
+        }
+        raw = raw.replaceAll("^[._]+|[._]+$", "");
+        if (raw.isBlank()) {
+            raw = "error";
+        }
+        return raw + "_" + stamp;
     }
 
     /**

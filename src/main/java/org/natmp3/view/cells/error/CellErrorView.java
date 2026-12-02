@@ -124,10 +124,13 @@ public final class CellErrorView {
         errorLabel.setText(ellipsize(fullSingleLine, maxLen));
         boolean isCancelled = code == EntryError.CANCELLED || looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
-        boolean hasLog = !isCancelled
-                && entry != null
+        boolean hasFile = entry != null
                 && entry.getErrorLogPath() != null
                 && !entry.getErrorLogPath().isBlank();
+        boolean hasMemory = entry != null
+                && entry.getErrorLog() != null
+                && !entry.getErrorLog().isBlank();
+        boolean hasLog = !isCancelled && (hasFile || hasMemory);
         viewLogsLabel.setVisible(hasLog);
         viewLogsLabel.setManaged(hasLog);
         if (hasLog) {

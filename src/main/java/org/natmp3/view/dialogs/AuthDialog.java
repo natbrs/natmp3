@@ -26,6 +26,7 @@ import javafx.stage.Stage;
 public final class AuthDialog {
     private static final long ALERT_DEBOUNCE_MS = 45000L;
     private static final Map<String, Long> LAST_ALERT_TS = new ConcurrentHashMap<>();
+    private static final Map<String, String> PENDING_AUTH = new ConcurrentHashMap<>();
     private static volatile Consumer<String> authSettingsCallback;
 
     /**
@@ -56,11 +57,9 @@ public final class AuthDialog {
     public static void notifyAuthIssueIfNeeded(String line, String sourceUrl, UrlValidator validator) {
         if (line == null || line.isBlank() || validator == null)
             return;
-
         String lower = line.toLowerCase(Locale.ROOT);
         if (!looksLikeAuthIssue(lower))
             return;
-
         String platformKey = extractPlatformKeyFromLine(lower);
         if (platformKey == null || platformKey.isBlank()) {
             platformKey = validator.extractPlatformKey(sourceUrl);
@@ -69,10 +68,8 @@ public final class AuthDialog {
             System.err.println("[AuthDialog] Cannot identify platform for authentication issue: " + line);
             return;
         }
-
         PreferencesService preferencesService = new PreferencesService();
         String currentBrowser = preferencesService.getPlatformBrowser(platformKey);
-
         boolean transientTikTok = "tiktok".equals(platformKey);
         boolean hasBrowser = currentBrowser != null
                 && !PreferencesService.BROWSER_NONE.equalsIgnoreCase(currentBrowser);
@@ -80,15 +77,41 @@ public final class AuthDialog {
         if (transientTikTok && (hasBrowser || CookiesFileService.getCookieFile(platformKey) != null)) {
             return;
         }
+        if (sourceUrl != null && !sourceUrl.isBlank()) {
+            PENDING_AUTH.put(sourceUrl.trim(), platformKey);
+        }
+    }
 
+    /**
+     * Presents the authentication issue dialog after a cell has been processed.
+     * 
+     * @param sourceUrl - The source URL associated with the pending authentication
+     *                  issue
+     */
+    public static void presentAfterCell(String sourceUrl) {
+        if (sourceUrl == null || sourceUrl.isBlank())
+            return;
+        String platformKey = PENDING_AUTH.remove(sourceUrl.trim());
+        if (platformKey == null)
+            return;
         long now = System.currentTimeMillis();
         Long last = LAST_ALERT_TS.get(platformKey);
         if (last != null && (now - last) < ALERT_DEBOUNCE_MS)
             return;
         LAST_ALERT_TS.put(platformKey, now);
+        Platform.runLater(() -> showAuthIssueDialog(platformKey));
+    }
 
-        final String finalPlatform = platformKey;
-        Platform.runLater(() -> showAuthIssueDialog(finalPlatform));
+    /**
+     * Discards any pending authentication issue associated with the given source
+     * URL.
+     * 
+     * @param sourceUrl - The source URL to discard
+     */
+    public static void discard(String sourceUrl) {
+        if (sourceUrl != null && !sourceUrl.isBlank()) {
+            PENDING_AUTH.remove(sourceUrl.trim());
+        }
     }
 
     /**
@@ -100,16 +123,23 @@ public final class AuthDialog {
      *         otherwise
      */
     static boolean looksLikeAuthIssue(String lower) {
+        if (lower == null || lower.isBlank()) {
+            return false;
+        }
         if (lower.startsWith("warning:") || lower.contains("skipping client")) {
             return false;
         }
-
         if (lower.contains("[errno 13]") || lower.contains("[errno 5]")
                 || lower.contains("cannot write video metadata to json file")) {
             return false;
         }
-
-        boolean explicitAuthFailure = lower.contains("private video")
+        boolean needsLogin = lower.contains("error:")
+                && (lower.contains("logged-in")
+                        || lower.contains("logged in")
+                        || lower.contains("provide account credentials")
+                        || lower.contains("only works when logged"));
+        boolean explicitAuthFailure = needsLogin
+                || lower.contains("private video")
                 || lower.contains("this video is private")
                 || lower.contains("private track")
                 || lower.contains("private account")
@@ -122,26 +152,27 @@ public final class AuthDialog {
                 || lower.contains("only available to members")
                 || lower.contains("permission denied")
                 || lower.contains("the caller does not have permission")
-                || (lower.contains("error:")
-                        && (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized")
-                                || lower.contains("forbidden") || lower.contains("address is blocked")))
+                || (lower.contains("error:") && (lower.contains("401")
+                        || lower.contains("403")
+                        || lower.contains("unauthorized")
+                        || lower.contains("forbidden")
+                        || lower.contains("address is blocked")))
                 || (lower.contains("[tiktok]") && lower.contains("unexpected response from webpage request"));
-
         if (explicitAuthFailure) {
             return true;
         }
-
         if (lower.contains("http error 404")) {
             return false;
         }
-
-        boolean extractorTag = lower.contains("[youtube:tab]") || lower.contains("[soundcloud:set]");
+        boolean extractorTag = lower.contains("[youtube:tab]")
+                || lower.contains("[soundcloud:set]")
+                || lower.contains("[vimeo]");
         if (!extractorTag) {
             return false;
         }
-
         return lower.contains("error:")
-                && (lower.contains("login") || lower.contains("sign in") || lower.contains("private"));
+                && (lower.contains("login") || lower.contains("logged") || lower.contains("sign in")
+                        || lower.contains("private"));
     }
 
     /**
@@ -242,32 +273,21 @@ public final class AuthDialog {
      */
     public static void showAuthFailedDialog(String platformLabel, String browser, String details) {
         ResourceBundle msg = LanguageConfig.getInstance().getResources();
-        String title = msg.containsKey("dialog.auth_failed.title")
-                ? msg.getString("dialog.auth_failed.title")
+        String title = msg.containsKey("dialog.auth_failed.title") ? msg.getString("dialog.auth_failed.title")
                 : "Authentication Failed";
         Platform.runLater(() -> {
             Alert alert = new Alert(Alert.AlertType.WARNING);
             alert.setTitle(title);
-            alert.setHeaderText(msg.containsKey("dialog.auth_failed.header")
-                    ? msg.getString("dialog.auth_failed.header")
-                    : "Unable to Detect Active Session");
+            alert.setHeaderText(
+                    msg.containsKey("dialog.auth_failed.header") ? msg.getString("dialog.auth_failed.header")
+                            : "Unable to Detect Active Session");
             alert.setContentText(msg.containsKey("dialog.auth_failed.body")
                     ? msg.getString("dialog.auth_failed.body").replace("{0}", platformLabel).replace("{1}", browser)
                             .replace("{2}", details)
                     : "Authentication failed for " + platformLabel + " in browser " + browser + ".\n\nDetails: "
                             + details);
-
-            Stage activeStage = Stage.getWindows().stream()
-                    .filter(window -> window instanceof Stage && window.isShowing() && window.isFocused())
-                    .map(window -> (Stage) window)
-                    .findFirst()
-                    .orElse(null);
-
-            if (activeStage != null) {
-                alert.initOwner(activeStage);
-            }
             DialogUtils.applyTheme(alert);
-            alert.showAndWait();
+            DialogUtils.showCenteredAlert(alert);
         });
     }
 
