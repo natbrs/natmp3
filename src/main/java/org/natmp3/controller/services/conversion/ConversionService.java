@@ -407,6 +407,10 @@ public class ConversionService {
                 try {
                     String verified = task.getLastOutputFile();
                     if (verified != null && new File(verified).isFile()) {
+                        if (entry.getFormat() != null
+                                && entry.getFormat().matches("(?i)mp4|mkv|avi|mov")) {
+                            entry.setQuality(task.getActualVideoQuality());
+                        }
                         updateEntryOutputState(entry, verified);
                     }
                     if (entry.getFilePath() != null && !entry.isCompleted()) {
@@ -986,15 +990,16 @@ public class ConversionService {
         }
 
         Integer wanted = QualityService.targetHeightFromQuality(requestedQuality);
-        boolean isTikTok = url != null && url.toLowerCase().contains("tiktok.com");
         String effective = requestedQuality;
 
-        if (wanted != null && !isTikTok) {
+        if (wanted != null) {
             List<String> probeArgs = new ArrayList<>();
             ytDlpService.injectProbeArgs(url, probeArgs);
 
-            List<Integer> tiers = QualityService.toTiers(QualityService.probeAvailableHeights(url, probeArgs));
-            int wantedTier = QualityService.tierForHeight(wanted);
+            List<Integer> heights = QualityService.probeAvailableHeights(url, probeArgs);
+            boolean youtube = "youtube".equalsIgnoreCase(urlValidator.extractPlatformKey(url));
+            List<Integer> tiers = youtube ? QualityService.toTiers(heights) : heights;
+            int wantedTier = youtube ? QualityService.tierForHeight(wanted) : wanted;
 
             if (!tiers.isEmpty() && !tiers.contains(wantedTier)) {
                 int chosen = QualityService.chooseClosestHeight(tiers, wantedTier);

@@ -2,6 +2,7 @@ package org.natmp3.controller.services.conversion;
 
 import java.io.File;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
 
@@ -96,6 +97,32 @@ public class YtDlpService {
     }
 
     /**
+     * Handles anonymous TikTok retries by removing cookies if a 403 error is
+     * detected.
+     *
+     * @param args   - Original yt-dlp arguments
+     * @param output - Output message to check for 403 errors
+     * @return Modified argument list if retry is needed, otherwise null
+     */
+    public static List<String> anonymousTikTokRetry(List<String> args, String output) {
+        String lower = output.toLowerCase(Locale.ROOT);
+        if (!lower.contains("http error 403") && !lower.contains("403: forbidden"))
+            return null;
+        List<String> retry = new ArrayList<>(args);
+        boolean removed = false;
+        for (int i = 0; i < retry.size(); i++) {
+            if (retry.get(i).equals("--cookies") || retry.get(i).equals("--cookies-from-browser")) {
+                retry.remove(i);
+                if (i < retry.size())
+                    retry.remove(i);
+                i--;
+                removed = true;
+            }
+        }
+        return removed ? retry : null;
+    }
+
+    /**
      * Injects platform-specific resilience arguments for yt-dlp based on the URL
      * platform.
      * 
@@ -123,12 +150,12 @@ public class YtDlpService {
                 args.add("deno:" + denoPath);
             }
         } else if ("tiktok".equalsIgnoreCase(platform)) {
-            removeOptionWithValue(args, "-f");
-            removeOptionWithValue(args, "--format");
             args.add("--add-header");
             args.add("Referer:https://www.tiktok.com/");
-            args.add("-f");
-            args.add("b/bv*+ba/best");
+            if (!args.contains("-f") && !args.contains("--format")) {
+                args.add("-f");
+                args.add("b/bv*+ba/best");
+            }
             args.add("--no-check-formats");
             args.add("--retry-sleep");
             args.add("fragment:exp=1:20");
@@ -173,10 +200,7 @@ public class YtDlpService {
 
         injectPlatformAuthArgs(url, args);
 
-        String platform = normalizePlatform(urlValidator.extractPlatformKey(url));
-        if ("youtube".equals(platform)) {
-            injectPlatformResilienceArgs(url, args);
-        }
+        injectPlatformResilienceArgs(url, args);
     }
 
     /**

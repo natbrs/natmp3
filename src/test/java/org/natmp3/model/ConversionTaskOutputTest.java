@@ -11,10 +11,15 @@ import java.lang.reflect.Method;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.ArrayList;
 
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
+import org.natmp3.controller.services.conversion.YtDlpService;
+import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.services.validation.UrlValidator;
 
 /**
  * Unit tests for ConversionTask output handling
@@ -36,6 +41,27 @@ public class ConversionTaskOutputTest {
         assertNull(ConversionTask.anonymousTikTokRetry(args, "ERROR: video is private"));
         assertNull(ConversionTask.anonymousTikTokRetry(List.of("yt-dlp", "https://example.com"), "HTTP Error 403"));
         assertTrue(args.contains("--cookies-from-browser"));
+    }
+
+    /**
+     * Tests that the resolution selector and sort arguments are preserved for TikTok videos.
+     * 
+     * @throws Exception if an error occurs during the test
+     */
+    @Test
+    public void tiktokKeepsTheResolutionSelectorAndSort() throws Exception {
+        ConversionTask task = new ConversionTask("https://www.tiktok.com/@a/video/123",
+                folder.getRoot().getAbsolutePath(), "mp4", "576p", null, null);
+        Method sort = ConversionTask.class.getDeclaredMethod("addVideoResolutionSort", List.class);
+        sort.setAccessible(true);
+        List<String> args = new ArrayList<>(List.of("--format", "bestvideo*+bestaudio/best"));
+        sort.invoke(task, args);
+        new YtDlpService(new PreferencesService(), new UrlValidator())
+                .injectPlatformResilienceArgs("https://www.tiktok.com/@a/video/123", args);
+        assertEquals("bestvideo*+bestaudio/best", args.get(args.indexOf("--format") + 1));
+        assertEquals("res:576", args.get(args.indexOf("--format-sort") + 1));
+        assertTrue(args.contains("--format-sort-force"));
+        assertFalse(args.contains("-f"));
     }
     
     @Rule
@@ -121,6 +147,11 @@ public class ConversionTaskOutputTest {
         assertTrue(Files.exists(unrelated));
     }
 
+    /**
+     * Test that wrong extensions and small files are rejected.
+     *
+     * @throws Exception If an error occurs during the test
+     */
     @Test
     public void rejectsWrongExtensionAndSmallFiles() throws Exception {
         ConversionTask task = task("mp3");

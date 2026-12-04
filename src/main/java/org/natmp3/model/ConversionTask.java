@@ -13,7 +13,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +24,7 @@ import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.controller.services.validation.QualityService;
 import org.natmp3.controller.storage.RunJournal;
 import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.config.BinaryExtractor;
@@ -50,6 +50,7 @@ public class ConversionTask {
     private String lastOutputFile;
     private String audioFormat;
     private String quality;
+    private String actualVideoQuality;
     private long startedAtMs = 0L;
     private String fixedOutputTemplate;
     private StringBuilder logBuilder = new StringBuilder();
@@ -116,6 +117,9 @@ public class ConversionTask {
                 return;
             }
             if (success) {
+                if (isVideoOutput()) {
+                    reconcileVideoQuality();
+                }
                 status = "Completed";
                 if (outputConsumer != null) {
                     outputConsumer.accept("SUCCESS: Conversion completed successfully.");
@@ -139,9 +143,45 @@ public class ConversionTask {
     }
 
     /**
-     * Prepares output directory
+     * Checks if the output format is a video format.
      *
-     * @param IOException - Thrown if FS error
+     * @return True if the output format is a video format, false otherwise
+     */
+    private boolean isVideoOutput() {
+        return audioFormat != null && audioFormat.matches("(?i)mp4|mkv|avi|mov");
+    }
+
+    /**
+     * Gets the actual video quality after conversion.
+     *
+     * @return The actual video quality label (e.g., "1080p") or null if unknown
+     */
+    public String getActualVideoQuality() {
+        return actualVideoQuality;
+    }
+
+    /**
+     * Reconciles the video quality by probing the output file and updating the filename.
+     */
+    private void reconcileVideoQuality() {
+        String ffprobe = BinaryExtractor.getExtractedBinaryPath("ffprobe");
+        Integer resolution = QualityService.probeFileResolution(ffprobe, lastOutputFile);
+        actualVideoQuality = resolution == null ? null : QualityService.qualityLabelForHeight(resolution);
+        String label = actualVideoQuality == null ? "Unknown" : actualVideoQuality;
+        if (resolution == null) {
+            System.err.println("[ConversionTask] Could not determine output video resolution: " + lastOutputFile);
+        }
+        try {
+            lastOutputFile = QualityService.renameVideoOutput(lastOutputFile, quality, audioFormat, label);
+        } catch (IOException e) {
+            System.err.println("[ConversionTask] Could not update output quality in filename: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Prepares output directory.
+     *
+     * @throws IOException - Thrown if FS error
      */
     private void prepareOutputDirectory() throws IOException {
         Path directory = Paths.get(outputPath);
@@ -189,7 +229,7 @@ public class ConversionTask {
                 || audioFormat.equalsIgnoreCase("avi")
                 || audioFormat.equalsIgnoreCase("mov");
 
-        if (isVideoFormat && !isTikTok && outputConsumer != null) {
+        if (isVideoFormat && outputConsumer != null) {
             outputConsumer.accept("[QualityService] Target quality: " + (quality != null ? quality : "Best")
                     + " (uses the closest available stream)");
         }
@@ -228,6 +268,7 @@ public class ConversionTask {
                     "--add-metadata",
                     "--force-overwrites",
                     "-o", outTemplate));
+            addVideoResolutionSort(args);
 
             if (!isTikTok) {
                 args.add("--add-metadata");
@@ -278,11 +319,14 @@ public class ConversionTask {
                         "--ffmpeg-location", tempBinFolder,
                         "--no-check-certificate",
                         "--no-playlist",
-                        "--format", getVideoFormatSelector(audioFormat),
+                        "--format", urlValidator.isYouTubeUrl(youtubeUrl)
+                                ? getVideoFormatSelector(audioFormat)
+                                : getVideoFormatSelectorWithQuality(audioFormat, quality),
                         "--write-info-json",
                         "--add-metadata",
                         "--force-overwrites",
                         "-o", outTemplate));
+                addVideoResolutionSort(argsFallback);
                 ytDlpService.injectPlatformAuthArgs(youtubeUrl, argsFallback);
                 ytDlpService.injectPlatformResilienceArgs(youtubeUrl, argsFallback);
                 if (audioFormat.equalsIgnoreCase("mkv")) {
@@ -384,21 +428,7 @@ public class ConversionTask {
      *         applicable
      */
     static List<String> anonymousTikTokRetry(List<String> args, String output) {
-        String lower = output.toLowerCase(Locale.ROOT);
-        if (!lower.contains("http error 403") && !lower.contains("403: forbidden"))
-            return null;
-        List<String> retry = new ArrayList<>(args);
-        boolean removed = false;
-        for (int i = 0; i < retry.size(); i++) {
-            if (retry.get(i).equals("--cookies") || retry.get(i).equals("--cookies-from-browser")) {
-                retry.remove(i);
-                if (i < retry.size())
-                    retry.remove(i);
-                i--;
-                removed = true;
-            }
-        }
-        return removed ? retry : null;
+        return YtDlpService.anonymousTikTokRetry(args, output);
     }
 
     /**
@@ -410,6 +440,9 @@ public class ConversionTask {
      */
     private String getVideoFormatSelectorWithQuality(String format, String quality) {
         if (quality != null && quality.toLowerCase().contains("best")) {
+            return getVideoFormatSelector(format);
+        }
+        if (!urlValidator.isYouTubeUrl(youtubeUrl)) {
             return getVideoFormatSelector(format);
         }
         int maxH = 0;
@@ -440,6 +473,22 @@ public class ConversionTask {
         }
         return "bestvideo*[height<=" + maxH + "]+bestaudio/best[height<=" + maxH
                 + "]/worstvideo*+bestaudio/worst";
+    }
+
+    /**
+     * Adds video resolution sort arguments for yt-dlp if applicable.
+     *
+     * @param args - Argument list to mutate
+     */
+    private void addVideoResolutionSort(List<String> args) {
+        if (!urlValidator.isYouTubeUrl(youtubeUrl)) {
+            Integer target = QualityService.targetHeightFromQuality(quality);
+            if (target != null) {
+                args.add("--format-sort");
+                args.add("res:" + target);
+                args.add("--format-sort-force");
+            }
+        }
     }
 
     /**

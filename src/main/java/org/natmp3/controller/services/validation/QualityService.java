@@ -2,6 +2,9 @@ package org.natmp3.controller.services.validation;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,6 +18,10 @@ import java.util.concurrent.TimeUnit;
 
 import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.UserDirs;
+import org.natmp3.controller.services.conversion.YtDlpService;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONException;
 
 /**
  * QualityService provides utilities for handling video quality selections.
@@ -30,9 +37,104 @@ public class QualityService {
 
     private static final int[] QUALITY_TIERS = { 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320 };
     private static final long PROBE_TIMEOUT_SECONDS = 90L;
-    private static final Pattern FORMAT_OBJECT = Pattern.compile("\\{[^{}]*\\}");
-    private static final Pattern HEIGHT_FIELD = Pattern.compile("\"height\"\\s*:\\s*(\\d+)");
-    private static final Pattern VCODEC_FIELD = Pattern.compile("\"vcodec\"\\s*:\\s*\"([^\"]*)\"");
+
+    /**
+     * Probes the resolution of a video file using ffprobe.
+     *
+     * @param ffprobe - Path to the ffprobe binary
+     * @param file    - Path to the video file
+     * @return The minimum of width and height if available, otherwise null
+     */
+    public static Integer probeFileResolution(String ffprobe, String file) {
+        if (ffprobe == null || file == null) {
+            return null;
+        }
+        Process process = null;
+        try {
+            process = new ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height", "-of", "json", file).start();
+            if (!process.waitFor(15, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (process.exitValue() != 0) {
+                System.err.println("[QualityService] ffprobe failed: "
+                        + new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
+                return null;
+            }
+            JSONArray streams = new JSONObject(output).optJSONArray("streams");
+            JSONObject stream = streams == null ? null : streams.optJSONObject(0);
+            int width = stream == null ? 0 : stream.optInt("width", 0);
+            int height = stream == null ? 0 : stream.optInt("height", 0);
+            return width > 0 && height > 0 ? Math.min(width, height) : null;
+        } catch (IOException | JSONException e) {
+            System.err.println("[QualityService] Could not inspect output: " + e.getMessage());
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Renames the video output file and its associated sidecar files based on the
+     * requested and actual quality.
+     *
+     * @param file      - Path to the original video file
+     * @param requested - The requested quality label
+     * @param format    - The video format
+     * @param actual    - The actual quality label
+     * @return The path to the renamed video file
+     * @throws IOException If renaming fails or target files already exist
+     */
+    public static String renameVideoOutput(String file, String requested, String format, String actual)
+            throws IOException {
+        if (file == null || format == null) {
+            return file;
+        }
+        Path source = Path.of(file);
+        String name = source.getFileName().toString();
+        String oldLabel = requested == null || requested.isBlank()
+                ? "Best"
+                : requested.replaceAll("[^a-zA-Z0-9]", "_");
+        Pattern pattern = Pattern.compile("^(.*)_" + Pattern.quote(oldLabel) + "_.+_"
+                + Pattern.quote(format) + "_\\d+\\.[^.]+$", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(name);
+        if (!matcher.matches() || oldLabel.equals(actual)) {
+            return file;
+        }
+        int start = matcher.end(1) + 1;
+        String newName = name.substring(0, start) + actual + name.substring(start + oldLabel.length());
+        Path target = source.resolveSibling(newName);
+        String oldStem = name.substring(0, name.lastIndexOf('.'));
+        String newStem = newName.substring(0, newName.lastIndexOf('.'));
+        String[] extensions = { ".info.json", ".jpg", ".jpeg", ".webp", ".image" };
+        if (Files.exists(target)) {
+            throw new IOException("Target already exists: " + target);
+        }
+        for (String extension : extensions) {
+            if (Files.exists(source.resolveSibling(oldStem + extension))
+                    && Files.exists(source.resolveSibling(newStem + extension))) {
+                throw new IOException("Sidecar target already exists: " + newStem + extension);
+            }
+        }
+        Files.move(source, target);
+        for (String extension : extensions) {
+            Path sidecar = source.resolveSibling(oldStem + extension);
+            if (Files.exists(sidecar)) {
+                try {
+                    Files.move(sidecar, source.resolveSibling(newStem + extension));
+                } catch (IOException e) {
+                    System.err.println("[QualityService] Could not rename sidecar " + sidecar + ": " + e.getMessage());
+                }
+            }
+        }
+        return target.toString();
+    }
 
     /**
      * Returns the smallest quality tier that is greater than or equal to the given
@@ -75,7 +177,7 @@ public class QualityService {
      * @return Height in pixels or null if not recognized
      */
     public static Integer targetHeightFromQuality(String q) {
-        if (q == null)
+        if (q == null || q.trim().toLowerCase().startsWith("best"))
             return null;
         Matcher m = Pattern.compile("(\\d{3,4})\\s*p").matcher(q.toLowerCase());
         if (m.find())
@@ -106,45 +208,23 @@ public class QualityService {
                 args.addAll(extraArgs);
             }
             args.add("--print");
-            args.add("%(formats.:.{height,vcodec})j");
+            args.add("%(formats.:.{height,width,vcodec})j");
             args.add(url);
 
-            ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-
-            Thread watchdog = new Thread(() -> {
-                try {
-                    if (!p.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                        p.destroyForcibly();
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }, "quality-probe-watchdog");
-            watchdog.setDaemon(true);
-            watchdog.start();
-
-            StringBuilder output = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(
-                    new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    output.append(line).append('\n');
-                    String trimmed = line.trim();
-                    if (trimmed.startsWith("[{")) {
-                        collectVideoHeights(trimmed, heights);
-                    }
+            String output = runProbe(args, heights);
+            if (heights.isEmpty() && url != null && url.toLowerCase().contains("tiktok.com")) {
+                List<String> anonymous = YtDlpService.anonymousTikTokRetry(args, output);
+                if (anonymous != null) {
+                    System.out.println("[QualityService] Retrying TikTok probe without cookies after HTTP 403.");
+                    output = runProbe(anonymous, heights);
                 }
             }
-            p.waitFor();
-
             if (heights.isEmpty()) {
                 System.out.println("[QualityService] Probe returned no video heights. Output: " + output);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (Exception e) {
+        } catch (IOException e) {
             System.err.println("[QualityService] Probe failed: " + e.getMessage());
         }
 
@@ -155,29 +235,69 @@ public class QualityService {
     }
 
     /**
+     * Runs a probe using yt-dlp to collect video heights.
+     *
+     * @param args    - List of yt-dlp arguments
+     * @param heights - Set to collect video heights into
+     * @return The output of the probe command
+     * @throws IOException          If an I/O error occurs
+     * @throws InterruptedException If the process is interrupted
+     */
+    private static String runProbe(List<String> args, Set<Integer> heights) throws IOException, InterruptedException {
+        ProcessBuilder pb = UserDirs.applyUserEnvironment(new ProcessBuilder(args));
+        pb.redirectErrorStream(true);
+        Process p = pb.start();
+
+        Thread watchdog = new Thread(() -> {
+            try {
+                if (!p.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "quality-probe-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+
+        StringBuilder output = new StringBuilder();
+        try (BufferedReader r = new BufferedReader(
+                new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                output.append(line).append('\n');
+                String trimmed = line.trim();
+                if (trimmed.startsWith("[")) {
+                    collectVideoHeights(trimmed, heights);
+                }
+            }
+        }
+        p.waitFor();
+        return output.toString();
+    }
+
+    /**
      * Collects video heights from the probe output.
      * 
      * @param json    - Probe output containing format objects
      * @param heights - Set to collect video heights into
      */
-    private static void collectVideoHeights(String json, Set<Integer> heights) {
-        Matcher objects = FORMAT_OBJECT.matcher(json);
-        while (objects.find()) {
-            String format = objects.group();
-            Matcher vcodec = VCODEC_FIELD.matcher(format);
-            if (vcodec.find() && "none".equalsIgnoreCase(vcodec.group(1))) {
-                continue; // audio-only and storyboards
-            }
-            Matcher height = HEIGHT_FIELD.matcher(format);
-            if (height.find()) {
-                try {
-                    int h = Integer.parseInt(height.group(1));
-                    if (h > 0) {
-                        heights.add(h);
-                    }
-                } catch (NumberFormatException ignored) {
+    static void collectVideoHeights(String json, Set<Integer> heights) {
+        try {
+            JSONArray formats = new JSONArray(json);
+            for (int i = 0; i < formats.length(); i++) {
+                JSONObject format = formats.optJSONObject(i);
+                if (format == null || "none".equalsIgnoreCase(format.optString("vcodec"))) {
+                    continue;
+                }
+                int height = format.optInt("height", 0);
+                int width = format.optInt("width", 0);
+                if (height > 0) {
+                    heights.add(width > 0 ? Math.min(height, width) : height);
                 }
             }
+        } catch (JSONException e) {
+            // yt-dlp diagnostics may also start with '['.
         }
     }
 
