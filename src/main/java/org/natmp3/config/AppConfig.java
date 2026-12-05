@@ -12,11 +12,6 @@ public class AppConfig {
     public static final String APP_TITLE = "NatMP3";
 
     /**
-     * Delay in milliseconds before the convert button becomes active.
-     */
-    public static final int CONVERT_BUTTON_DELAY_MS = 2000;
-
-    /**
      * Array of CSS file paths to be applied to the application scene.
      */
     public static final String[] CSS_FILES = {

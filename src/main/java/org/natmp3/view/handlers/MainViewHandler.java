@@ -1,10 +1,8 @@
 package org.natmp3.view.handlers;
 
-import org.natmp3.config.AppConfig;
 import org.natmp3.view.components.InputArea;
 import org.natmp3.view.orchestrators.ViewComponent;
 
-import javafx.application.Platform;
 import javafx.stage.Stage;
 
 /*
@@ -32,8 +30,6 @@ public class MainViewHandler {
      */
     public void setupConvertButton(Stage primaryStage) {
         inputArea.getConvertButton().setOnAction(event -> {
-            inputArea.getConvertButton().setDisable(true);
-
             String youtubeUrl = inputArea.getYoutubeUrlField().getText();
             String audioFormat = inputArea.getSelectedFormat();
             String quality = inputArea.getSelectedQuality();
@@ -41,20 +37,6 @@ public class MainViewHandler {
             viewComponent.getConversionHandler().handleConvert(
                 youtubeUrl, audioFormat, quality, primaryStage
             );
-
-            scheduleButtonReEnable();
         });
-    }
-    
-    /*
-     * Schedules re-enabling of the convert button after a configured delay.
-     */
-    private void scheduleButtonReEnable() {
-        new Thread(() -> {
-            try { 
-                Thread.sleep(AppConfig.CONVERT_BUTTON_DELAY_MS); 
-            } catch (InterruptedException ignored) {}
-            Platform.runLater(() -> inputArea.getConvertButton().setDisable(false));
-        }).start();
     }
 }
