@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public class ToolStatusRow extends HBox {
 
-    public enum ToolKind { FFMPEG, YTDLP, DENO }
+    public enum ToolKind { FFMPEG, FFPROBE, YTDLP, DENO }
 
     private final ToolKind kind;
     private final ToolPathService toolPathService;
@@ -54,6 +54,7 @@ public class ToolStatusRow extends HBox {
 
         String labelKey = switch (kind) {
             case FFMPEG -> "setup.ffmpeg.label";
+            case FFPROBE -> "setup.ffprobe.label";
             case YTDLP -> "setup.ytdlp.label";
             case DENO -> "setup.deno.label";
         };
@@ -65,6 +66,7 @@ public class ToolStatusRow extends HBox {
 
         String path = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
+            case FFPROBE -> toolPathService != null ? toolPathService.getFfprobePath() : "";
             case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
             case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
         };
@@ -105,13 +107,13 @@ public class ToolStatusRow extends HBox {
      * @param messages - Resource bundle for localized strings
      */
     private void handleAction(ResourceBundle messages) {
-        if (toolPathService == null) return;
+        if (toolPathService == null || kind == ToolKind.FFPROBE) return;
         ToolStatus status = getStatus();
         switch (status) {
             case NOT_FOUND -> {
                 FileChooser chooser = new FileChooser();
                 String titleKey = switch (kind) {
-                    case FFMPEG -> "setup.select.ffmpeg";
+                    case FFMPEG, FFPROBE -> "setup.select.ffmpeg";
                     case YTDLP  -> "setup.select.ytdlp";
                     case DENO    -> "setup.select.deno";
                 };
@@ -120,7 +122,7 @@ public class ToolStatusRow extends HBox {
                 if (sel != null) {
                     String newPath = sel.getAbsolutePath();
                     switch (kind) {
-                        case FFMPEG -> toolPathService.setFfmpegPath(newPath);
+                        case FFMPEG, FFPROBE -> toolPathService.setFfmpegPath(newPath);
                         case YTDLP  -> toolPathService.setYtDlpPath(newPath);
                         case DENO    -> toolPathService.setDenoPath(newPath);
                     }
@@ -160,7 +162,7 @@ public class ToolStatusRow extends HBox {
      */
     private void updateUi(ToolStatus status, ResourceBundle messages) {
         String baseKey = switch (kind) {
-            case FFMPEG -> "setup.ffmpeg";
+            case FFMPEG, FFPROBE -> "setup.ffmpeg";
             case YTDLP  -> "setup.ytdlp";
             case DENO    -> "setup.deno";
         };
@@ -198,6 +200,7 @@ public class ToolStatusRow extends HBox {
 
         String currentPath = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
+            case FFPROBE -> toolPathService != null ? toolPathService.getFfprobePath() : "";
             case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
             case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
         };
@@ -213,6 +216,7 @@ public class ToolStatusRow extends HBox {
         if (toolPathService == null) return ToolStatus.NOT_FOUND;
         return switch (kind) {
             case FFMPEG -> toolPathService.getFfmpegStatus();
+            case FFPROBE -> toolPathService.getFfprobeStatus();
             case YTDLP  -> toolPathService.getYtDlpStatus();
             case DENO    -> toolPathService.getDenoStatus();
         };

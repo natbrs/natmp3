@@ -123,12 +123,37 @@ public class ToolPathService {
             if (f.isAbsolute() || ffmpegCmd.contains(File.separator)) {
                 File dir = f.getParentFile();
                 if (dir != null) {
-                    File sib = new File(dir, sibling);
-                    if (sib.exists()) return sib.getAbsolutePath();
+                    File sib = new File(dir, IS_WINDOWS ? sibling + ".exe" : sibling);
+                    if (sib.isFile()) return sib.getAbsolutePath();
                 }
             }
         } catch (Exception ignored) {}
+        String detected = detectExecutablePath(sibling);
+        if (detected != null) return detected;
+        try {
+            String bundled = BinaryExtractor.getExtractedBinaryPath(sibling);
+            if (bundled != null && new File(bundled).canExecute()) return bundled;
+        } catch (Exception ignored) {}
         return sibling;
+    }
+
+    /**
+     * Returns the ffprobe path, located next to the effective ffmpeg when possible.
+     *
+     * @return the path to ffprobe
+     */
+    public String getFfprobePath() {
+        return resolveSiblingTool(getFfmpegPath(), "ffprobe");
+    }
+
+    /**
+     * Checks that ffprobe can be executed.
+     *
+     * @return OK or NOT_FOUND
+     */
+    public ToolStatus getFfprobeStatus() {
+        return runAndReadFirstLine(new String[]{ getFfprobePath(), "-version" }) == null
+                ? ToolStatus.NOT_FOUND : ToolStatus.OK;
     }
 
     /**

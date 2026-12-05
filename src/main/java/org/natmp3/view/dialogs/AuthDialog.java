@@ -129,6 +129,9 @@ public final class AuthDialog {
         if (lower.startsWith("warning:") || lower.contains("skipping client")) {
             return false;
         }
+        if (lower.contains("unable to download video data")) {
+            return false;
+        }
         if (lower.contains("[errno 13]") || lower.contains("[errno 5]")
                 || lower.contains("cannot write video metadata to json file")) {
             return false;

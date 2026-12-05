@@ -30,5 +30,6 @@ public class AuthDialogTest {
         assertTrue(AuthDialog.looksLikeAuthIssue("error: [soundcloud] sign in required: http error 404"));
         assertTrue(AuthDialog.looksLikeAuthIssue("error: [youtube:tab] the caller does not have permission"));
         assertFalse(AuthDialog.looksLikeAuthIssue("warning: [youtube] sign in"));
+        assertFalse(AuthDialog.looksLikeAuthIssue("error: unable to download video data: http error 403: forbidden"));
     }
 }

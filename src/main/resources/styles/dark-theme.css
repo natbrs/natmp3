@@ -196,6 +196,9 @@
     -fx-text-fill: #a0a0a0 !important; 
 } 
 
+.footer {
+    -fx-border-color: #3f3f46 transparent transparent transparent;
+}
 .dialog-footer-bar { 
     -fx-background-color: #2d2d2d; 
     -fx-border-color: #3f3f46 transparent transparent transparent; 
