@@ -5,8 +5,11 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.scene.paint.Color;
@@ -35,7 +38,10 @@ public class ToolStatusRow extends HBox {
     private final TextField pathField;
     private final Button actionBtn;
     private final FontIcon icon;
+    private final ProgressIndicator loadingIndicator;
+    private final Tooltip statusTooltip;
     private final Label statusLabel;
+    private long refreshVersion;
 
     /**
      * Constructor for ToolStatusRow.
@@ -80,10 +86,18 @@ public class ToolStatusRow extends HBox {
         // Action button and status icon/label
         actionBtn = new Button();
         icon = new FontIcon();
+        loadingIndicator = new ProgressIndicator();
+        statusTooltip = new Tooltip();
+        StackPane statusIcon = new StackPane(icon, loadingIndicator);
+        statusIcon.setMinSize(16, 16);
+        statusIcon.setPrefSize(16, 16);
+        statusIcon.setMaxSize(16, 16);
+        statusIcon.getStyleClass().add("preferences-status-icon");
+        Tooltip.install(statusIcon, statusTooltip);
         statusLabel = new Label();
 
         // Layout setup
-        getChildren().addAll(label, pathField, actionBtn, icon, statusLabel);
+        getChildren().addAll(label, pathField, actionBtn, statusIcon, statusLabel);
         getStyleClass().add("setup-status-row");
         setPadding(Insets.EMPTY);
         setAlignment(Pos.CENTER_LEFT);
@@ -91,7 +105,7 @@ public class ToolStatusRow extends HBox {
 
         // HBox.setHgrow(pathField, Priority.ALWAYS);
 
-        actionBtn.setOnAction(e -> handleAction(messages));
+        actionBtn.setOnAction(e -> handleAction(LanguageConfig.getInstance().getResources()));
 
         refreshAsync(messages);
 
@@ -143,15 +157,30 @@ public class ToolStatusRow extends HBox {
      * @param messages - Resource bundle for localized strings
      */
     private void refreshAsync(ResourceBundle messages) {
+        long version = ++refreshVersion;
         actionBtn.setVisible(false);
         actionBtn.setManaged(false);
-        icon.setIconLiteral("fas-spinner");
+        icon.setVisible(false);
+        icon.setManaged(false);
+        loadingIndicator.setVisible(true);
+        loadingIndicator.setManaged(true);
+        statusTooltip.setText(messages.getString("status.loading"));
         statusLabel.setText("");
         statusLabel.setVisible(false);
         statusLabel.setManaged(false);
 
         CompletableFuture.supplyAsync(this::getStatus)
-            .thenAcceptAsync(status -> updateUi(status, messages), Platform::runLater);
+            .whenComplete((status, error) -> Platform.runLater(() -> {
+                if (version != refreshVersion) {
+                    return;
+                }
+                if (error != null) {
+                    System.err.println("[ToolStatusRow] Tool status check failed: " + error.getMessage());
+                    updateUi(null, LanguageConfig.getInstance().getResources());
+                } else {
+                    updateUi(status, LanguageConfig.getInstance().getResources());
+                }
+            }));
     }
 
     /**
@@ -169,12 +198,26 @@ public class ToolStatusRow extends HBox {
 
         actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
         icon.getStyleClass().removeIf(s -> s.startsWith("status-"));
+        icon.setVisible(true);
+        icon.setManaged(true);
+        loadingIndicator.setVisible(false);
+        loadingIndicator.setManaged(false);
+        statusTooltip.setText(messages.getString(status == null ? "setup.status.check_failed" : switch (status) {
+            case OK -> "setup.status.ok";
+            case NOT_FOUND -> "setup.status.not_found";
+            case OUTDATED -> "setup.status.outdated";
+        }));
         statusLabel.getStyleClass().removeIf(s -> s.startsWith("setup-status-"));
         statusLabel.setText("");
         statusLabel.setVisible(false);
         statusLabel.setManaged(false);
 
-        switch (status) {
+        if (status == null) {
+            actionBtn.setVisible(false);
+            actionBtn.setManaged(false);
+            icon.setIconLiteral("fas-exclamation-triangle");
+            icon.getStyleClass().add("status-warn-icon");
+        } else switch (status) {
             case OK -> {
                 actionBtn.setVisible(false);
                 actionBtn.setManaged(false);
@@ -198,6 +241,9 @@ public class ToolStatusRow extends HBox {
             }
         }
 
+        if (status == null) {
+            return;
+        }
         String currentPath = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
             case FFPROBE -> toolPathService != null ? toolPathService.getFfprobePath() : "";

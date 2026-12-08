@@ -39,14 +39,14 @@
     -fx-icon-size: 16px;
     -fx-translate-y: 1;
 }
-.setup-status-row .auth-status-icon .ikonli-font-icon {
+.setup-status-row .preferences-status-icon .ikonli-font-icon {
     -fx-icon-size: 16px;
     -fx-translate-y: 1;
 }
-.setup-status-row .auth-status-icon .ikonli-font-icon.status-ok-icon {
+.setup-status-row .preferences-status-icon .ikonli-font-icon.status-ok-icon {
     -fx-icon-color: #69c779 !important;
 }
-.auth-status-icon .progress-indicator {
+.preferences-status-icon .progress-indicator {
     -fx-pref-width: 14px;
     -fx-pref-height: 14px;
     -fx-min-width: 14px;

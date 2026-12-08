@@ -63,6 +63,7 @@ public class AuthSettingsPane {
         final ProgressIndicator loadingIndicator = new ProgressIndicator();
         final Tooltip statusTooltip = new Tooltip();
         AuthStatus status = AuthStatus.NONE;
+        String statusDetail;
 
         Row() {
             statusIcon = new StackPane(checkIcon, loadingIndicator);
@@ -173,6 +174,8 @@ public class AuthSettingsPane {
             updateTrigger(key, row, msg);
             if (!controller.isLinked(key) && !controller.isLinking(key)) {
                 setStatus(row, AuthStatus.NONE);
+            } else {
+                updateStatusTooltip(row);
             }
         });
     }
@@ -214,7 +217,7 @@ public class AuthSettingsPane {
         row.statusIcon.setMinSize(16, 16);
         row.statusIcon.setPrefSize(16, 16);
         row.statusIcon.setMaxSize(16, 16);
-        row.statusIcon.getStyleClass().add("auth-status-icon");
+        row.statusIcon.getStyleClass().add("preferences-status-icon");
         setStatus(row, AuthStatus.NONE);
         return row;
     }
@@ -388,7 +391,8 @@ public class AuthSettingsPane {
             if (row != null && controller.isCurrentSessionValidation(validation)) {
                 setStatus(row, validation.result().authenticated() ? AuthStatus.AUTHENTICATED : AuthStatus.UNKNOWN);
                 if (!validation.result().authenticated()) {
-                    row.statusTooltip.setText(validation.result().message());
+                    row.statusDetail = validation.result().message();
+                    updateStatusTooltip(row);
                 }
             }
         }), loggedOut -> Platform.runLater(() -> {
@@ -477,9 +481,8 @@ public class AuthSettingsPane {
      */
     private void setStatus(Row row, AuthStatus status) {
         row.status = status;
-        row.statusTooltip.setText(status == AuthStatus.UNKNOWN
-                ? messages().getString("preferences.auth.status_unknown")
-                : "");
+        row.statusDetail = null;
+        updateStatusTooltip(row);
         boolean visible = status != AuthStatus.NONE;
         row.statusIcon.setVisible(visible);
         row.statusIcon.setManaged(visible);
@@ -496,5 +499,23 @@ public class AuthSettingsPane {
             row.checkIcon.setIconColor(Color.web(authenticated ? "#69c779" : "#c99b45"));
             row.checkIcon.getStyleClass().add(authenticated ? "status-ok-icon" : "status-warn-icon");
         }
+    }
+
+    /**
+     * Updates the tooltip text for the given row based on its current
+     * authentication status.
+     * 
+     * @param row - The UI row whose tooltip is being updated
+     */
+    private void updateStatusTooltip(Row row) {
+        String text = switch (row.status) {
+            case NONE -> "";
+            case LOADING -> messages().getString("status.loading");
+            case AUTHENTICATED -> messages().getString("preferences.auth.status_authenticated");
+            case UNKNOWN -> row.statusDetail != null && !row.statusDetail.isBlank()
+                    ? row.statusDetail
+                    : messages().getString("preferences.auth.status_unknown");
+        };
+        row.statusTooltip.setText(text);
     }
 }
