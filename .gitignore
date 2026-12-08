@@ -5,8 +5,7 @@ thumbs/
 /target/
 .vscode/
 jpackage-input/
-build-win/
-build-mac/
+build/
 tools/x-transaction/node_modules/
 
 # temp files and logs

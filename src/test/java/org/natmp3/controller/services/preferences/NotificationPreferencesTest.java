@@ -14,7 +14,8 @@ import org.natmp3.controller.storage.AuthPreferencesRepository;
 public class NotificationPreferencesTest {
 
     /**
-     * Tests that notification mode preferences persist correctly and default to DISABLED.
+     * Tests that notification mode preferences persist correctly and default to
+     * DISABLED.
      * 
      * @throws Exception if an error occurs while accessing the preferences node.
      */

@@ -81,7 +81,6 @@ public class MetadataProcessor {
         entry.setYear(metadata.getYear());
         entry.setGenre(metadata.getGenre());
         entry.setDuration(formatDuration(metadata.getDurationSeconds()));
-        entry.setComment(metadata.getComment());
         String metaComment = metadata.getComment();
         if (metaComment != null && !metaComment.isBlank()) {
             entry.setComment(metaComment);

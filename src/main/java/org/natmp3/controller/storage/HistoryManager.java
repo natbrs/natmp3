@@ -2,15 +2,19 @@ package org.natmp3.controller.storage;
 
 import javafx.collections.ObservableList;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.models.EntryError;
@@ -22,24 +26,32 @@ import org.natmp3.config.UserDirs;
  * Manages saving and loading of conversion history to/from a JSON file.
  */
 public class HistoryManager {
-    public static final Path ERROR_LOG_DIRECTORY = Paths.get(UserDirs.getUserHome(), ".natmp3", "error_logs").toAbsolutePath().normalize();
+    public static final Path ERROR_LOG_DIRECTORY = Paths.get(UserDirs.getUserHome(), ".natmp3", "error_logs")
+            .toAbsolutePath().normalize();
     public static final Path LEGACY_ERROR_LOG_DIRECTORY = Paths.get("error_logs").toAbsolutePath().normalize();
     public static final Object ERROR_LOG_LOCK = new Object();
-    private static final String HISTORY_FILE = getHistoryFilePath();
+    private final Path historyFile;
+    private final Path legacyHistoryFile;
 
     /**
-     * Returns the path to the conversion history JSON file, creating necessary
-     * directories if they don't exist.
-     * 
-     * @return Absolute path to the conversion history JSON file
+     * Constructs a HistoryManager with default history and legacy history file paths.
      */
-    private static String getHistoryFilePath() {
-        String userHome = System.getProperty("user.home", System.getProperty("java.io.tmpdir"));
-        File dir = new File(userHome);
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-        return new File(dir, "conversion_history.json").getAbsolutePath();
+    public HistoryManager() {
+        this(Paths.get(UserDirs.getUserHome(), ".natmp3", "conversion_history.json"),
+                Paths.get(System.getProperty("user.home", System.getProperty("java.io.tmpdir")),
+                        "conversion_history.json"));
+    }
+
+    /**
+     * Constructs a HistoryManager with specified history and legacy history file
+     * paths.
+     * 
+     * @param historyFile       - The path to the current history file.
+     * @param legacyHistoryFile - The path to the legacy history file.
+     */
+    HistoryManager(Path historyFile, Path legacyHistoryFile) {
+        this.historyFile = historyFile.toAbsolutePath().normalize();
+        this.legacyHistoryFile = legacyHistoryFile.toAbsolutePath().normalize();
     }
 
     /**
@@ -68,7 +80,6 @@ public class HistoryManager {
             jsonObject.put("duration", entry.getDuration() != null ? entry.getDuration() : "");
             jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
             jsonObject.put("quality", entry.getQuality() != null ? entry.getQuality() : "");
-            jsonObject.put("comment", entry.getComment() != null ? entry.getComment() : "");
             String format = entry.getFormat();
             if (format == null || format.isBlank()) {
                 format = ConversionDuplicator.detectFormatFromEntry(entry);
@@ -77,10 +88,26 @@ public class HistoryManager {
             jsonObject.put("format", format);
             jsonArray.put(jsonObject);
         }
+        Path staging = null;
         try {
-            Files.writeString(new File(HISTORY_FILE).toPath(), jsonArray.toString(2), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            System.out.println("History save error: " + e.getMessage());
+            Files.createDirectories(historyFile.getParent());
+            staging = Files.createTempFile(historyFile.getParent(), "conversion_history-", ".tmp");
+            Files.writeString(staging, jsonArray.toString(2), StandardCharsets.UTF_8);
+            try {
+                Files.move(staging, historyFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(staging, historyFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            System.err.println("History save error: " + e.getMessage());
+        } finally {
+            if (staging != null) {
+                try {
+                    Files.deleteIfExists(staging);
+                } catch (IOException e) {
+                    System.err.println("History temporary file cleanup error: " + e.getMessage());
+                }
+            }
         }
     }
 
@@ -90,12 +117,12 @@ public class HistoryManager {
      * @return List of ConversionEntry objects loaded from file
      */
     public List<ConversionEntry> loadConversionHistory() {
-        File historyFile = new File(HISTORY_FILE);
-        if (!historyFile.exists()) {
+        Path source = Files.notExists(historyFile) ? legacyHistoryFile : historyFile;
+        if (Files.notExists(source)) {
             return new ArrayList<>();
         }
         try {
-            String content = Files.readString(historyFile.toPath(), StandardCharsets.UTF_8);
+            String content = Files.readString(source, StandardCharsets.UTF_8);
             if (content.trim().isEmpty()) {
                 return new ArrayList<>();
             }
@@ -107,9 +134,8 @@ public class HistoryManager {
                 loadedHistory.add(entry);
             }
             return loadedHistory;
-        } catch (Exception e) {
-            System.out.println("Error loading history: " + e.getMessage());
-            return new ArrayList<>();
+        } catch (IOException | JSONException e) {
+            throw new IllegalStateException("Error loading history from " + source, e);
         }
     }
 
@@ -137,14 +163,16 @@ public class HistoryManager {
         entry.setSizeDisplay(jsonObject.optString("sizeDisplay", null));
         entry.setErrorLogPath(jsonObject.optString("errorLogPath", null));
         entry.setDuration(jsonObject.optString("duration", null));
-        entry.setComment(entry.getYoutubeUrl());
+        entry.setComment(jsonObject.has("comment") && !jsonObject.isNull("comment")
+                ? jsonObject.optString("comment", "")
+                : entry.getYoutubeUrl());
         entry.setQuality(jsonObject.optString("quality", null));
         String format = entry.getFormat();
         if (format == null || format.isBlank()) {
             format = ConversionDuplicator.detectFormatFromEntry(entry);
         }
         format = format != null ? format.toLowerCase() : "";
-        jsonObject.put("format", format);
+        entry.setFormat(format);
 
         // Handle thumbnail path
         String loadedThumb = jsonObject.optString("thumbnail", null);
