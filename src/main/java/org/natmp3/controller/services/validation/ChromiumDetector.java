@@ -2,6 +2,7 @@ package org.natmp3.controller.services.validation;
 
 import java.util.Set;
 
+import org.natmp3.config.UserDirs;
 import org.natmp3.model.BrowserSpec;
 
 /**
@@ -15,24 +16,6 @@ public class ChromiumDetector {
     private static final Set<String> CHROMIUM_BROWSERS = Set.of(
         "chrome", "edge", "brave", "opera", "vivaldi", "chromium"
     );
-
-    /**
-     * Checks if the current operating system is Windows.
-     * 
-     * @return {@code true} if the current operating system is Windows, {@code false} otherwise
-     */
-    public static boolean isWindows() {
-        return System.getProperty("os.name").toLowerCase().contains("win");
-    }
-
-    /**
-     * Checks if the current operating system is macOS.
-     * 
-     * @return {@code true} if the current operating system is macOS, {@code false} otherwise
-     */
-    public static boolean isMac() {
-        return System.getProperty("os.name").toLowerCase().contains("mac");
-    }
 
     /**
      * Determines if the given browser name corresponds to a Chromium-based browser.
@@ -65,8 +48,8 @@ public class ChromiumDetector {
      * @return {@code true} if manual cookie checking is required, {@code false} otherwise
      */
     public static boolean requiresManualCookieCheck(String selectedBrowser) {
-        boolean isWindowsChromium = isWindows() && isChromiumBased(selectedBrowser);
-        // boolean isMacSafari = isMac() && isSafari(selectedBrowser);
+        boolean isWindowsChromium = UserDirs.isWindows() && isChromiumBased(selectedBrowser);
+        // boolean isMacSafari = UserDirs.isMac() && isSafari(selectedBrowser);
 
         return isWindowsChromium; //|| isMacSafari;
     }

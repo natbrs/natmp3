@@ -1,10 +1,10 @@
 package org.natmp3.config;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -12,28 +12,23 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Utility class for extracting binaries from the JAR.
  */
 public class BinaryExtractor {
 
-    /**
-     * List of required binaries for the application.
-     */
     private static final List<String> REQUIRED_BINARIES = Arrays.asList(
-        "ffmpeg",
-        "ffprobe",
-        "yt-dlp",
-        "deno"
-    );
-
-    private static final Map<String, String> RESOURCE_HASHES = new ConcurrentHashMap<>();
+            "ffmpeg", "ffprobe", "yt-dlp", "deno");
+    private static final Set<String> ALLOWED_BINARIES = Set.copyOf(REQUIRED_BINARIES);
+    private static final ConcurrentMap<String, String> RESOURCE_HASHES = new ConcurrentHashMap<>();
 
     /**
-     * Extracts all required binaries from the JAR to the system's temporary directory.
+     * Extracts all required binaries from the JAR to a private per-user cache.
      */
     public static void extractAllBinaries() {
         for (String binary : REQUIRED_BINARIES) {
@@ -47,123 +42,149 @@ public class BinaryExtractor {
     }
 
     /**
-     * Extracts a binary from the JAR and returns its path.
+     * Extracts a bundled binary and returns its version-specific cache path.
      *
-     * @param binaryName - Name of the binary
+     * @param binaryName - Name of the binary without a platform extension
      * @return Path to the extracted binary or null if extraction fails
      */
     public static synchronized String getExtractedBinaryPath(String binaryName) {
+        if (!ALLOWED_BINARIES.contains(binaryName)) {
+            System.err.println("Unsupported bundled binary: " + binaryName);
+            return null;
+        }
+
+        Path staging = null;
         try {
-            String os = System.getProperty("os.name").toLowerCase();
-            String arch = System.getProperty("os.arch").toLowerCase();
-            
-            String osFolder;
-            String archFolder;
-            boolean isWindows = os.contains("win");
+            PlatformTarget target = platformTarget(binaryName);
+            String hash = resourceHash(target.resourcePath());
+            Path targetDirectory = UserDirs.getBinaryCacheDirectory(target.osFolder(), target.archFolder());
+            Path output = targetDirectory.resolve(versionedName(target.actualName(), hash));
 
-            if (isWindows) {
-                osFolder = "win"; 
-            } else if (os.contains("mac")) {
-                osFolder = "macos";
-            } else {
-                osFolder = "linux";
+            if (Files.isRegularFile(output) && Files.size(output) > 0) {
+                return output.toAbsolutePath().toString();
             }
 
-            if (arch.contains("aarch64") || arch.contains("arm64")) {
-                archFolder = osFolder.equals("linux") ? "aarch64" : "arm64";
-            } else {
-                archFolder = "x86_64";
-            }
-
-            String actualBinaryName = binaryName;
-            if (isWindows && !binaryName.toLowerCase().endsWith(".exe")) {
-                actualBinaryName += ".exe";
-            }
-
-            String resourcePath = "/bin/" + osFolder + "/" + archFolder + "/" + actualBinaryName;
-            String subDirName = "natmp3_" + osFolder + "_" + archFolder;
-            File targetDir = new File(System.getProperty("java.io.tmpdir"), subDirName);
-            
-            if (!targetDir.exists()) {
-                targetDir.mkdirs();
-            }
-
-            boolean versionedMacYtDlp = osFolder.equals("macos") && binaryName.equals("yt-dlp");
-            String extractedName = versionedMacYtDlp
-                    ? actualBinaryName + "-" + resourceHash(resourcePath)
-                    : actualBinaryName;
-            File tempFile = new File(targetDir, extractedName);
-            
-            // Check existence AND non-zero length to skip unnecessary disk writes
-            if (tempFile.exists() && tempFile.length() > 0) {
-                tempFile.setExecutable(true, false);
-                return tempFile.getAbsolutePath();
-            }
-
-            Path staging = versionedMacYtDlp
-                    ? Files.createTempFile(targetDir.toPath(), "yt-dlp-", ".tmp")
-                    : tempFile.toPath();
-            try (InputStream in = BinaryExtractor.class.getResourceAsStream(resourcePath)) {
-                if (in == null) {
-                    throw new IOException("Internal binary not found in resource: " + resourcePath);
+            staging = Files.createTempFile(targetDirectory, binaryName + "-", ".tmp");
+            try (InputStream input = BinaryExtractor.class.getResourceAsStream(target.resourcePath())) {
+                if (input == null) {
+                    throw new IOException("Bundled binary resource is missing: " + target.resourcePath());
                 }
-                Files.copy(in, staging, StandardCopyOption.REPLACE_EXISTING);
-
-                staging.toFile().setExecutable(true, false);
-
-                if (os.contains("mac")) {
-                    try {
-                        Runtime.getRuntime().exec(new String[]{"xattr", "-dr", "com.apple.quarantine", staging.toString()}).waitFor();
-
-                        if (archFolder.equals("arm64")) {
-                            Runtime.getRuntime().exec(new String[]{"codesign", "-s", "-", staging.toString()}).waitFor();
-                        }
-                    } catch (Exception e) {
-                        System.err.println("macOS post-processing failed for " + actualBinaryName + ": " + e.getMessage());
-                    }
-                }
-
-                if (versionedMacYtDlp) {
-                    try {
-                        Files.move(staging, tempFile.toPath(), StandardCopyOption.ATOMIC_MOVE,
-                                StandardCopyOption.REPLACE_EXISTING);
-                    } catch (AtomicMoveNotSupportedException e) {
-                        Files.move(staging, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-            } finally {
-                if (versionedMacYtDlp) {
-                    Files.deleteIfExists(staging);
-                }
+                Files.copy(input, staging, StandardCopyOption.REPLACE_EXISTING);
             }
-            return tempFile.getAbsolutePath();
+            if (Files.size(staging) == 0) {
+                throw new IOException("Bundled binary resource is empty: " + target.resourcePath());
+            }
+            if (!staging.toFile().setExecutable(true, false) && !UserDirs.isWindows()) {
+                throw new IOException("Could not mark extracted binary executable: " + staging);
+            }
 
-        } catch (IOException e) {
+            if (target.osFolder().equals("macos")) {
+                MacBinPrep.prepare(staging, target.archFolder().equals("arm64"), target.actualName());
+            }
+
+            try {
+                Files.move(staging, output, StandardCopyOption.ATOMIC_MOVE);
+            } catch (FileAlreadyExistsException e) {
+                if (!Files.isRegularFile(output) || Files.size(output) == 0) {
+                    throw new IOException("A concurrent extraction created an unusable binary: " + output, e);
+                }
+                return output.toAbsolutePath().toString();
+            } catch (AtomicMoveNotSupportedException e) {
+                throw new IOException("Atomic binary installation is not supported in " + targetDirectory, e);
+            }
+            staging = null;
+            return output.toAbsolutePath().toString();
+        } catch (IOException | IllegalStateException e) {
             System.err.println("Error extracting binary " + binaryName + ": " + e.getMessage());
             return null;
+        } finally {
+            if (staging != null) {
+                try {
+                    Files.deleteIfExists(staging);
+                } catch (IOException e) {
+                    System.err.println("Could not remove temporary binary file " + staging + ": " + e.getMessage());
+                }
+            }
         }
     }
 
     /**
-     * Computes the SHA-256 hash of the specified resource.
-     * 
-     * @param resourcePath - The path to the resource for which the hash is to be computed
-     * @return the SHA-256 hash of the resource as a hexadecimal string
-     * @throws IOException if the resource cannot be read or if SHA-256 is unavailable
+     * Determines the platform target for the given binary name based on the
+     * operating system
+     * and architecture.
+     *
+     * @param binaryName the name of the binary
+     * @return the platform target containing OS folder, architecture folder, actual
+     *         name, and resource path
+     */
+    private static PlatformTarget platformTarget(String binaryName) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String architecture = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+
+        String osFolder;
+        if (UserDirs.isWindows()) {
+            osFolder = "win";
+        } else if (UserDirs.isMac()) {
+            osFolder = "macos";
+        } else if (os.contains("linux")) {
+            osFolder = "linux";
+        } else {
+            throw new IllegalStateException("Unsupported operating system: " + os);
+        }
+
+        String archFolder;
+        if (architecture.contains("aarch64") || architecture.contains("arm64")) {
+            archFolder = osFolder.equals("linux") ? "aarch64" : "arm64";
+        } else if (architecture.equals("x86_64") || architecture.equals("amd64")
+                || architecture.equals("x64")) {
+            archFolder = "x86_64";
+        } else {
+            throw new IllegalStateException("Unsupported architecture: " + architecture);
+        }
+
+        String actualName = UserDirs.isWindows() ? binaryName + ".exe" : binaryName;
+        String resourcePath = "/bin/" + osFolder + "/" + archFolder + "/" + actualName;
+        return new PlatformTarget(osFolder, archFolder, actualName, resourcePath);
+    }
+
+    /**
+     * Generates a versioned name for the binary by appending the hash before the
+     * file extension.
+     *
+     * @param actualName the actual name of the binary
+     * @param hash       the hash to append
+     * @return the versioned name of the binary
+     */
+    private static String versionedName(String actualName, String hash) {
+        int extensionIndex = actualName.lastIndexOf('.');
+        if (extensionIndex < 0) {
+            return actualName + "-" + hash;
+        }
+        return actualName.substring(0, extensionIndex) + "-" + hash + actualName.substring(extensionIndex);
+    }
+
+    /**
+     * Computes the SHA-256 hash of the specified resource and caches it for future
+     * use.
+     *
+     * @param resourcePath the path to the resource
+     * @return the SHA-256 hash of the resource
+     * @throws IOException if an error occurs while reading the resource or
+     *                     computing the hash
      */
     private static String resourceHash(String resourcePath) throws IOException {
         String cached = RESOURCE_HASHES.get(resourcePath);
         if (cached != null) {
             return cached;
         }
-        try (InputStream in = BinaryExtractor.class.getResourceAsStream(resourcePath)) {
-            if (in == null) {
-                throw new IOException("Internal binary not found in resource: " + resourcePath);
+        try (InputStream input = BinaryExtractor.class.getResourceAsStream(resourcePath)) {
+            if (input == null) {
+                throw new IOException("Bundled binary resource is missing: " + resourcePath);
             }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[8192];
             int count;
-            while ((count = in.read(buffer)) != -1) {
+            while ((count = input.read(buffer)) != -1) {
                 digest.update(buffer, 0, count);
             }
             String hash = HexFormat.of().formatHex(digest.digest());
@@ -173,4 +194,15 @@ public class BinaryExtractor {
             throw new IOException("SHA-256 is unavailable", e);
         }
     }
+
+    /**
+     * Represents a platform target with its OS folder, architecture folder, actual
+     * name, and resource path.
+     *
+     * @param osFolder     - The OS folder name
+     * @param archFolder   - The architecture folder name
+     * @param actualName   - The actual name of the platform target
+     * @param resourcePath - The resource path of the platform target
+     */
+    private record PlatformTarget(String osFolder, String archFolder, String actualName, String resourcePath) { }
 }

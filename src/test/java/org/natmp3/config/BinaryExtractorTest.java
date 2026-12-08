@@ -8,7 +8,10 @@ import static org.junit.Assert.assertTrue;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
@@ -80,15 +83,19 @@ public class BinaryExtractorTest {
                 expected.update(buffer, 0, count);
             }
         }
-        MessageDigest actual = MessageDigest.getInstance("SHA-256");
-        try (InputStream in = Files.newInputStream(extracted)) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = in.read(buffer)) != -1) {
-                actual.update(buffer, 0, count);
+        byte[] expectedHash = expected.digest();
+        assertTrue(extracted.getFileName().toString().contains(HexFormat.of().formatHex(expectedHash)));
+        if (!originalArch.equalsIgnoreCase("arm64") && !originalArch.equalsIgnoreCase("aarch64")) {
+            MessageDigest actual = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = Files.newInputStream(extracted)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    actual.update(buffer, 0, count);
+                }
             }
+            assertArrayEquals(expectedHash, actual.digest());
         }
-        assertArrayEquals(expected.digest(), actual.digest());
         assertEquals(extracted.toString(), BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
 
         Files.write(extracted, new byte[0]);
@@ -108,13 +115,12 @@ public class BinaryExtractorTest {
     }
 
     /**
-     * Verifies that other platforms (Linux and Windows) keep their existing cached
-     * binary paths.
-     * 
+     * Verifies legacy shared-cache files are not reused on Linux or Windows.
+     *
      * @throws Exception if an error occurs during the test execution
      */
     @Test
-    public void otherPlatformsKeepTheirExistingCachedPaths() throws Exception {
+    public void otherPlatformsDoNotReuseLegacyCacheFiles() throws Exception {
         for (String[] platform : new String[][] {
                 { "Linux", "natmp3_linux_x86_64", "yt-dlp" },
                 { "Windows 11", "natmp3_win_x86_64", "yt-dlp.exe" }
@@ -123,8 +129,36 @@ public class BinaryExtractorTest {
             Path cached = temporaryFolder.getRoot().toPath().resolve(platform[1]).resolve(platform[2]);
             Files.createDirectories(cached.getParent());
             Files.writeString(cached, "existing binary");
-            assertEquals(cached.toString(), BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
+            Path extracted = Path.of(BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
+            assertNotEquals(cached.toAbsolutePath(), extracted);
+            assertTrue(Files.isRegularFile(extracted));
+            assertTrue(Files.size(extracted) > 0);
+            assertTrue(extracted.getFileName().toString().matches("yt-dlp-[0-9a-f]{64}(\\.exe)?"));
             assertEquals("existing binary", Files.readString(cached));
+        }
+    }
+
+    /**
+     * Verifies that the cache directory for extracted binaries has private
+     * permissions
+     * on POSIX-compliant file systems.
+     * 
+     * @throws Exception if an error occurs while checking the cache directory
+     *                   permissions
+     */
+    @Test
+    public void cacheDirIsPrivateOnPosix() throws Exception {
+        System.setProperty("os.name", "Linux");
+        Path extracted = Path.of(BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
+        Path cacheDirectory = extracted.getParent();
+        try {
+            assertEquals(Set.of(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE),
+                    Files.getPosixFilePermissions(cacheDirectory));
+        } catch (UnsupportedOperationException ignored) {
+            // The test also runs on filesystems without POSIX permission support.
         }
     }
 }

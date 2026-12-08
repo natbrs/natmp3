@@ -480,7 +480,7 @@ public class ConversionService {
                         Files.createDirectories(dir);
                         Path file = dir.resolve(baseName + ".log");
                         Files.write(file,
-                                (fullLog != null ? fullLog : "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                (fullLog != null ? fullLog : "").getBytes(StandardCharsets.UTF_8));
                         entry.setErrorLogPath(file.toString());
                     }
                 } catch (IOException e) {

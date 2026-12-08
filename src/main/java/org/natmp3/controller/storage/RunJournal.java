@@ -229,8 +229,7 @@ public final class RunJournal {
     /**
      * Parses the given string as a long value.
      * 
-     * @param value - The string to parse
-     * @return The parsed long value, or -1 if parsing fails
+     * @param value - The string to parse 
      */
     private static long parseLong(String value) {
         try {

@@ -1,7 +1,15 @@
 package org.natmp3.config;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
@@ -10,7 +18,21 @@ import java.util.*;
  */
 public final class UserDirs {
 
-    private UserDirs() {}
+    private UserDirs() {
+    }
+
+    // Private directory permissions for user-specific cache directories.
+    private static final Set<PosixFilePermission> PRIVATE_DIRECTORY_PERMISSIONS = PosixFilePermissions
+            .fromString("rwx------");
+
+    /**
+     * Determines whether the current operating system is Windows.
+     *
+     * @return true for Windows
+     */
+    public static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+    }
 
     /**
      * Determines whether the current operating system is macOS.
@@ -33,7 +55,8 @@ public final class UserDirs {
     }
 
     /**
-     * Returns the home directory of the interactive user, even when running as root through sudo.
+     * Returns the home directory of the interactive user, even when running as root
+     * through sudo.
      * 
      * @return the home directory of the interactive user
      */
@@ -49,6 +72,66 @@ public final class UserDirs {
             }
         }
         return home;
+    }
+
+    /**
+     * Creates and validates the per-user temporary cache for bundled binaries.
+     *
+     * @param osFolder   platform resource directory
+     * @param archFolder architecture resource directory
+     * @return the private cache directory
+     * @throws IOException if the cache cannot be created or used
+     */
+    static Path getBinaryCacheDirectory(String osFolder, String archFolder) throws IOException {
+        String tempDirectory = System.getProperty("java.io.tmpdir");
+        if (tempDirectory == null || tempDirectory.isBlank()) {
+            throw new IOException("java.io.tmpdir is not configured");
+        }
+
+        String home = getUserHome();
+        String userKey = userIdentifier(home == null ? System.getProperty("user.name", "unknown") : home);
+        Path directory = Path.of(tempDirectory).toAbsolutePath().normalize().resolve(
+                "natmp3_" + userKey + "_" + osFolder + "_" + archFolder);
+        try {
+            Files.createDirectory(directory, PosixFilePermissions.asFileAttribute(PRIVATE_DIRECTORY_PERMISSIONS));
+        } catch (UnsupportedOperationException e) {
+            try {
+                Files.createDirectory(directory);
+            } catch (FileAlreadyExistsException ignored) {
+                // Validate the existing directory below.
+            }
+        } catch (FileAlreadyExistsException ignored) {
+            // Validate the existing directory below.
+        }
+
+        if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory)) {
+            throw new IOException("Binary cache path is not a regular directory: " + directory);
+        }
+        try {
+            Files.setPosixFilePermissions(directory, PRIVATE_DIRECTORY_PERMISSIONS);
+        } catch (UnsupportedOperationException ignored) {
+            // Windows permissions are inherited from the temporary directory.
+        }
+        if (!Files.isWritable(directory)) {
+            throw new IOException("Binary cache directory is not writable: " + directory);
+        }
+        return directory;
+    }
+
+    /**
+     * Generates a user-specific identifier by hashing the provided value.
+     * 
+     * @param value the value to hash
+     * @return a 16-character hexadecimal identifier
+     * @throws IOException if SHA-256 is unavailable
+     */
+    private static String userIdentifier(String value) throws IOException {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 is unavailable", e);
+        }
     }
 
     /**
@@ -86,8 +169,10 @@ public final class UserDirs {
     }
 
     /**
-     * Creates the directory and, when running as root via sudo, hands ownership of the
-     * newly created folders back to the invoking user so they can write without elevation.
+     * Creates the directory and, when running as root via sudo, hands ownership of
+     * the
+     * newly created folders back to the invoking user so they can write without
+     * elevation.
      * 
      * @param dir directory to create
      */
@@ -116,8 +201,10 @@ public final class UserDirs {
     }
 
     /**
-     * When running as root through sudo, points the child process at the invoking user's
-     * home so tools like yt-dlp read that user's browser profile (cookies) instead of root's.
+     * When running as root through sudo, points the child process at the invoking
+     * user's
+     * home so tools like yt-dlp read that user's browser profile (cookies) instead
+     * of root's.
      * 
      * @param pb - The process builder to adjust
      * @return the same builder
@@ -142,7 +229,8 @@ public final class UserDirs {
     /**
      * Returns the username of the user who invoked sudo, if applicable.
      * 
-     * @return the sudo-invoking user name when running as root through sudo, otherwise null
+     * @return the sudo-invoking user name when running as root through sudo,
+     *         otherwise null
      */
     public static String getSudoUser() {
         String sudoUser = System.getenv("SUDO_USER");

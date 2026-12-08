@@ -11,9 +11,10 @@ import org.natmp3.controller.models.EntryError;
  * cancelled, failed, and successful conversions.
  */
 public class ConversionResultTest {
-    
+
     /**
-     * Tests that the ConversionResult correctly reports cancellation, failure, and success
+     * Tests that the ConversionResult correctly reports cancellation, failure, and
+     * success
      * for a given ConversionEntry.
      */
     @Test
