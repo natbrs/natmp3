@@ -1,5 +1,6 @@
 package org.natmp3.view.orchestrators;
 
+import javafx.beans.binding.Bindings;
 import javafx.collections.ListChangeListener;
 import javafx.collections.transformation.FilteredList;
 import javafx.scene.Node;
@@ -8,6 +9,7 @@ import javafx.stage.Stage;
 import javafx.geometry.Insets;
 import java.util.function.BiConsumer;
 
+import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.view.cells.ConversionCell;
@@ -85,6 +87,13 @@ public class ViewComponent {
                     converterController.getConversionHistory(), entry -> true);
             filterBar = new FilterBar(filteredHistory, historyListView);
             historyListView.setItems(filteredHistory);
+
+            LanguageConfig language = LanguageConfig.getInstance();
+            Label emptyHistoryLabel = new Label();
+            emptyHistoryLabel.textProperty().bind(Bindings.createStringBinding(
+                    () -> language.getString("history.empty"), language.resourcesProperty()));
+            emptyHistoryLabel.visibleProperty().bind(Bindings.isEmpty(converterController.getConversionHistory()));
+            historyListView.setPlaceholder(emptyHistoryLabel);
 
             converterController.getConversionService().setQualityConfirmProvider(
                     (requested, adjusted) -> QualityAdjustDialog.confirm(primaryStage, requested, adjusted));
