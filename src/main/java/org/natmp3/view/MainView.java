@@ -16,6 +16,7 @@ import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.view.dialogs.PreferencesDialog;
 import org.natmp3.view.handlers.MainViewHandler;
 import org.natmp3.view.orchestrators.ViewComponent;
+import org.natmp3.view.utils.AppIconProvider;
 import org.natmp3.view.utils.AppInitial;
 import org.natmp3.view.utils.ConversionNotifications;
 
@@ -81,6 +82,8 @@ public class MainView extends Application {
     @Override
     public void start(Stage primaryStage) {
         AppInitial.initialize(primaryStage);
+        AppIconProvider.apply(primaryStage);
+        AppIconProvider.installOnAllWindows();
 
         preferencesService = new PreferencesService();
         downloadDirectory = preferencesService.getDownloadDirectory();

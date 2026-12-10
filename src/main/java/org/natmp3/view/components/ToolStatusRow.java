@@ -46,9 +46,9 @@ public class ToolStatusRow extends HBox {
     /**
      * Constructor for ToolStatusRow.
      * 
-     * @param kind - The kind of tool (FFMPEG or YTDLP)
+     * @param kind            - The kind of tool (FFMPEG or YTDLP)
      * @param toolPathService - Service to check tool paths and statuses
-     * @param parentStage - The parent stage for file chooser dialogs
+     * @param parentStage     - The parent stage for file chooser dialogs
      */
     public ToolStatusRow(ToolKind kind, ToolPathService toolPathService, Stage parentStage) {
         super(8);
@@ -73,8 +73,8 @@ public class ToolStatusRow extends HBox {
         String path = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
             case FFPROBE -> toolPathService != null ? toolPathService.getFfprobePath() : "";
-            case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
-            case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
+            case YTDLP -> toolPathService != null ? toolPathService.getYtDlpPath() : "";
+            case DENO -> toolPathService != null ? toolPathService.getDenoPath() : "";
         };
         // Path field is not editable and styled as a status display
         pathField = new TextField(path);
@@ -121,15 +121,16 @@ public class ToolStatusRow extends HBox {
      * @param messages - Resource bundle for localized strings
      */
     private void handleAction(ResourceBundle messages) {
-        if (toolPathService == null || kind == ToolKind.FFPROBE) return;
+        if (toolPathService == null || kind == ToolKind.FFPROBE)
+            return;
         ToolStatus status = getStatus();
         switch (status) {
             case NOT_FOUND -> {
                 FileChooser chooser = new FileChooser();
                 String titleKey = switch (kind) {
                     case FFMPEG, FFPROBE -> "setup.select.ffmpeg";
-                    case YTDLP  -> "setup.select.ytdlp";
-                    case DENO    -> "setup.select.deno";
+                    case YTDLP -> "setup.select.ytdlp";
+                    case DENO -> "setup.select.deno";
                 };
                 chooser.setTitle(messages.getString(titleKey));
                 File sel = chooser.showOpenDialog(parentStage);
@@ -137,8 +138,8 @@ public class ToolStatusRow extends HBox {
                     String newPath = sel.getAbsolutePath();
                     switch (kind) {
                         case FFMPEG, FFPROBE -> toolPathService.setFfmpegPath(newPath);
-                        case YTDLP  -> toolPathService.setYtDlpPath(newPath);
-                        case DENO    -> toolPathService.setDenoPath(newPath);
+                        case YTDLP -> toolPathService.setYtDlpPath(newPath);
+                        case DENO -> toolPathService.setDenoPath(newPath);
                     }
                     pathField.setText(newPath);
                     refreshAsync(messages);
@@ -147,12 +148,14 @@ public class ToolStatusRow extends HBox {
             case OUTDATED -> {
                 // Future "Update" flow
             }
-            default -> { /* OK: nothing */ }
+            default -> {
+                /* OK: nothing */ }
         }
     }
 
     /**
-     * Refreshes the UI elements asynchronously based on the current status of the tool.
+     * Refreshes the UI elements asynchronously based on the current status of the
+     * tool.
      * 
      * @param messages - Resource bundle for localized strings
      */
@@ -170,30 +173,30 @@ public class ToolStatusRow extends HBox {
         statusLabel.setManaged(false);
 
         CompletableFuture.supplyAsync(this::getStatus)
-            .whenComplete((status, error) -> Platform.runLater(() -> {
-                if (version != refreshVersion) {
-                    return;
-                }
-                if (error != null) {
-                    System.err.println("[ToolStatusRow] Tool status check failed: " + error.getMessage());
-                    updateUi(null, LanguageConfig.getInstance().getResources());
-                } else {
-                    updateUi(status, LanguageConfig.getInstance().getResources());
-                }
-            }));
+                .whenComplete((status, error) -> Platform.runLater(() -> {
+                    if (version != refreshVersion) {
+                        return;
+                    }
+                    if (error != null) {
+                        System.err.println("[ToolStatusRow] Tool status check failed: " + error.getMessage());
+                        updateUi(null, LanguageConfig.getInstance().getResources());
+                    } else {
+                        updateUi(status, LanguageConfig.getInstance().getResources());
+                    }
+                }));
     }
 
     /**
      * Updates the UI elements based on the provided tool status.
      * 
-     * @param status - The current status of the tool
+     * @param status   - The current status of the tool
      * @param messages - Resource bundle for localized strings
      */
     private void updateUi(ToolStatus status, ResourceBundle messages) {
         String baseKey = switch (kind) {
             case FFMPEG, FFPROBE -> "setup.ffmpeg";
-            case YTDLP  -> "setup.ytdlp";
-            case DENO    -> "setup.deno";
+            case YTDLP -> "setup.ytdlp";
+            case DENO -> "setup.deno";
         };
 
         actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
@@ -217,29 +220,30 @@ public class ToolStatusRow extends HBox {
             actionBtn.setManaged(false);
             icon.setIconLiteral("fas-exclamation-triangle");
             icon.getStyleClass().add("status-warn-icon");
-        } else switch (status) {
-            case OK -> {
-                actionBtn.setVisible(false);
-                actionBtn.setManaged(false);
-                icon.setIconLiteral("fas-check-circle");
-                icon.setIconColor(Color.web("#69c779"));
-                icon.getStyleClass().add("status-ok-icon");
+        } else
+            switch (status) {
+                case OK -> {
+                    actionBtn.setVisible(false);
+                    actionBtn.setManaged(false);
+                    icon.setIconLiteral("fas-check-circle");
+                    icon.setIconColor(Color.web("#69c779"));
+                    icon.getStyleClass().add("status-ok-icon");
+                }
+                case NOT_FOUND -> {
+                    actionBtn.setVisible(true);
+                    actionBtn.setManaged(true);
+                    actionBtn.setText(messages.getString(baseKey + ".browse"));
+                    icon.setIconLiteral("fas-times-circle");
+                    icon.getStyleClass().add("status-error-icon");
+                }
+                case OUTDATED -> {
+                    actionBtn.setVisible(true);
+                    actionBtn.setManaged(true);
+                    actionBtn.setText(messages.getString(baseKey + ".update"));
+                    icon.setIconLiteral("fas-exclamation-triangle");
+                    icon.getStyleClass().add("status-warn-icon");
+                }
             }
-            case NOT_FOUND -> {
-                actionBtn.setVisible(true);
-                actionBtn.setManaged(true);
-                actionBtn.setText(messages.getString(baseKey + ".browse"));
-                icon.setIconLiteral("fas-times-circle");
-                icon.getStyleClass().add("status-error-icon");
-            }
-            case OUTDATED -> {
-                actionBtn.setVisible(true);
-                actionBtn.setManaged(true);
-                actionBtn.setText(messages.getString(baseKey + ".update"));
-                icon.setIconLiteral("fas-exclamation-triangle");
-                icon.getStyleClass().add("status-warn-icon");
-            }
-        }
 
         if (status == null) {
             return;
@@ -247,24 +251,25 @@ public class ToolStatusRow extends HBox {
         String currentPath = switch (kind) {
             case FFMPEG -> toolPathService != null ? toolPathService.getFfmpegPath() : "";
             case FFPROBE -> toolPathService != null ? toolPathService.getFfprobePath() : "";
-            case YTDLP  -> toolPathService != null ? toolPathService.getYtDlpPath()  : "";
-            case DENO    -> toolPathService != null ? toolPathService.getDenoPath()    : "";
+            case YTDLP -> toolPathService != null ? toolPathService.getYtDlpPath() : "";
+            case DENO -> toolPathService != null ? toolPathService.getDenoPath() : "";
         };
         pathField.setText(currentPath);
     }
 
-     /**
+    /**
      * Gets the current status of the tool based on the tool path service.
      * 
      * @return the current status of the tool
      */
     private ToolStatus getStatus() {
-        if (toolPathService == null) return ToolStatus.NOT_FOUND;
+        if (toolPathService == null)
+            return ToolStatus.NOT_FOUND;
         return switch (kind) {
             case FFMPEG -> toolPathService.getFfmpegStatus();
             case FFPROBE -> toolPathService.getFfprobeStatus();
-            case YTDLP  -> toolPathService.getYtDlpStatus();
-            case DENO    -> toolPathService.getDenoStatus();
+            case YTDLP -> toolPathService.getYtDlpStatus();
+            case DENO -> toolPathService.getDenoStatus();
         };
     }
 }

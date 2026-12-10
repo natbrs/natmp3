@@ -2,10 +2,8 @@ package org.natmp3.view.utils;
 
 import javafx.application.Platform;
 import javafx.stage.Stage;
-import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.InputStream;
 import java.util.ResourceBundle;
 
 import org.natmp3.config.LanguageConfig;
@@ -32,11 +30,8 @@ public class SystemTrayManager {
         SystemTray tray = SystemTray.getSystemTray();
 
         try {
-            InputStream imageStream = SystemTrayManager.class.getResourceAsStream("/images/tray-icon.png");
-            Image image;
-            if (imageStream != null) {
-                image = ImageIO.read(imageStream);
-            } else {
+            Image image = AppIconProvider.loadTrayImage();
+            if (image == null) {
                 image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
             }
 

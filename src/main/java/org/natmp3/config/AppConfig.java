@@ -10,6 +10,8 @@ public class AppConfig {
     public static final int WINDOW_WIDTH = 480;
     public static final int WINDOW_HEIGHT = 400;
     public static final String APP_TITLE = "NatMP3";
+    public static final String APP_ICON_PATH = "/img/icons/natmp3.png";
+    public static final String TRAY_ICON_PATH = "/img/icons/natmp3_tray.png";
 
     /**
      * Array of CSS file paths to be applied to the application scene.
