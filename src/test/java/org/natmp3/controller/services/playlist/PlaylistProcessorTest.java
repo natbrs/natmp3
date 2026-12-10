@@ -106,7 +106,7 @@ public class PlaylistProcessorTest {
         String entry = "error: [soundcloud:set] user/sets/login: unable to download json metadata: http error 404: not found";
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> processor.readPlaylistOutput(new FakeProcess(entry, 1)));
-        assertEquals("Playlist extraction failed (yt-dlp exit code 1).", failure.getMessage());
+        assertEquals(entry, failure.getMessage());
     }
 
     /**
