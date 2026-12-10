@@ -1,11 +1,18 @@
 package org.natmp3.view.utils;
 
 import java.awt.Taskbar;
+import java.awt.image.BaseMultiResolutionImage;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import org.natmp3.config.AppConfig;
 
@@ -15,8 +22,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
- * Single source for the application icon, shared by the window, the OS
- * taskbar/dock and the system tray.
+ * Loads icons for the application windows, taskbar/dock and system tray.
  */
 public final class AppIconProvider {
 
@@ -92,7 +98,7 @@ public final class AppIconProvider {
     }
 
     /**
-     * Loads the icon as an AWT image for the system tray.
+     * Loads the application icon as an AWT image for the taskbar.
      * 
      * @return The icon, or null if it cannot be loaded.
      */
@@ -106,8 +112,51 @@ public final class AppIconProvider {
      * @return The tray icon, falling back to the app icon if missing.
      */
     public static java.awt.Image loadTrayImage() {
-        java.awt.Image image = readAwt(AppConfig.TRAY_ICON_PATH);
-        return image != null ? image : loadAwtImage();
+        try (InputStream input = AppIconProvider.class.getResourceAsStream(AppConfig.TRAY_ICON_PATH)) {
+            if (input == null) {
+                throw new IOException("Resource not found: " + AppConfig.TRAY_ICON_PATH);
+            }
+            return readMultiResolutionImage(input);
+        } catch (IOException e) {
+            System.err.println("[AppIconProvider] Failed to load tray icon: " + e.getMessage()
+                    + "; using application icon.");
+            return loadAwtImage();
+        }
+    }
+
+    /**
+     * Reads a multi-resolution image from the given input stream.
+     * 
+     * @param input - The input stream containing the image data.
+     * @return The loaded multi-resolution image.
+     * @throws IOException If an error occurs while reading the image.
+     */
+    static java.awt.Image readMultiResolutionImage(InputStream input) throws IOException {
+        try (ImageInputStream imageInput = ImageIO.createImageInputStream(input)) {
+            if (imageInput == null) {
+                throw new IOException("Cannot open image stream");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(imageInput);
+            if (!readers.hasNext()) {
+                throw new IOException("No image reader found for tray icon");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(imageInput);
+                int count = reader.getNumImages(true);
+                if (count == 0) {
+                    throw new IOException("Tray icon contains no images");
+                }
+                List<BufferedImage> images = new ArrayList<>(count);
+                for (int i = 0; i < count; i++) {
+                    images.add(reader.read(i));
+                }
+                images.sort(Comparator.comparingLong(image -> (long) image.getWidth() * image.getHeight()));
+                return new BaseMultiResolutionImage(images.toArray(new BufferedImage[0]));
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     /**
