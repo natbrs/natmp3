@@ -92,13 +92,18 @@ public class UpdateServiceTest {
                 () -> UpdateService.parseManifest(manifest("https://example.com/file", 4, hash), "windows-x64"));
         assertThrows(IOException.class, () -> UpdateService.parseManifest(manifest(url, 0, hash), "windows-x64"));
         assertThrows(IOException.class, () -> UpdateService.parseManifest(manifest(url, 4, "bad"), "windows-x64"));
-        assertThrows(IOException.class, () -> UpdateService.parseManifest(json, "linux-arm64"));
+        assertThrows(IOException.class, () -> UpdateService.parseManifest(json, "linux-x64"));
     }
 
+    /**
+     * Tests that each release platform is accepted with its expected installer format.
+     *
+     * @throws Exception if manifest parsing fails
+     */
     @Test
     public void acceptsEachReleasePlatformAndItsExpectedInstaller() throws Exception {
         for (String[] target : new String[][] {
-                {"windows-x64", "msi"}, {"linux-x64", "deb"},
+                {"windows-x64", "msi"}, {"linux-x64", "deb"}, {"linux-arm64", "deb"},
                 {"macos-x64", "dmg"}, {"macos-arm64", "dmg"}
         }) {
             String url = "https://github.com/natbrs/natmp3/releases/download/v1.2.3/NatMP3-1.2.3-"
@@ -106,6 +111,90 @@ public class UpdateServiceTest {
             String json = "{\"version\":\"1.2.3\",\"assets\":{\"" + target[0] + "\":{\"url\":\"" + url
                     + "\",\"size\":4,\"sha256\":\"" + "a".repeat(64) + "\"}}}";
             assertEquals(target[1], UpdateService.parseManifest(json, target[0]).extension());
+            if (target[0].equals("linux-arm64")) {
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(
+                        json.replace("NatMP3-1.2.3-linux-arm64.deb", "NatMP3-1.2.3-linux-x64.deb"), target[0]));
+            }
+        }
+    }
+
+    /**
+     * Tests that the Linux ARM64 platform is correctly selected for both "aarch64" and "arm64" architecture names.
+     *
+     * @throws Exception if platform detection fails
+     */
+    @Test
+    public void selectsLinuxArm64ForBothArchitectureNames() throws Exception {
+        assertEquals("linux-arm64", UpdateService.currentPlatform("Linux", "aarch64"));
+        assertEquals("linux-arm64", UpdateService.currentPlatform("Linux", "arm64"));
+        assertThrows(IOException.class, () -> UpdateService.currentPlatform("Windows 11", "aarch64"));
+        assertThrows(IOException.class, () -> UpdateService.currentPlatform("Windows 11", "arm64"));
+    }
+
+    /**
+     * Tests that the Linux package format is correctly determined from the OS release ID and ID_LIKE fields.
+     */
+    @Test
+    public void selectsLinuxFormatFromIdAndOrderedIdLike() {
+        assertEquals("deb", UpdateService.linuxPackageFormat("ID=ubuntu\nID_LIKE=debian"));
+        assertEquals("deb", UpdateService.linuxPackageFormat("ID=custom\nID_LIKE='ubuntu debian'"));
+        assertEquals("rpm", UpdateService.linuxPackageFormat("ID=fedora\nID_LIKE=debian"));
+        assertEquals("rpm", UpdateService.linuxPackageFormat("ID=opensuse-tumbleweed"));
+        assertEquals("rpm", UpdateService.linuxPackageFormat("ID=custom\nID_LIKE=\"rhel fedora\""));
+        assertEquals("tar.gz", UpdateService.linuxPackageFormat("ID=arch\nID_LIKE=unknown"));
+        assertEquals("tar.gz", UpdateService.linuxPackageFormat("# ID=ubuntu\nNAME=unknown"));
+    }
+
+    /**
+     * Tests that the OS release files are read in priority order and that the method falls back correctly when the primary file is absent.
+     *
+     * @throws Exception if reading the OS release files fails
+     */
+    @Test
+    public void readsOsReleaseInPriorityOrderAndFallsBackWhenAbsent() throws Exception {
+        Path etc = folder.getRoot().toPath().resolve("etc-os-release");
+        Path usr = folder.getRoot().toPath().resolve("usr-os-release");
+        assertEquals("tar.gz", UpdateService.linuxPackageFormat(etc, usr));
+        Files.writeString(usr, "ID=fedora\n");
+        assertEquals("rpm", UpdateService.linuxPackageFormat(etc, usr));
+        Files.writeString(etc, "ID=debian\n");
+        assertEquals("deb", UpdateService.linuxPackageFormat(etc, usr));
+        assertThrows(IOException.class, () -> UpdateService.linuxPackageFormat(folder.getRoot().toPath(), usr));
+    }
+
+    /**
+     * Tests that each Linux format is validated and that mismatched assets are rejected.
+     *
+     * @throws Exception if manifest parsing fails
+     */
+    @Test
+    public void validatesEachLinuxFormatAndRejectsMismatchedAssets() throws Exception {
+        for (String platform : List.of("linux-x64", "linux-arm64")) {
+            for (String extension : List.of("deb", "rpm", "tar.gz")) {
+                String key = extension.equals("deb") ? platform : platform + "-" + extension;
+                String url = "https://github.com/natbrs/natmp3/releases/download/v1.2.3/NatMP3-1.2.3-"
+                        + platform + "." + extension;
+                JSONObject asset = new JSONObject().put("url", url).put("size", 4).put("sha256", "a".repeat(64));
+                JSONObject assets = new JSONObject().put(key, asset);
+                JSONObject root = new JSONObject().put("version", "1.2.3").put("assets", assets);
+                assertEquals(extension, UpdateService.parseManifest(root.toString(), platform, extension).extension());
+                asset.put("url", url.replace(platform + ".", "linux-other."));
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("url", url.replace("github.com", "example.com"));
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("url", url).put("size", 0);
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("size", 4.5);
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("size", "4");
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("size", 2L * 1024 * 1024 * 1024 + 1);
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("size", 4).put("sha256", "bad");
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, extension));
+                asset.put("sha256", "a".repeat(64));
+                assertThrows(IOException.class, () -> UpdateService.parseManifest(root.toString(), platform, "zip"));
+            }
         }
     }
 
@@ -120,9 +209,12 @@ public class UpdateServiceTest {
         String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
         boolean arm = arch.equals("arm64") || arch.equals("aarch64");
         String platform = os.contains("win") ? "windows-x64"
-                : os.contains("mac") ? (arm ? "macos-arm64" : "macos-x64") : "linux-x64";
-        Assume.assumeFalse(arm && !os.contains("mac"));
-        String ext = platform.startsWith("windows") ? "msi" : platform.startsWith("linux") ? "deb" : "dmg";
+                : os.contains("mac") ? (arm ? "macos-arm64" : "macos-x64")
+                : (arm ? "linux-arm64" : "linux-x64");
+        Assume.assumeFalse(arm && os.contains("win"));
+        String ext = platform.startsWith("windows") ? "msi" : platform.startsWith("linux")
+                ? UpdateService.linuxPackageFormat(Path.of("/etc/os-release"), Path.of("/usr/lib/os-release")) : "dmg";
+        String key = platform.startsWith("linux") && !ext.equals("deb") ? platform + "-" + ext : platform;
         AtomicInteger pages = new AtomicInteger();
         AtomicBoolean finalReleaseAvailable = new AtomicBoolean();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -159,7 +251,7 @@ public class UpdateServiceTest {
             String url = "https://github.com/natbrs/natmp3/releases/download/v" + version
                     + "/NatMP3-" + version + "-" + platform + "." + ext;
             String json = new JSONObject().put("version", version).put("assets", new JSONObject()
-                    .put(platform, new JSONObject().put("url", url).put("size", 4)
+                    .put(key, new JSONObject().put("url", url).put("size", 4)
                             .put("sha256", "a".repeat(64)))).toString();
             byte[] data = json.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, data.length);

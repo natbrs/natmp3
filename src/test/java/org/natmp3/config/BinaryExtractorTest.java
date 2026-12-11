@@ -141,6 +141,32 @@ public class BinaryExtractorTest {
     }
 
     /**
+     * Verifies that ARM64 resources are correctly extracted for both "aarch64" and "arm64" architecture names.
+     * 
+     * @throws Exception if an error occurs during the test execution
+     */
+    @Test
+    public void extractsArm64ResourcesForBothArchitectureNames() throws Exception {
+        for (String[] target : new String[][] {
+                { "Linux", "linux", "aarch64", "yt-dlp" },
+                { "Windows 11", "win", "arm64", "yt-dlp.exe" }
+        }) {
+            System.setProperty("os.name", target[0]);
+            String resource = "/bin/" + target[1] + "/" + target[2] + "/" + target[3];
+            byte[] expectedHash;
+            try (InputStream input = BinaryExtractor.class.getResourceAsStream(resource)) {
+                expectedHash = MessageDigest.getInstance("SHA-256").digest(input.readAllBytes());
+            }
+            for (String arch : new String[] { "aarch64", "arm64" }) {
+                System.setProperty("os.arch", arch);
+                Path extracted = Path.of(BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
+                assertTrue(extracted.getParent().getFileName().toString().endsWith("_" + target[1] + "_" + target[2]));
+                assertTrue(extracted.getFileName().toString().contains(HexFormat.of().formatHex(expectedHash)));
+            }
+        }
+    }
+
+    /**
      * Verifies that the cache directory for extracted binaries has private
      * permissions
      * on POSIX-compliant file systems.

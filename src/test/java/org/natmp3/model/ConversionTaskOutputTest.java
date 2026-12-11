@@ -27,6 +27,10 @@ import org.natmp3.controller.services.validation.UrlValidator;
  */
 public class ConversionTaskOutputTest {
 
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+
     /**
      * Tests that TikTok 403 errors trigger retries only when authentication was used.
      */
@@ -65,9 +69,11 @@ public class ConversionTaskOutputTest {
         assertFalse(args.contains("-f"));
     }
     
-    @Rule
-    public TemporaryFolder folder = new TemporaryFolder();
-
+    /**
+     * Tests that the conversion task uses the selected ffmpeg and requires its ffprobe.
+     * 
+     * @throws Exception if an error occurs during the test
+     */
     @Test
     public void conversionUsesSelectedFfmpegAndRequiresItsFfprobe() throws Exception {
         boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
