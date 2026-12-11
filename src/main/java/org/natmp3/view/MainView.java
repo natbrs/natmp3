@@ -12,6 +12,7 @@ import org.natmp3.view.build.LayoutBuilder;
 import org.natmp3.view.build.MenuBarBuilder;
 import org.natmp3.view.cells.ConversionCell;
 import org.natmp3.view.components.InputArea;
+import org.natmp3.view.components.UpdateControl;
 import org.natmp3.view.dialogs.AuthDialog;
 import org.natmp3.view.dialogs.PreferencesDialog;
 import org.natmp3.view.handlers.MainViewHandler;
@@ -97,7 +98,7 @@ public class MainView extends Application {
         initializeComponents(primaryStage);
 
         ConverterController converterController = new ConverterController(
-                viewComponent.getHistoryListView(), this::setStatus);
+                viewComponent.getHistoryListView(), this::setStatus, toolPathService);
         Runnable saveOnExit = () -> {
             sessionCheckScheduler.shutdownNow();
             converterController.saveConversionHistory();
@@ -108,6 +109,7 @@ public class MainView extends Application {
         viewComponent = new ViewComponent(converterController, primaryStage, downloadDirectory,
                 this::centerDialog, this::openPreferences, this::openAbout);
         viewComponent.initializeComponents(this::handlePasteUrlFromClipboard);
+        viewComponent.getFooterBar().getFooter().getChildren().add(new UpdateControl(primaryStage, preferencesService));
 
         eventHandler = new MainViewHandler(inputArea, viewComponent);
 

@@ -16,6 +16,7 @@ import org.natmp3.controller.services.conversion.ConversionService;
 import org.natmp3.controller.services.conversion.ConversionResult;
 import org.natmp3.controller.services.media.ThumbnailManager;
 import org.natmp3.controller.services.playlist.PlaylistProcessor;
+import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.storage.HistoryManager;
 import org.natmp3.controller.storage.HistoryService;
 import org.natmp3.controller.storage.RunJournal;
@@ -37,11 +38,23 @@ public class ConverterController {
      * @param statusCallback  - Callback to update status messages
      */
     public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback) {
+        this(historyListView, statusCallback, new ToolPathService());
+    }
+
+    /**
+     * Constructor for ConverterController with a specified ToolPathService.
+     * 
+     * @param historyListView - ListView to display conversion history
+     * @param statusCallback  - Callback to update status messages
+     * @param toolPathService - Service to manage tool paths
+     */
+    public ConverterController(ListView<ConversionEntry> historyListView, Consumer<String> statusCallback,
+            ToolPathService toolPathService) {
         this.historyListView = historyListView;
         this.historyManager = new HistoryManager();
         this.historyService = new HistoryService(this.conversionHistory, this.historyListView, this.historyManager);
         // Initialize conversion service
-        this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback);
+        this.conversionService = new ConversionService(historyListView, conversionHistory, statusCallback, toolPathService);
         int cleaned = new RunJournal().sweepOrphans();
         if (cleaned > 0) {
             System.out.println("[ConverterController] Cleaned " + cleaned

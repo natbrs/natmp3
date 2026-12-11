@@ -30,9 +30,9 @@ public class ToolPathService {
             .toLowerCase()
             .contains("mac");
 
-    private String ffmpegPath;
-    private String ytDlpPath;
-    private String denoPath;
+    private volatile String ffmpegPath;
+    private volatile String ytDlpPath;
+    private volatile String denoPath;
 
     /**
      * Constructor that loads tool paths from application.properties or uses defaults if not specified.
@@ -77,10 +77,11 @@ public class ToolPathService {
         }
         String detected = detectExecutablePath(toolName);
         if (detected != null) return detected;
-        try {
-            String bundled = BinaryExtractor.getExtractedBinaryPath(toolName);
-            if (bundled != null && new File(bundled).canExecute()) return bundled;
-        } catch (Exception ignored) {}
+        String bundled = BinaryExtractor.getExtractedBinaryPath(toolName);
+        if (bundled != null && toolName.equals("ffmpeg")) {
+            BinaryExtractor.getExtractedBinaryPath("ffprobe");
+        }
+        if (bundled != null && new File(bundled).canExecute()) return bundled;
         return null;
     }
 
@@ -118,22 +119,17 @@ public class ToolPathService {
      * @return the absolute path to the sibling tool if found, otherwise the original sibling name
      */
     private String resolveSiblingTool(String ffmpegCmd, String sibling) {
-        try {
-            File f = new File(ffmpegCmd);
-            if (f.isAbsolute() || ffmpegCmd.contains(File.separator)) {
-                File dir = f.getParentFile();
-                if (dir != null) {
-                    File sib = new File(dir, IS_WINDOWS ? sibling + ".exe" : sibling);
-                    if (sib.isFile()) return sib.getAbsolutePath();
+        File f = new File(ffmpegCmd);
+        if (f.isAbsolute() || ffmpegCmd.contains(File.separator)) {
+            File dir = f.getParentFile();
+            if (dir != null) {
+                if (f.getName().contains("ffmpeg")) {
+                    File matching = new File(dir, f.getName().replace("ffmpeg", sibling));
+                    if (matching.isFile()) return matching.getAbsolutePath();
                 }
+                return new File(dir, IS_WINDOWS ? sibling + ".exe" : sibling).getAbsolutePath();
             }
-        } catch (Exception ignored) {}
-        String detected = detectExecutablePath(sibling);
-        if (detected != null) return detected;
-        try {
-            String bundled = BinaryExtractor.getExtractedBinaryPath(sibling);
-            if (bundled != null && new File(bundled).canExecute()) return bundled;
-        } catch (Exception ignored) {}
+        }
         return sibling;
     }
 
@@ -143,7 +139,17 @@ public class ToolPathService {
      * @return the path to ffprobe
      */
     public String getFfprobePath() {
-        return resolveSiblingTool(getFfmpegPath(), "ffprobe");
+        return getFfprobePath(getFfmpegPath());
+    }
+
+    /**
+     * Returns the ffprobe path based on the given ffmpeg path.
+     *
+     * @param ffmpegPath - The path to the ffmpeg executable
+     * @return the path to ffprobe
+     */
+    public String getFfprobePath(String ffmpegPath) {
+        return resolveSiblingTool(ffmpegPath, "ffprobe");
     }
 
     /**
@@ -332,10 +338,13 @@ public class ToolPathService {
             Process p = pb.start();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line = r.readLine();
-                p.waitFor();
-                return line;
+                while (r.readLine() != null) { }
+                return p.waitFor() == 0 ? line : null;
             }
-        } catch (Exception ignored) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (java.io.IOException e) {
             return null;
         }
     }

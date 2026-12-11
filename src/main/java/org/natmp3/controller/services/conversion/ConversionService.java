@@ -1,7 +1,7 @@
 package org.natmp3.controller.services.conversion;
 
 import org.natmp3.config.AppConfig;
-import org.natmp3.config.BinaryExtractor;
+import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.config.UserDirs;
 import org.natmp3.controller.models.ConversionEntry;
@@ -72,7 +72,8 @@ public class ConversionService {
     private final MetadataService metadataService;
     private final HistoryService historyService;
     private final QualityService qualityService = new QualityService();
-    private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
+    private final YtDlpService ytDlpService;
+    private final ToolPathService toolPathService;
 
     // Default error message
     private static final String DEFAULT_FAILURE_MESSAGE = "Error: Download/conversion failed.";
@@ -113,6 +114,22 @@ public class ConversionService {
     public ConversionService(ListView<ConversionEntry> historyListView,
             ObservableList<ConversionEntry> conversionHistory,
             Consumer<String> statusCallback) {
+        this(historyListView, conversionHistory, statusCallback, new ToolPathService());
+    }
+
+    /**
+     * Constructor for ConversionService with a specified ToolPathService.
+     * 
+     * @param historyListView   - ListView to display conversion history
+     * @param conversionHistory - ObservableList for conversion history
+     * @param statusCallback    - Callback to update status messages
+     * @param toolPathService   - Service to manage tool paths
+     */
+    public ConversionService(ListView<ConversionEntry> historyListView,
+            ObservableList<ConversionEntry> conversionHistory,
+            Consumer<String> statusCallback, ToolPathService toolPathService) {
+        this.toolPathService = Objects.requireNonNull(toolPathService);
+        this.ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator(), toolPathService);
         this.historyListView = historyListView;
         this.conversionHistory = conversionHistory;
         this.statusCallback = statusCallback;
@@ -343,7 +360,8 @@ public class ConversionService {
         }
         ConversionEntry entry = createAndRegisterEntry(url, format, quality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, quality,
-                outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null);
+                outputLine -> processAudioConversionOutput(outputLine, entry, downloadDirectory, format), null, null,
+                toolPathService);
 
         entry.setRunToken(task.getRunToken());
         entry.setOutputDir(downloadDirectory);
@@ -1080,7 +1098,8 @@ public class ConversionService {
 
         ConversionEntry entry = createAndRegisterEntry(url, format, effectiveQuality);
         ConversionTask task = new ConversionTask(url, downloadDirectory, format, effectiveQuality,
-                outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null);
+                outputLine -> processMediaConversionOutput(outputLine, entry, downloadDirectory, format), null, null,
+                toolPathService);
 
         entry.setRunToken(task.getRunToken());
         entry.setOutputDir(downloadDirectory);
@@ -1113,7 +1132,8 @@ public class ConversionService {
                     }
                 },
                 null,
-                retryTemplate);
+                retryTemplate,
+                toolPathService);
         entry.setRunToken(task.getRunToken());
         entry.setOutputDir(downloadDirectory);
         saveHistory();
@@ -1426,7 +1446,7 @@ public class ConversionService {
             return false;
 
         try {
-            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            String ytDlpPath = toolPathService.getYtDlpPath();
             if (ytDlpPath == null)
                 return false;
 

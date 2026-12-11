@@ -11,6 +11,9 @@ import java.util.prefs.Preferences;
 import org.natmp3.config.AppConfig;
 import org.natmp3.controller.storage.AuthPreferencesRepository;
 
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+
 /**
  * Business service for application preferences related to authentication setup.
  */
@@ -29,6 +32,7 @@ public class PreferencesService {
 
     private final AuthPreferencesRepository authRepo;
     private final Preferences prefs;
+    private final ReadOnlyObjectWrapper<UpdateMode> updateMode;
     private static final String PREF_DOWNLOAD_DIR = "download_directory";
     private static final String PREF_LAST_FORMAT = "last_format";
     private static final String PREF_LAST_QUALITY = "last_quality";
@@ -38,6 +42,7 @@ public class PreferencesService {
     private static final String PREF_SHOW_FILTERS = "show_filters";
     private static final String PREF_SHOW_COUNTERS = "show_counters";
     private static final String PREF_NOTIFICATION_MODE = "notification_mode";
+    private static final String PREF_UPDATE_MODE = "update_mode";
     private static final String PREF_PLATFORM_WARNING_PREFIX = "platform_warning_shown.";
 
     /**
@@ -49,6 +54,7 @@ public class PreferencesService {
     PreferencesService(AuthPreferencesRepository authRepo, Preferences prefs) {
         this.authRepo = authRepo;
         this.prefs = prefs;
+        this.updateMode = new ReadOnlyObjectWrapper<>(getUpdateMode());
     }
 
     /**
@@ -258,6 +264,41 @@ public class PreferencesService {
      */
     public void setNotificationMode(NotificationMode mode) {
         prefs.put(PREF_NOTIFICATION_MODE, Objects.requireNonNull(mode, "mode").name());
+    }
+
+    /**
+     * Retrieves the current update mode preference.
+     *
+     * @return The update mode currently set for the application.
+     */
+    public UpdateMode getUpdateMode() {
+        String value = prefs.get(PREF_UPDATE_MODE, UpdateMode.MANUAL.name());
+        try {
+            return UpdateMode.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            System.err.println("[PreferencesService] Invalid update mode: " + value);
+            return UpdateMode.MANUAL;
+        }
+    }
+
+    /**
+     * Sets the current update mode preference.
+     *
+     * @param mode - The update mode to set for the application.
+     */
+    public void setUpdateMode(UpdateMode mode) {
+        prefs.put(PREF_UPDATE_MODE, Objects.requireNonNull(mode, "mode").name());
+        updateMode.set(mode);
+    }
+
+    /**
+     * Retrieves the read-only property for the current update mode.
+     *
+     * @return ReadOnlyObjectProperty<UpdateMode> - The read-only property
+     *         representing the current update mode.
+     */
+    public ReadOnlyObjectProperty<UpdateMode> updateModeProperty() {
+        return updateMode.getReadOnlyProperty();
     }
 
     /**

@@ -2,8 +2,9 @@ package org.natmp3.config;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -58,9 +59,29 @@ public class BinaryExtractor {
             PlatformTarget target = platformTarget(binaryName);
             String hash = resourceHash(target.resourcePath());
             Path targetDirectory = UserDirs.getBinaryCacheDirectory(target.osFolder(), target.archFolder());
-            Path output = targetDirectory.resolve(versionedName(target.actualName(), hash));
+            boolean ffmpegTool = binaryName.equals("ffmpeg") || binaryName.equals("ffprobe");
+            if (ffmpegTool) {
+                String ffmpegHash = resourceHash(platformTarget("ffmpeg").resourcePath());
+                String ffprobeHash = resourceHash(platformTarget("ffprobe").resourcePath());
+                String pairHash = hash(new ByteArrayInputStream(
+                        (ffmpegHash + ffprobeHash).getBytes(StandardCharsets.US_ASCII)));
+                targetDirectory = targetDirectory.resolve("ffmpeg-" + pairHash);
+                Files.createDirectories(targetDirectory);
+                if (Files.isSymbolicLink(targetDirectory)) {
+                    throw new IOException("Binary cache path is a symbolic link: " + targetDirectory);
+                }
+            }
+            Path output = targetDirectory.resolve(ffmpegTool ? target.actualName() : versionedName(target.actualName(), hash));
+            boolean signed = target.osFolder().equals("macos") && target.archFolder().equals("arm64");
+            Path signedHash = output.resolveSibling(output.getFileName() + ".sha256");
 
-            if (Files.isRegularFile(output) && Files.size(output) > 0) {
+            String expectedHash = signed && Files.isRegularFile(signedHash) && !Files.isSymbolicLink(signedHash)
+                    && Files.size(signedHash) == 64
+                    ? Files.readString(signedHash).trim() : signed ? "" : hash;
+            if (isValidCachedBinary(output, expectedHash)) {
+                if (!output.toFile().setExecutable(true, false) && !UserDirs.isWindows()) {
+                    throw new IOException("Could not mark cached binary executable: " + output);
+                }
                 return output.toAbsolutePath().toString();
             }
 
@@ -79,19 +100,23 @@ public class BinaryExtractor {
             }
 
             if (target.osFolder().equals("macos")) {
-                MacBinPrep.prepare(staging, target.archFolder().equals("arm64"), target.actualName());
+                MacBinPrep.prepare(staging, signed, target.actualName());
             }
 
             try {
-                Files.move(staging, output, StandardCopyOption.ATOMIC_MOVE);
-            } catch (FileAlreadyExistsException e) {
-                if (!Files.isRegularFile(output) || Files.size(output) == 0) {
-                    throw new IOException("A concurrent extraction created an unusable binary: " + output, e);
+                if (signed) {
+                    String preparedHash = fileHash(staging);
+                    Files.move(staging, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    staging = Files.createTempFile(targetDirectory, binaryName + "-hash-", ".tmp");
+                    Files.writeString(staging, preparedHash);
+                    Files.move(staging, signedHash, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } else {
+                    Files.move(staging, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 }
-                return output.toAbsolutePath().toString();
             } catch (AtomicMoveNotSupportedException e) {
                 throw new IOException("Atomic binary installation is not supported in " + targetDirectory, e);
             }
+
             staging = null;
             return output.toAbsolutePath().toString();
         } catch (IOException | IllegalStateException e) {
@@ -105,6 +130,32 @@ public class BinaryExtractor {
                     System.err.println("Could not remove temporary binary file " + staging + ": " + e.getMessage());
                 }
             }
+        }
+    }
+
+    /**
+     * Checks if the cached binary is valid by comparing its hash with the expected hash.
+     *
+     * @param file         - The path to the cached binary
+     * @param expectedHash - The expected SHA-256 hash of the binary
+     * @return True if the cached binary is valid, false otherwise
+     * @throws IOException - Thrown if FS error occurs while reading the file
+     */
+    private static boolean isValidCachedBinary(Path file, String expectedHash) throws IOException {
+        return expectedHash.matches("[0-9a-f]{64}") && !Files.isSymbolicLink(file)
+                && Files.isRegularFile(file) && Files.size(file) > 0 && fileHash(file).equals(expectedHash);
+    }
+
+    /**
+     * Computes the SHA-256 hash of the given file.
+     *
+     * @param file - The path to the file
+     * @return The SHA-256 hash as a hex string
+     * @throws IOException - Thrown if FS error occurs while reading the file
+     */
+    private static String fileHash(Path file) throws IOException {
+        try (InputStream input = Files.newInputStream(file)) {
+            return hash(input);
         }
     }
 
@@ -181,15 +232,28 @@ public class BinaryExtractor {
             if (input == null) {
                 throw new IOException("Bundled binary resource is missing: " + resourcePath);
             }
+            String hash = hash(input);
+            RESOURCE_HASHES.put(resourcePath, hash);
+            return hash;
+        }
+    }
+
+    /**
+     * Computes the SHA-256 hash of the given input stream.
+     *
+     * @param input - The input stream to hash
+     * @return The SHA-256 hash as a hex string
+     * @throws IOException - Thrown if an error occurs while reading the input stream
+     */
+    private static String hash(InputStream input) throws IOException {
+        try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) {
                 digest.update(buffer, 0, count);
             }
-            String hash = HexFormat.of().formatHex(digest.digest());
-            RESOURCE_HASHES.put(resourcePath, hash);
-            return hash;
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IOException("SHA-256 is unavailable", e);
         }

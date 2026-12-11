@@ -35,7 +35,7 @@ public class MacBinPrepTest {
 
         commands.clear();
         MacBinPrep.prepare(binary, true, "binary", runner);
-        assertEquals(List.of("codesign", "-s", "-", binary.toString()), commands.get(1));
+        assertEquals(List.of("codesign", "--force", "-s", "-", binary.toString()), commands.get(1));
     }
 
     /**

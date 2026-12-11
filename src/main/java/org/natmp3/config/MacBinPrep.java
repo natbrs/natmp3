@@ -45,7 +45,7 @@ final class MacBinPrep {
             throw new IOException("Could not remove macOS quarantine from " + binary + ": " + quarantine.output());
         }
         if (sign) {
-            ProcessResult signing = runner.run("codesign", "-s", "-", binary.toString());
+            ProcessResult signing = runner.run("codesign", "--force", "-s", "-", binary.toString());
             if (signing.exitCode() != 0) {
                 throw new IOException("Ad-hoc signing failed for " + binaryName + ": " + signing.output());
             }

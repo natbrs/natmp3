@@ -23,7 +23,7 @@ public class YtDlpService {
     // Dependencies
     private final PreferencesService preferencesService;
     private final UrlValidator urlValidator;
-    private final ToolPathService toolPathService = new ToolPathService();
+    private final ToolPathService toolPathService;
 
     /**
      * Map of allowed domains for each supported platform. This is used to filter
@@ -48,8 +48,23 @@ public class YtDlpService {
      *                           information from URLs.
      */
     public YtDlpService(PreferencesService preferencesService, UrlValidator urlValidator) {
+        this(preferencesService, urlValidator, new ToolPathService());
+    }
+
+    /**
+     * Constructor for YtDlpService with a specified ToolPathService.
+     * 
+     * @param preferencesService - Service to access user preferences for platform
+     *                           authentication.
+     * @param urlValidator       - Service to validate and extract platform
+     *                           information from URLs.
+     * @param toolPathService    - Service to manage tool paths.
+     */
+    public YtDlpService(PreferencesService preferencesService, UrlValidator urlValidator,
+            ToolPathService toolPathService) {
         this.preferencesService = preferencesService;
         this.urlValidator = urlValidator;
+        this.toolPathService = toolPathService;
     }
 
     /**

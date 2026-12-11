@@ -32,6 +32,7 @@ import org.natmp3.controller.services.preferences.AuthSetupController;
 import org.natmp3.controller.services.preferences.NotificationMode;
 import org.natmp3.controller.services.preferences.PreferencesHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.services.preferences.UpdateMode;
 import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.view.components.AuthSettingsPane;
 import org.natmp3.view.components.ToolStatusRow;
@@ -52,6 +53,18 @@ public class PreferencesDialog {
     public static void startAuthEditing() {
         authEditing = true;
         authEditGeneration.incrementAndGet();
+    }
+
+    /**
+     * Rebuilds the update mode items in the update combo box based on the provided
+     * resource bundle.
+     *
+     * @param messages the resource bundle containing localized strings
+     */
+    private void rebuildUpdateItems(ResourceBundle messages) {
+        updateComboBox.getItems().setAll(messages.getString("preferences.update.manual"),
+                messages.getString("preferences.update.auto"), messages.getString("preferences.update.disabled"));
+        updateComboBox.getSelectionModel().select(pendingUpdateMode.ordinal());
     }
 
     /**
@@ -98,6 +111,7 @@ public class PreferencesDialog {
     private ComboBox<String> themeComboBox;
     private ComboBox<String> closeBehaviorComboBox;
     private ComboBox<String> notificationComboBox;
+    private ComboBox<String> updateComboBox;
 
     private final String originalDirectory;
     private String pendingDirectory;
@@ -106,6 +120,8 @@ public class PreferencesDialog {
     private String pendingCloseBehavior = "exit";
     private final NotificationMode originalNotificationMode;
     private NotificationMode pendingNotificationMode;
+    private final UpdateMode originalUpdateMode;
+    private UpdateMode pendingUpdateMode;
 
     private TextField directoryField;
 
@@ -169,6 +185,8 @@ public class PreferencesDialog {
         this.pendingCloseBehavior = this.originalCloseBehavior;
         this.originalNotificationMode = preferencesService.getNotificationMode();
         this.pendingNotificationMode = originalNotificationMode;
+        this.originalUpdateMode = preferencesService.getUpdateMode();
+        this.pendingUpdateMode = originalUpdateMode;
     }
 
     /**
@@ -235,8 +253,21 @@ public class PreferencesDialog {
         notificationRow.setAlignment(Pos.CENTER_LEFT);
         notificationLabel.setMinWidth(110);
 
+        Label updateLabel = new Label(messages.getString("preferences.update"));
+        updateComboBox = new ComboBox<>();
+        updateComboBox.setPrefWidth(200);
+        rebuildUpdateItems(messages);
+        updateComboBox.setOnAction(e -> {
+            int index = updateComboBox.getSelectionModel().getSelectedIndex();
+            if (index >= 0)
+                pendingUpdateMode = UpdateMode.values()[index];
+        });
+        HBox updateRow = new HBox(12, updateLabel, updateComboBox);
+        updateRow.setAlignment(Pos.CENTER_LEFT);
+        updateLabel.setMinWidth(110);
+
         boolean mac = UserDirs.isMac();
-        VBox container = new VBox(mac ? 8 : 16, languageRow, themeRow, closeBehaviorRow, notificationRow);
+        VBox container = new VBox(mac ? 8 : 16, languageRow, themeRow, closeBehaviorRow, notificationRow, updateRow);
         Label notificationWarning = new Label();
         if (mac) {
             notificationWarning.setText(messages.getString("preferences.notifications.macos.warning"));
@@ -261,6 +292,7 @@ public class PreferencesDialog {
             themeLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.theme", "Theme:"));
             closeBehaviorLabel.setText(PreferencesHelper.safeGet(newRes, "preferences.close.behavior", "On Close:"));
             notificationLabel.setText(newRes.getString("preferences.notifications"));
+            updateLabel.setText(newRes.getString("preferences.update"));
             if (mac) {
                 notificationWarning.setText(newRes.getString("preferences.notifications.macos.warning"));
             }
@@ -268,13 +300,15 @@ public class PreferencesDialog {
             rebuildThemeItems(newRes);
             rebuildCloseBehaviorItems(newRes);
             rebuildNotificationItems(newRes);
+            rebuildUpdateItems(newRes);
         });
 
         return container;
     }
 
     /**
-     * Rebuilds notification combo box items and selects based on pending notification mode.
+     * Rebuilds notification combo box items and selects based on pending
+     * notification mode.
      * 
      * @param messages - Resource bundle for labels
      */
@@ -422,6 +456,7 @@ public class PreferencesDialog {
         pendingTheme = "system";
         pendingCloseBehavior = "exit";
         pendingNotificationMode = NotificationMode.DISABLED;
+        pendingUpdateMode = UpdateMode.MANUAL;
 
         // Update UI components to reflect restored defaults
         if (directoryField != null) {
@@ -438,6 +473,9 @@ public class PreferencesDialog {
         }
         if (notificationComboBox != null) {
             notificationComboBox.getSelectionModel().select(NotificationMode.DISABLED.ordinal());
+        }
+        if (updateComboBox != null) {
+            updateComboBox.getSelectionModel().select(UpdateMode.MANUAL.ordinal());
         }
         authController.restoreDefaults();
         authPane.refresh();
@@ -511,6 +549,7 @@ public class PreferencesDialog {
             preferencesService.setCloseBehavior(pendingCloseBehavior);
         }
         preferencesService.setNotificationMode(pendingNotificationMode);
+        preferencesService.setUpdateMode(pendingUpdateMode);
         System.out.println("[PreferencesDialog] Preference changes saved successfully");
         if (showConfirmation) {
             showPreferencesSavedDialog();
@@ -574,14 +613,11 @@ public class PreferencesDialog {
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
         Tab generalTab = new Tab(messages.getString("preferences.tab.general"), generalBox);
-        boolean mac = UserDirs.isMac();
-        if (mac) {
-            ScrollPane generalScroll = new ScrollPane(generalBox);
-            generalScroll.setFitToWidth(true);
-            generalScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-            generalScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-            generalTab.setContent(generalScroll);
-        }
+        ScrollPane generalScroll = new ScrollPane(generalBox);
+        generalScroll.setFitToWidth(true);
+        generalScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        generalScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        generalTab.setContent(generalScroll);
         Tab downloadsTab = new Tab(messages.getString("preferences.tab.download"), downloadsBox);
         Tab setupTab = new Tab(messages.getString("preferences.tab.setup"), setupScroll);
         Tab authTab = new Tab(messages.getString("preferences.tab.auth"), authScroll);
@@ -625,6 +661,7 @@ public class PreferencesDialog {
             if (preferencesService != null) {
                 preferencesService.setCloseBehavior(originalCloseBehavior);
                 preferencesService.setNotificationMode(originalNotificationMode);
+                preferencesService.setUpdateMode(originalUpdateMode);
             }
             authController.restoreOriginal();
             settingsStage.close();
@@ -727,6 +764,7 @@ public class PreferencesDialog {
                 if (preferencesService != null) {
                     preferencesService.setCloseBehavior(originalCloseBehavior);
                     preferencesService.setNotificationMode(originalNotificationMode);
+                    preferencesService.setUpdateMode(originalUpdateMode);
                 }
                 authController.restoreOriginal();
             } else {

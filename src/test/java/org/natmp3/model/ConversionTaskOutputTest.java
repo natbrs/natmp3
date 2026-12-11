@@ -19,6 +19,7 @@ import org.junit.rules.TemporaryFolder;
 
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.services.validation.UrlValidator;
 
 /**
@@ -66,6 +67,25 @@ public class ConversionTaskOutputTest {
     
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void conversionUsesSelectedFfmpegAndRequiresItsFfprobe() throws Exception {
+        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
+        Path ffmpeg = folder.newFile(windows ? "ffmpeg.exe" : "ffmpeg").toPath();
+        assertTrue(ffmpeg.toFile().setExecutable(true));
+        Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java");
+        ToolPathService paths = new ToolPathService();
+        paths.setFfmpegPath(ffmpeg.toString());
+        paths.setYtDlpPath(java.toString());
+        List<String> output = new ArrayList<>();
+        ConversionTask task = new ConversionTask("invalid:", folder.getRoot().getAbsolutePath(),
+                "mkv", "Best", output::add, null, null, paths);
+
+        task.startConversion();
+
+        assertEquals("Failed", task.getStatus());
+        assertTrue(output.toString(), output.stream().anyMatch(line -> line.contains("adjacent ffprobe")));
+    }
 
     /**
      * Helper method to create a ConversionTask with the given format

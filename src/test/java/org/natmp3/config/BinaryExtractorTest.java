@@ -20,6 +20,8 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.natmp3.controller.services.validation.ToolPathService;
+import org.natmp3.controller.services.validation.ToolStatus;
 
 /**
  * Tests for the BinaryExtractor class.
@@ -159,6 +161,45 @@ public class BinaryExtractorTest {
                     Files.getPosixFilePermissions(cacheDirectory));
         } catch (UnsupportedOperationException ignored) {
             // The test also runs on filesystems without POSIX permission support.
+        }
+    }
+
+    @Test
+    public void repairsCorruptedCacheAndYtDlpFindsBothTools() throws Exception {
+        System.setProperty("os.arch", originalArch);
+        Path ffmpeg = Path.of(BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
+        Path ffprobe = Path.of(BinaryExtractor.getExtractedBinaryPath("ffprobe"));
+        Path ytdlp = Path.of(BinaryExtractor.getExtractedBinaryPath("yt-dlp"));
+        String extension = originalOs.toLowerCase().contains("win") ? ".exe" : "";
+        assertEquals("ffmpeg" + extension, ffmpeg.getFileName().toString());
+        assertEquals("ffprobe" + extension, ffprobe.getFileName().toString());
+        assertEquals(ffmpeg.getParent(), ffprobe.getParent());
+
+        Files.writeString(ffprobe, "corrupted");
+        assertEquals(ffprobe.toString(), BinaryExtractor.getExtractedBinaryPath("ffprobe"));
+        assertTrue(Files.size(ffprobe) > 9);
+        assertTrue(Files.isExecutable(ffprobe));
+
+        ToolPathService paths = new ToolPathService();
+        paths.setFfmpegPath(ffmpeg.toString());
+        paths.setYtDlpPath(ytdlp.toString());
+        assertEquals(ffmpeg.toString(), paths.getFfmpegPath());
+        assertEquals(ffprobe.toString(), paths.getFfprobePath());
+        assertEquals(ytdlp.toString(), paths.getYtDlpPath());
+        assertNotEquals(ToolStatus.NOT_FOUND, paths.getFfmpegStatus());
+        assertEquals(ToolStatus.OK, paths.getFfprobeStatus());
+
+        Path log = temporaryFolder.newFile("ytdlp.log").toPath();
+        Process process = new ProcessBuilder(ytdlp.toString(), "--ignore-config", "--verbose", "--no-update",
+                "--ffmpeg-location", ffmpeg.toString(), "--simulate", "invalid:")
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue("yt-dlp timed out", process.waitFor(60, TimeUnit.SECONDS));
+            String output = Files.readString(log);
+            assertTrue(output, output.matches("(?s).*\\[debug\\] exe versions:.*ffmpeg .*"));
+            assertTrue(output, output.matches("(?s).*\\[debug\\] exe versions:.*ffprobe .*"));
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
         }
     }
 }

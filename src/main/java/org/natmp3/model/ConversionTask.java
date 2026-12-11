@@ -25,9 +25,9 @@ import org.natmp3.controller.services.media.MediaFileHelper;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
 import org.natmp3.controller.services.validation.QualityService;
+import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.storage.RunJournal;
 import org.natmp3.view.dialogs.AuthDialog;
-import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.LanguageConfig;
 
 /*
@@ -56,7 +56,9 @@ public class ConversionTask {
     private StringBuilder logBuilder = new StringBuilder();
     private volatile boolean cancelled = false;
     private volatile Process ytDlpProcess = null;
-    private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
+    private final YtDlpService ytDlpService;
+    private final ToolPathService toolPathService;
+    private String conversionFfprobePath;
     private final UrlValidator urlValidator = new UrlValidator();
 
     /**
@@ -79,6 +81,15 @@ public class ConversionTask {
      */
     public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
             Consumer<String> outputConsumer, String croppedThumbnailPath, String fixedOutputTemplate) {
+        this(youtubeUrl, outputPath, audioFormat, quality, outputConsumer, croppedThumbnailPath,
+                fixedOutputTemplate, new ToolPathService());
+    }
+
+    public ConversionTask(String youtubeUrl, String outputPath, String audioFormat, String quality,
+            Consumer<String> outputConsumer, String croppedThumbnailPath, String fixedOutputTemplate,
+            ToolPathService toolPathService) {
+        this.toolPathService = java.util.Objects.requireNonNull(toolPathService);
+        this.ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator(), toolPathService);
         this.youtubeUrl = youtubeUrl;
         this.outputPath = Paths.get(outputPath).toString();
         this.audioFormat = audioFormat;
@@ -164,8 +175,7 @@ public class ConversionTask {
      * Reconciles the video quality by probing the output file and updating the filename.
      */
     private void reconcileVideoQuality() {
-        String ffprobe = BinaryExtractor.getExtractedBinaryPath("ffprobe");
-        Integer resolution = QualityService.probeFileResolution(ffprobe, lastOutputFile);
+        Integer resolution = QualityService.probeFileResolution(conversionFfprobePath, lastOutputFile);
         actualVideoQuality = resolution == null ? null : QualityService.qualityLabelForHeight(resolution);
         String label = actualVideoQuality == null ? "Unknown" : actualVideoQuality;
         if (resolution == null) {
@@ -176,6 +186,18 @@ public class ConversionTask {
         } catch (IOException e) {
             System.err.println("[ConversionTask] Could not update output quality in filename: " + e.getMessage());
         }
+    }
+
+    /**
+     * Checks if the given path points to an executable file.
+     *
+     * @param path - The path to check
+     * @return True if the path points to an executable file, false otherwise
+     */
+    private static boolean isExecutable(String path) {
+        if (path == null || path.isBlank()) return false;
+        File file = new File(path);
+        return file.isFile() && file.canExecute();
     }
 
     /**
@@ -208,22 +230,20 @@ public class ConversionTask {
      */
     private boolean downloadWithYtDlp() throws IOException, InterruptedException {
         ProcessBuilder processBuilder;
-        String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
-        String ffmpegPath = BinaryExtractor.getExtractedBinaryPath("ffmpeg");
-        String ffprobePath = BinaryExtractor.getExtractedBinaryPath("ffprobe");
+        String ytDlpPath = toolPathService.getYtDlpPath();
+        String ffmpegPath = toolPathService.getFfmpegPath();
+        String ffprobePath = toolPathService.getFfprobePath(ffmpegPath);
 
-        // If any of the binaries are not found, log an error and return false
-        if (ytDlpPath == null || ffmpegPath == null || ffprobePath == null) {
+        if (!isExecutable(ytDlpPath) || !isExecutable(ffmpegPath) || !isExecutable(ffprobePath)) {
+            String message = "[ToolPathService] ERROR: yt-dlp, ffmpeg and its adjacent ffprobe must be executable.";
+            System.err.println(message);
             if (outputConsumer != null) {
-                outputConsumer.accept(
-                        " [BinaryExtractor] ERROR: Not all dependencies (yt-dlp/ffmpeg/ffprobe) could be loaded.");
+                outputConsumer.accept(message);
             }
             return false;
         }
+        conversionFfprobePath = ffprobePath;
         boolean isTikTok = youtubeUrl != null && youtubeUrl.toLowerCase().contains("tiktok.com");
-        // String tempBinFolder = new
-        // File(ffmpegPath).getParentFile().getAbsolutePath();
-        String tempBinFolder = new File(ffmpegPath).getParent();
         boolean isVideoFormat = audioFormat.equalsIgnoreCase("mp4")
                 || audioFormat.equalsIgnoreCase("mkv")
                 || audioFormat.equalsIgnoreCase("avi")
@@ -259,7 +279,7 @@ public class ConversionTask {
             List<String> args = new ArrayList<>();
             args.addAll(List.of(
                     ytDlpPath,
-                    "--ffmpeg-location", tempBinFolder,
+                    "--ffmpeg-location", ffmpegPath,
                     "--no-check-certificate",
                     "--no-playlist",
                     "--format", formatSelector,
@@ -316,7 +336,7 @@ public class ConversionTask {
                 List<String> argsFallback = new ArrayList<>();
                 argsFallback.addAll(List.of(
                         ytDlpPath,
-                        "--ffmpeg-location", tempBinFolder,
+                        "--ffmpeg-location", ffmpegPath,
                         "--no-check-certificate",
                         "--no-playlist",
                         "--format", urlValidator.isYouTubeUrl(youtubeUrl)
@@ -352,7 +372,7 @@ public class ConversionTask {
             List<String> args = new ArrayList<>();
             args.addAll(List.of(
                     ytDlpPath,
-                    "--ffmpeg-location", tempBinFolder,
+                    "--ffmpeg-location", ffmpegPath,
                     "--no-check-certificate",
                     "--no-playlist",
                     "-x",
