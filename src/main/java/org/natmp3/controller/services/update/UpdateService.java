@@ -11,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.DoubleConsumer;
@@ -157,7 +159,10 @@ public final class UpdateService {
                 return Optional.empty();
             manifest = releaseManifest.apply(selectedVersion);
         }
-        Release release = parseManifest(readText(manifest, MAX_MANIFEST_SIZE), platform);
+        String extension = platform.startsWith("linux-")
+                ? linuxPackageFormat(Path.of("/etc/os-release"), Path.of("/usr/lib/os-release"))
+                : platform.startsWith("windows-") ? "msi" : "dmg";
+        Release release = parseManifest(readText(manifest, MAX_MANIFEST_SIZE), platform, extension);
         if (selectedVersion != null && !selectedVersion.equals(release.version())) {
             throw new IOException("Release manifest version does not match its tag");
         }
@@ -249,12 +254,35 @@ public final class UpdateService {
      * @throws IOException if the manifest is invalid or cannot be parsed
      */
     static Release parseManifest(String json, String platform) throws IOException {
+        String extension = platform.startsWith("linux-") ? "deb"
+                : platform.startsWith("windows-") ? "msi" : "dmg";
+        return parseManifest(json, platform, extension);
+    }
+
+    /**
+     * Parses the update manifest JSON and extracts the release information for the
+     * specified platform and extension.
+     *
+     * @param json      - The update manifest JSON
+     * @param platform  - The platform to extract the release information for
+     * @param extension - The expected extension of the release asset
+     * @return the release information
+     * @throws IOException if the manifest is invalid or cannot be parsed
+     */
+    static Release parseManifest(String json, String platform, String extension) throws IOException {
         try {
             JSONObject root = new JSONObject(json);
             String version = root.getString("version");
-            JSONObject asset = root.getJSONObject("assets").getJSONObject(platform);
-            return validateAsset(version, platform, URI.create(asset.getString("url")),
-                    asset.getLong("size"), asset.getString("sha256"));
+            String key = platform.startsWith("linux-") && !extension.equals("deb")
+                    ? platform + "-" + extension
+                    : platform;
+            JSONObject asset = root.getJSONObject("assets").getJSONObject(key);
+            Object size = asset.get("size");
+            if (!(size instanceof Integer) && !(size instanceof Long)) {
+                throw new IOException("Invalid update asset size");
+            }
+            return validateAsset(version, platform, extension, URI.create(asset.getString("url")),
+                    ((Number) size).longValue(), asset.getString("sha256"));
         } catch (JSONException | IllegalArgumentException e) {
             throw new IOException("Invalid update manifest", e);
         }
@@ -272,15 +300,20 @@ public final class UpdateService {
      * @return the constructed Release object
      * @throws IOException if the asset metadata is invalid
      */
-    private static Release validateAsset(String version, String platform, URI url, long size, String hash)
+    private static Release validateAsset(String version, String platform, String extension, URI url, long size,
+            String hash)
             throws IOException {
         compareVersions(version, version);
-        String extension = switch (platform) {
-            case "windows-x64" -> "msi";
-            case "linux-x64" -> "deb";
-            case "macos-x64", "macos-arm64" -> "dmg";
+        if (extension == null || url == null || hash == null)
+            throw new IOException("Invalid update asset metadata");
+        boolean supported = switch (platform) {
+            case "windows-x64" -> extension.equals("msi");
+            case "linux-x64", "linux-arm64" -> Set.of("deb", "rpm", "tar.gz").contains(extension);
+            case "macos-x64", "macos-arm64" -> extension.equals("dmg");
             default -> throw new IOException("Updates are not available for " + platform);
         };
+        if (!supported)
+            throw new IOException("Unsupported update package format for " + platform);
         String name = "NatMP3-" + version.replace('+', '_') + "-" + platform + "." + extension;
         URI expected = URI.create("https://github.com/natbrs/natmp3/releases/download/v" + version + "/" + name);
         if (!expected.equals(url) || size <= 0 || size > MAX_PACKAGE_SIZE || !hash.matches("[0-9a-f]{64}")) {
@@ -346,22 +379,78 @@ public final class UpdateService {
      * architecture.
      * 
      * @return the platform string (e.g., "windows-x64", "macos-x64", "macos-arm64",
-     *         "linux-x64")
+     *         "linux-x64", "linux-arm64")
      * @throws IOException if the platform is not supported
      */
     private static String currentPlatform() throws IOException {
-        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        return currentPlatform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
+    }
+
+    static String currentPlatform(String osName, String architecture) throws IOException {
+        String os = osName.toLowerCase(Locale.ROOT);
+        String arch = architecture.toLowerCase(Locale.ROOT);
         boolean x64 = arch.equals("amd64") || arch.equals("x86_64");
         boolean arm64 = arch.equals("aarch64") || arch.equals("arm64");
-        if (UserDirs.isWindows() && x64)
+        if (os.startsWith("windows") && x64)
             return "windows-x64";
-        if (UserDirs.isMac() && x64)
+        if ((os.contains("mac") || os.contains("darwin")) && x64)
             return "macos-x64";
-        if (UserDirs.isMac() && arm64)
+        if ((os.contains("mac") || os.contains("darwin")) && arm64)
             return "macos-arm64";
-        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("linux") && x64)
-            return "linux-x64";
+        if (os.startsWith("linux") && (x64 || arm64))
+            return arm64 ? "linux-arm64" : "linux-x64";
         throw new IOException("No update package for this operating system and architecture");
+    }
+
+    static String linuxPackageFormat(Path etcRelease, Path usrRelease) throws IOException {
+        for (Path path : new Path[] { etcRelease, usrRelease }) {
+            try {
+                return linuxPackageFormat(Files.readString(path, StandardCharsets.UTF_8));
+            } catch (NoSuchFileException e) {
+                // Try the fallback location defined by os-release.
+            }
+        }
+        return "tar.gz";
+    }
+
+    static String linuxPackageFormat(String osRelease) {
+        String id = "";
+        String idLike = "";
+        for (String line : osRelease.split("\\R")) {
+            int equals = line.indexOf('=');
+            if (equals < 0)
+                continue;
+            String key = line.substring(0, equals).trim();
+            if (!key.equals("ID") && !key.equals("ID_LIKE"))
+                continue;
+            String value = line.substring(equals + 1).trim().toLowerCase(Locale.ROOT);
+            if (value.length() >= 2 && ((value.startsWith("\"") && value.endsWith("\""))
+                    || (value.startsWith("'") && value.endsWith("'")))) {
+                value = value.substring(1, value.length() - 1);
+            }
+            if (key.equals("ID"))
+                id = value;
+            else
+                idLike = value;
+        }
+        String format = linuxFormatForId(id);
+        if (format != null)
+            return format;
+        for (String related : idLike.split("\\s+")) {
+            format = linuxFormatForId(related);
+            if (format != null)
+                return format;
+        }
+        return "tar.gz";
+    }
+
+    private static String linuxFormatForId(String id) {
+        if (Set.of("debian", "ubuntu", "linuxmint", "pop", "elementary").contains(id))
+            return "deb";
+        if (Set.of("fedora", "rhel", "centos", "rocky", "almalinux", "ol", "suse", "sles", "sled",
+                "opensuse", "opensuse-leap", "opensuse-tumbleweed", "opensuse-microos").contains(id))
+            return "rpm";
+        return null;
     }
 
     /**
@@ -375,7 +464,8 @@ public final class UpdateService {
      */
     public Path download(Release release, DoubleConsumer progress) throws IOException, InterruptedException {
         String platform = currentPlatform();
-        Release validated = validateAsset(release.version(), platform, release.url(), release.size(), release.sha256());
+        Release validated = validateAsset(release.version(), platform, release.extension(), release.url(),
+                release.size(), release.sha256());
         if (!validated.equals(release)) {
             throw new IOException("Invalid update package");
         }

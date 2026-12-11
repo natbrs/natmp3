@@ -133,7 +133,8 @@ public final class UpdateControl extends HBox {
             progress.setManaged(false);
             button.setDisable(false);
             updateText();
-            String body = LanguageConfig.getInstance().getString("update.ready.body") + "\n\n" + downloaded;
+            String messageKey = selected.extension().equals("tar.gz") ? "update.ready.portable" : "update.ready.body";
+            String body = LanguageConfig.getInstance().getString(messageKey) + "\n\n" + downloaded;
             try {
                 if (updates.requiresWindowsUninstall(selected)) {
                     body += "\n\n" + LanguageConfig.getInstance().getString("update.windows.uninstall");
