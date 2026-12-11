@@ -21,11 +21,16 @@ import org.natmp3.controller.storage.AuthPreferencesRepository;
  */
 public class UpdatePreferencesTest {
 
+    /**
+     * Ensures that all update-related messages exist in every supported language.
+     * 
+     * @throws Exception if any I/O error occurs while loading the message properties
+     */
     @Test
     public void updateMessagesExistInEveryLanguage() throws Exception {
         List<String> keys = List.of("preferences.update", "preferences.update.manual",
                 "preferences.update.auto", "preferences.update.disabled", "update.available",
-                "update.open", "update.ready", "update.ready.body", "update.error");
+                "update.open", "update.ready", "update.ready.body", "update.error", "update.windows.uninstall");
         for (String language : List.of("en", "pt", "es", "fr", "de", "ja", "ru", "zh")) {
             Properties messages = new Properties();
             try (InputStream input = getClass().getResourceAsStream("/i18n/msg_" + language + ".properties")) {
