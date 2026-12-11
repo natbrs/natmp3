@@ -50,11 +50,11 @@ jobs:
       - name: Validate release version
         shell: bash
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Tag must be a stable version such as v1.2.3" >&2
-            exit 1
-          fi
-          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          set -euo pipefail
+          source .github/scripts/release-version.sh "$GITHUB_REF_NAME"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "INSTALLER_VERSION=$INSTALLER_VERSION" >> "$GITHUB_ENV"
+          echo "ASSET_VERSION=${VERSION//+/_}" >> "$GITHUB_ENV"
       - name: Run tests
         run: mvn --batch-mode test
       - name: Install Linux packaging tools
@@ -84,15 +84,15 @@ jobs:
           mvn --batch-mode clean package -DskipTests
           mkdir -p package-input dist
           cp "target/natmp3-$VERSION.jar" package-input/natmp3.jar
-          args=(--type "$PACKAGE_TYPE" --name NatMP3 --app-version "$VERSION"
+          args=(--type "$PACKAGE_TYPE" --name NatMP3 --app-version "$INSTALLER_VERSION"
                 --vendor NatMP3 --input package-input --main-jar natmp3.jar
                 --main-class org.natmp3.Launcher --dest dist)
           if [[ "$PACKAGE_TYPE" == msi ]]; then
-            args+=(--icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut
+            args+=(--icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut --win-dir-chooser
                    --win-upgrade-uuid 731be98d-5b54-4b54-b138-e03e8c1961fd)
           fi
           jpackage "${args[@]}"
-          python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
+          python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
@@ -121,11 +121,12 @@ jobs:
           import hashlib, json, os, pathlib
           tag = os.environ["GITHUB_REF_NAME"]
           version = tag[1:]
+          asset_version = version.replace("+", "_")
           root = pathlib.Path("packages")
           platforms = {"windows-x64": "msi", "linux-x64": "deb", "macos-x64": "dmg", "macos-arm64": "dmg"}
           assets = {}
           for platform, extension in platforms.items():
-              name = f"NatMP3-{version}-{platform}.{extension}"
+              name = f"NatMP3-{asset_version}-{platform}.{extension}"
               path = root / name
               digest = hashlib.sha256()
               with path.open("rb") as stream:
@@ -138,5 +139,10 @@ jobs:
                                   "size": size, "sha256": digest.hexdigest()}
           (root / "latest.json").write_text(json.dumps({"version": version, "assets": assets}, indent=2) + "\n", encoding="utf-8")
           PY
-          gh release create "$GITHUB_REF_NAME" packages/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+          release_args=(--draft --title "$GITHUB_REF_NAME" --generate-notes)
+          version_without_metadata="${GITHUB_REF_NAME%%+*}"
+          if [[ "$version_without_metadata" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" packages/* "${release_args[@]}"
           gh release edit "$GITHUB_REF_NAME" --draft=false
