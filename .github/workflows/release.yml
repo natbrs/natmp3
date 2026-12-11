@@ -64,7 +64,7 @@ jobs:
         run: mvn --batch-mode test
       - name: Install Linux packaging tools
         if: matrix.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm tar gzip
+        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm tar gzip xdg-utils
       - name: Keep target platform binaries
         shell: bash
         env:
@@ -92,13 +92,15 @@ jobs:
           if [[ "$PLATFORM" == linux-* ]]; then
             jpackage --type app-image --name NatMP3 --app-version "$INSTALLER_VERSION" \
               --vendor NatMP3 --input package-input --main-jar natmp3.jar \
-              --main-class org.natmp3.Launcher --dest image
-            tar -C image -czf "dist/NatMP3-$ASSET_VERSION-$PLATFORM.tar.gz" NatMP3
+              --main-class org.natmp3.Launcher --icon src/main/resources/img/icons/natmp3.png --dest image
             for package_type in deb rpm; do
               jpackage --type "$package_type" --name NatMP3 --app-version "$INSTALLER_VERSION" \
-                --vendor NatMP3 --app-image image/NatMP3 --dest dist
+                --vendor NatMP3 --app-image image/NatMP3 --icon src/main/resources/img/icons/natmp3.png \
+                --linux-shortcut --linux-menu-group 'AudioVideo;Audio;' --dest dist
               PACKAGE_TYPE="$package_type" python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
             done
+            install -m 755 .github/scripts/install-portable-shortcut.sh image/NatMP3/install-shortcut.sh
+            tar -C image -czf "dist/NatMP3-$ASSET_VERSION-$PLATFORM.tar.gz" NatMP3
           else
             args=(--type "$PACKAGE_TYPE" --name NatMP3 --app-version "$INSTALLER_VERSION"
                   --vendor NatMP3 --input package-input --main-jar natmp3.jar
