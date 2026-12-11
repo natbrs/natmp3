@@ -9,6 +9,7 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -33,10 +34,12 @@ public class ToolStatusRow extends HBox {
     private final ToolKind kind;
     private final ToolPathService toolPathService;
     private final Stage parentStage;
+    private final Runnable onPathChanged;
 
     private final Label label;
     private final TextField pathField;
     private final Button actionBtn;
+    private final Button resetBtn;
     private final FontIcon icon;
     private final ProgressIndicator loadingIndicator;
     private final Tooltip statusTooltip;
@@ -51,10 +54,23 @@ public class ToolStatusRow extends HBox {
      * @param parentStage     - The parent stage for file chooser dialogs
      */
     public ToolStatusRow(ToolKind kind, ToolPathService toolPathService, Stage parentStage) {
+        this(kind, toolPathService, parentStage, () -> {});
+    }
+
+    /**
+     * Constructor for ToolStatusRow with a callback for when the tool path changes.
+     * 
+     * @param kind            - The kind of tool (FFMPEG or YTDLP)
+     * @param toolPathService - Service to check tool paths and statuses
+     * @param parentStage     - The parent stage for file chooser dialogs
+     * @param onPathChanged   - Callback to invoke when the tool path changes
+     */
+    public ToolStatusRow(ToolKind kind, ToolPathService toolPathService, Stage parentStage, Runnable onPathChanged) {
         super(8);
         this.kind = kind;
         this.toolPathService = toolPathService;
         this.parentStage = parentStage;
+        this.onPathChanged = onPathChanged;
 
         ResourceBundle messages = LanguageConfig.getInstance().getResources();
 
@@ -85,6 +101,9 @@ public class ToolStatusRow extends HBox {
 
         // Action button and status icon/label
         actionBtn = new Button();
+        actionBtn.setGraphic(new FontIcon("far-folder-open"));
+        resetBtn = new Button();
+        resetBtn.setGraphic(new FontIcon("fas-undo-alt"));
         icon = new FontIcon();
         loadingIndicator = new ProgressIndicator();
         statusTooltip = new Tooltip();
@@ -97,15 +116,20 @@ public class ToolStatusRow extends HBox {
         statusLabel = new Label();
 
         // Layout setup
-        getChildren().addAll(label, pathField, actionBtn, statusIcon, statusLabel);
+        getChildren().addAll(label, pathField, actionBtn, resetBtn, statusIcon, statusLabel);
         getStyleClass().add("setup-status-row");
         setPadding(Insets.EMPTY);
         setAlignment(Pos.CENTER_LEFT);
         setFillHeight(false);
 
-        // HBox.setHgrow(pathField, Priority.ALWAYS);
+        HBox.setHgrow(pathField, Priority.ALWAYS);
 
         actionBtn.setOnAction(e -> handleAction(LanguageConfig.getInstance().getResources()));
+        resetBtn.setOnAction(e -> {
+            setPath(null);
+            refresh();
+            onPathChanged.run();
+        });
 
         refreshAsync(messages);
 
@@ -123,34 +147,40 @@ public class ToolStatusRow extends HBox {
     private void handleAction(ResourceBundle messages) {
         if (toolPathService == null || kind == ToolKind.FFPROBE)
             return;
-        ToolStatus status = getStatus();
-        switch (status) {
-            case NOT_FOUND -> {
-                FileChooser chooser = new FileChooser();
-                String titleKey = switch (kind) {
-                    case FFMPEG, FFPROBE -> "setup.select.ffmpeg";
-                    case YTDLP -> "setup.select.ytdlp";
-                    case DENO -> "setup.select.deno";
-                };
-                chooser.setTitle(messages.getString(titleKey));
-                File sel = chooser.showOpenDialog(parentStage);
-                if (sel != null) {
-                    String newPath = sel.getAbsolutePath();
-                    switch (kind) {
-                        case FFMPEG, FFPROBE -> toolPathService.setFfmpegPath(newPath);
-                        case YTDLP -> toolPathService.setYtDlpPath(newPath);
-                        case DENO -> toolPathService.setDenoPath(newPath);
-                    }
-                    pathField.setText(newPath);
-                    refreshAsync(messages);
-                }
-            }
-            case OUTDATED -> {
-                // Future "Update" flow
-            }
-            default -> {
-                /* OK: nothing */ }
+        FileChooser chooser = new FileChooser();
+        String titleKey = switch (kind) {
+            case FFMPEG, FFPROBE -> "setup.select.ffmpeg";
+            case YTDLP -> "setup.select.ytdlp";
+            case DENO -> "setup.select.deno";
+        };
+        chooser.setTitle(messages.getString(titleKey));
+        File selected = chooser.showOpenDialog(parentStage);
+        if (selected != null) {
+            setPath(selected.getAbsolutePath());
+            refreshAsync(messages);
+            onPathChanged.run();
         }
+    }
+
+    /**
+     * Sets the path for the current tool in the ToolPathService.
+     * 
+     * @param path - The path to set for the tool
+     */
+    private void setPath(String path) {
+        switch (kind) {
+            case FFMPEG -> toolPathService.setFfmpegPath(path);
+            case YTDLP -> toolPathService.setYtDlpPath(path);
+            case DENO -> toolPathService.setDenoPath(path);
+            case FFPROBE -> throw new IllegalStateException("FFprobe follows the FFmpeg path");
+        }
+    }
+
+    /**
+     * Refreshes the UI elements based on the current status of the tool.
+     */
+    public void refresh() {
+        refreshAsync(LanguageConfig.getInstance().getResources());
     }
 
     /**
@@ -193,13 +223,14 @@ public class ToolStatusRow extends HBox {
      * @param messages - Resource bundle for localized strings
      */
     private void updateUi(ToolStatus status, ResourceBundle messages) {
-        String baseKey = switch (kind) {
-            case FFMPEG, FFPROBE -> "setup.ffmpeg";
-            case YTDLP -> "setup.ytdlp";
-            case DENO -> "setup.deno";
-        };
-
         actionBtn.getStyleClass().removeIf(s -> s.startsWith("setup-"));
+        boolean editable = toolPathService != null && kind != ToolKind.FFPROBE;
+        actionBtn.setTooltip(new Tooltip(messages.getString("preferences.download.browse")));
+        actionBtn.setVisible(editable);
+        actionBtn.setManaged(editable);
+        resetBtn.setTooltip(new Tooltip(messages.getString("setup.use_bundled")));
+        resetBtn.setVisible(editable);
+        resetBtn.setManaged(editable);
         icon.getStyleClass().removeIf(s -> s.startsWith("status-"));
         icon.setVisible(true);
         icon.setManaged(true);
@@ -216,30 +247,20 @@ public class ToolStatusRow extends HBox {
         statusLabel.setManaged(false);
 
         if (status == null) {
-            actionBtn.setVisible(false);
-            actionBtn.setManaged(false);
             icon.setIconLiteral("fas-exclamation-triangle");
             icon.getStyleClass().add("status-warn-icon");
         } else
             switch (status) {
                 case OK -> {
-                    actionBtn.setVisible(false);
-                    actionBtn.setManaged(false);
                     icon.setIconLiteral("fas-check-circle");
                     icon.setIconColor(Color.web("#69c779"));
                     icon.getStyleClass().add("status-ok-icon");
                 }
                 case NOT_FOUND -> {
-                    actionBtn.setVisible(true);
-                    actionBtn.setManaged(true);
-                    actionBtn.setText(messages.getString(baseKey + ".browse"));
                     icon.setIconLiteral("fas-times-circle");
                     icon.getStyleClass().add("status-error-icon");
                 }
                 case OUTDATED -> {
-                    actionBtn.setVisible(true);
-                    actionBtn.setManaged(true);
-                    actionBtn.setText(messages.getString(baseKey + ".update"));
                     icon.setIconLiteral("fas-exclamation-triangle");
                     icon.getStyleClass().add("status-warn-icon");
                 }

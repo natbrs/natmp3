@@ -400,10 +400,10 @@ public class PreferencesDialog {
     private ScrollPane createSetupBox(ResourceBundle messages) {
         Label setupLabel = new Label(messages.getString("preferences.tab.setup"));
 
-        ToolStatusRow ffmpegRow = new ToolStatusRow(
-                ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage);
         ToolStatusRow ffprobeRow = new ToolStatusRow(
                 ToolStatusRow.ToolKind.FFPROBE, toolPathService, parentStage);
+        ToolStatusRow ffmpegRow = new ToolStatusRow(
+                ToolStatusRow.ToolKind.FFMPEG, toolPathService, parentStage, ffprobeRow::refresh);
         ToolStatusRow ytRow = new ToolStatusRow(
                 ToolStatusRow.ToolKind.YTDLP, toolPathService, parentStage);
         ToolStatusRow denoRow = new ToolStatusRow(

@@ -1,10 +1,10 @@
 package org.natmp3.controller.services.playlist;
 
 import org.json.JSONObject;
-import org.natmp3.config.BinaryExtractor;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.controller.services.validation.ToolPathService;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -16,7 +16,27 @@ import java.util.List;
  * PlaylistProcessor handles extraction and processing of playlist URLs.
  */
 public class PlaylistProcessor {
-    private final YtDlpService ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator());
+
+    private final ToolPathService toolPathService;
+    private final YtDlpService ytDlpService;
+
+    /**
+     * Constructs a PlaylistProcessor with default ToolPathService.
+     */
+    public PlaylistProcessor() {
+        this(new ToolPathService());
+    }
+
+    /**
+     * Constructs a PlaylistProcessor with the specified ToolPathService.
+     * 
+     * @param toolPathService - The ToolPathService to use for locating yt-dlp and
+     *                        other tools
+     */
+    public PlaylistProcessor(ToolPathService toolPathService) {
+        this.toolPathService = java.util.Objects.requireNonNull(toolPathService);
+        this.ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator(), toolPathService);
+    }
 
     /**
      * Extracts individual video URLs from a playlist URL
@@ -26,7 +46,7 @@ public class PlaylistProcessor {
      * @throws Exception if processing fails
      */
     public List<String> extractPlaylistUrls(String playlistUrl) throws Exception {
-        String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+        String ytDlpPath = toolPathService.getYtDlpPath();
         if (ytDlpPath == null || ytDlpPath.isBlank()) {
             throw new IllegalStateException("yt-dlp binary not found.");
         }
@@ -85,7 +105,7 @@ public class PlaylistProcessor {
      */
     public String extractPlaylistTitle(String playlistUrl) {
         try {
-            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            String ytDlpPath = toolPathService.getYtDlpPath();
             if (ytDlpPath == null || ytDlpPath.isBlank()) {
                 throw new IllegalStateException("yt-dlp binary not found.");
             }

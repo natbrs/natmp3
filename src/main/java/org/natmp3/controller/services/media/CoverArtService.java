@@ -14,14 +14,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
-import org.natmp3.config.BinaryExtractor;
 import org.natmp3.controller.models.AudioMetadata;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.services.metadata.MetadataEdit;
 import org.natmp3.controller.services.metadata.MetadataProcessor;
 import org.natmp3.controller.services.validation.UrlValidator;
+import org.natmp3.controller.services.validation.ToolPathService;
 import org.natmp3.controller.storage.HistoryManager;
 
 /*
@@ -36,6 +37,7 @@ public class CoverArtService {
     private final ObservableList<ConversionEntry> conversionHistory;
     private final ExecutorService executor;
     private final HistoryManager historyManager;
+    private final ToolPathService toolPathService;
 
     /**
      * Constructor for CoverArtService
@@ -58,7 +60,8 @@ public class CoverArtService {
             ObservableList<ConversionEntry> conversionHistory,
             ExecutorService executor,
             HistoryManager historyManager,
-            MetadataEdit metadataEdit) {
+            MetadataEdit metadataEdit,
+            ToolPathService toolPathService) {
         this.thumbnailManager = thumbnailManager;
         this.metadataProcessor = metadataProcessor;
         this.urlValidator = urlValidator;
@@ -66,6 +69,7 @@ public class CoverArtService {
         this.conversionHistory = conversionHistory;
         this.executor = executor;
         this.historyManager = historyManager;
+        this.toolPathService = Objects.requireNonNull(toolPathService);
     }
 
     /**
@@ -495,7 +499,12 @@ public class CoverArtService {
             List<String> meta = buildMetadataArgs(entry);
             List<String> cmd = new ArrayList<>();
 
-            cmd.add(BinaryExtractor.getExtractedBinaryPath("ffmpeg"));
+            String ffmpeg = toolPathService.getFfmpegPath();
+            if (ffmpeg == null || ffmpeg.isBlank()) {
+                System.err.println("[CoverArtService] FFmpeg is unavailable.");
+                return;
+            }
+            cmd.add(ffmpeg);
             cmd.add("-y");
             cmd.add("-i");
             cmd.add(audioFile.getAbsolutePath());

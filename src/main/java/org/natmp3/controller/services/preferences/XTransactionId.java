@@ -40,7 +40,10 @@ final class XTransactionId {
                 Files.copy(source, script, StandardCopyOption.REPLACE_EXISTING);
             }
             output = Files.createTempFile("natmp3-x-transaction-output-", ".txt");
-            ProcessBuilder builder = new ProcessBuilder(new ToolPathService().getDenoPath(), "run",
+            String deno = new ToolPathService().getDenoPath();
+            if (deno == null)
+                throw new IOException("Deno executable is unavailable");
+            ProcessBuilder builder = new ProcessBuilder(deno, "run",
                     "--no-config", "--no-lock", "--cached-only", "--no-prompt",
                     "--allow-net=x.com,abs.twimg.com", script.toString());
             builder.redirectErrorStream(true);

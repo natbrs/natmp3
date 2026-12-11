@@ -55,7 +55,7 @@ import java.nio.charset.StandardCharsets;
 public class ConversionService {
     private final ExecutorService conversionExecutor = Executors.newFixedThreadPool(3);
     private final ConcurrentHashMap<ConversionEntry, ConversionTask> runningTasks = new ConcurrentHashMap<>();
-    private final MetadataEdit metadataEdit = new MetadataEdit();
+    private final MetadataEdit metadataEdit;
     private final Consumer<String> statusCallback;
     private final ListView<ConversionEntry> historyListView;
     private final ObservableList<ConversionEntry> conversionHistory;
@@ -129,6 +129,7 @@ public class ConversionService {
             ObservableList<ConversionEntry> conversionHistory,
             Consumer<String> statusCallback, ToolPathService toolPathService) {
         this.toolPathService = Objects.requireNonNull(toolPathService);
+        this.metadataEdit = new MetadataEdit(toolPathService);
         this.ytDlpService = new YtDlpService(new PreferencesService(), new UrlValidator(), toolPathService);
         this.historyListView = historyListView;
         this.conversionHistory = conversionHistory;
@@ -136,7 +137,7 @@ public class ConversionService {
 
         // Initialize ALL specialized processors
         this.urlValidator = new UrlValidator();
-        this.playlistProcessor = new PlaylistProcessor();
+        this.playlistProcessor = new PlaylistProcessor(toolPathService);
         this.metadataProcessor = new MetadataProcessor();
         this.thumbnailManager = new ThumbnailManager();
         this.historyManager = new HistoryManager();
@@ -148,7 +149,8 @@ public class ConversionService {
                 conversionHistory,
                 conversionExecutor,
                 historyManager,
-                metadataEdit);
+                metadataEdit,
+                toolPathService);
         this.conversionDuplicator = new ConversionDuplicator();
         this.metadataService = new MetadataService(
                 metadataProcessor,
@@ -1014,7 +1016,7 @@ public class ConversionService {
             List<String> probeArgs = new ArrayList<>();
             ytDlpService.injectProbeArgs(url, probeArgs);
 
-            List<Integer> heights = QualityService.probeAvailableHeights(url, probeArgs);
+            List<Integer> heights = QualityService.probeAvailableHeights(url, probeArgs, toolPathService);
             boolean youtube = "youtube".equalsIgnoreCase(urlValidator.extractPlatformKey(url));
             List<Integer> tiers = youtube ? QualityService.toTiers(heights) : heights;
             int wantedTier = youtube ? QualityService.tierForHeight(wanted) : wanted;

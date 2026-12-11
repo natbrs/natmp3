@@ -5,17 +5,39 @@ import static org.junit.Assert.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
+import org.natmp3.controller.services.validation.ToolPathService;
 
 /**
  * Unit tests for PlaylistProcessor
  */
 public class PlaylistProcessorTest {
+    
     private final PlaylistProcessor processor = new PlaylistProcessor();
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    /**
+     * Tests that the processor correctly uses a manually overridden yt-dlp path.
+     * 
+     * @throws Exception if playlist extraction fails
+     */
+    @Test
+    public void extractPlaylistUsesManualYtDlp() {
+        ToolPathService tools = new ToolPathService();
+        tools.setYtDlpPath(folder.getRoot().toPath().resolve("missing-yt-dlp").toString());
+        PlaylistProcessor overriddenProcessor = new PlaylistProcessor(tools);
+
+        assertThrows(IOException.class,
+                () -> overriddenProcessor.extractPlaylistUrls("https://example.com/playlist"));
+    }
 
     /**
      * Tests that the processor correctly handles SoundCloud "not found" errors.

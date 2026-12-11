@@ -23,8 +23,8 @@
 }
 .setup-status-path {
     -fx-pref-width: 230;
-    -fx-min-width: 230;
-    -fx-max-width: 230;
+    -fx-min-width: 70;
+    -fx-max-width: infinity;
 }
 .setup-status-text {
     -fx-font-size: 11px;

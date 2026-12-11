@@ -3,6 +3,7 @@ package org.natmp3.config;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.InputStream;
@@ -188,6 +189,58 @@ public class BinaryExtractorTest {
         } catch (UnsupportedOperationException ignored) {
             // The test also runs on filesystems without POSIX permission support.
         }
+    }
+
+    /**
+     * Verifies that the bundled tools are used unless manually overridden in the ToolPathService.
+     * 
+     * @throws Exception if an error occurs while testing the tool paths
+     */
+    @Test
+    public void useBundledToolsByDefault() throws Exception {
+        System.setProperty("os.arch", originalArch);
+        ToolPathService paths = new ToolPathService();
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("yt-dlp"), paths.getYtDlpPath());
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("ffmpeg"), paths.getFfmpegPath());
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("ffprobe"), paths.getFfprobePath());
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("deno"), paths.getDenoPath());
+
+        String suffix = originalOs.toLowerCase().contains("win") ? ".exe" : "";
+        Path customFfmpeg = temporaryFolder.newFile("ffmpeg" + suffix).toPath();
+        Path customFfprobe = temporaryFolder.newFile("ffprobe" + suffix).toPath();
+        paths.setFfmpegPath(customFfmpeg.toString());
+        assertEquals(customFfmpeg.toString(), paths.getFfmpegPath());
+        assertEquals(customFfprobe.toString(), paths.getFfprobePath());
+
+        String missing = temporaryFolder.getRoot().toPath().resolve("missing-tool").toString();
+        paths.setYtDlpPath(missing);
+        paths.setFfmpegPath(missing);
+        paths.setDenoPath(missing);
+        assertEquals(missing, paths.getYtDlpPath());
+        assertEquals(missing, paths.getFfmpegPath());
+        assertEquals(missing, paths.getDenoPath());
+        assertEquals(ToolStatus.NOT_FOUND, paths.getYtDlpStatus());
+        paths.setYtDlpPath(null);
+        paths.setFfmpegPath(null);
+        paths.setDenoPath(null);
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("yt-dlp"), paths.getYtDlpPath());
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("ffmpeg"), paths.getFfmpegPath());
+        assertEquals(BinaryExtractor.getExtractedBinaryPath("deno"), paths.getDenoPath());
+    }
+
+    /**
+     * Verifies that missing bundled tools do not fall back to system commands.
+     */ 
+    @Test
+    public void missingBundledToolsNeverUseSystemCommands() {
+        System.setProperty("os.arch", "unsupported-architecture");
+        ToolPathService paths = new ToolPathService();
+        assertNull(paths.getYtDlpPath());
+        assertNull(paths.getFfmpegPath());
+        assertNull(paths.getFfprobePath());
+        assertNull(paths.getDenoPath());
+        assertEquals(ToolStatus.NOT_FOUND, paths.getYtDlpStatus());
+        assertEquals(ToolStatus.NOT_FOUND, paths.getFfprobeStatus());
     }
 
     @Test

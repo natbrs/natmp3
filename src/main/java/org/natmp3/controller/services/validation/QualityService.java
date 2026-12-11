@@ -16,7 +16,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.TimeUnit;
 
-import org.natmp3.config.BinaryExtractor;
 import org.natmp3.config.UserDirs;
 import org.natmp3.controller.services.conversion.YtDlpService;
 import org.json.JSONArray;
@@ -192,9 +191,24 @@ public class QualityService {
      * @return List of available heights in pixels
      */
     public static List<Integer> probeAvailableHeights(String url, List<String> extraArgs) {
+        return probeAvailableHeights(url, extraArgs, new ToolPathService());
+    }
+
+    /**
+     * Probes available video heights for a given URL using yt-dlp with a specified
+     * ToolPathService.
+     * 
+     * @param url             - Video URL
+     * @param extraArgs       - Additional yt-dlp arguments
+     * @param toolPathService - The ToolPathService to use for locating yt-dlp and
+     *                        other tools
+     * @return List of available heights in pixels
+     */
+    public static List<Integer> probeAvailableHeights(String url, List<String> extraArgs,
+            ToolPathService toolPathService) {
         Set<Integer> heights = new HashSet<>();
         try {
-            String ytDlpPath = BinaryExtractor.getExtractedBinaryPath("yt-dlp");
+            String ytDlpPath = toolPathService.getYtDlpPath();
             if (ytDlpPath == null) {
                 System.err.println("[QualityService] yt-dlp path is NULL!");
                 return new ArrayList<>();
@@ -239,6 +253,7 @@ public class QualityService {
      *
      * @param args    - List of yt-dlp arguments
      * @param heights - Set to collect video heights into
+     * 
      * @return The output of the probe command
      * @throws IOException          If an I/O error occurs
      * @throws InterruptedException If the process is interrupted

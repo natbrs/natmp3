@@ -984,6 +984,10 @@ public class AuthVerificationService {
         if (denoPath != null && !denoPath.isBlank()) {
             args.add("--js-runtimes");
             args.add("deno:" + denoPath);
+        } else {
+            System.err.println(
+                    "[AuthVerificationService] Deno is unavailable; disabling automatic JS runtime detection.");
+            args.add("--no-js-runtimes");
         }
     }
 

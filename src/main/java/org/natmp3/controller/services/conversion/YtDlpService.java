@@ -163,6 +163,9 @@ public class YtDlpService {
             if (denoPath != null && !denoPath.isBlank()) {
                 args.add("--js-runtimes");
                 args.add("deno:" + denoPath);
+            } else {
+                System.err.println("[YtDlpService] Deno is unavailable; disabling automatic JS runtime detection.");
+                args.add("--no-js-runtimes");
             }
         } else if ("tiktok".equalsIgnoreCase(platform)) {
             args.add("--add-header");
