@@ -42,18 +42,21 @@ public class PortableShortcutTest {
         Path script = app.resolve("install-shortcut.sh");
         Files.copy(Path.of(".github", "scripts", "install-portable-shortcut.sh"), script,
                 StandardCopyOption.REPLACE_EXISTING);
+        Path appLink = folder.getRoot().toPath().resolve("app-link");
+        Files.createSymbolicLink(appLink, app.toAbsolutePath());
         Path data = folder.getRoot().toPath().resolve("data");
-        ProcessBuilder builder = new ProcessBuilder("sh", script.toString()).redirectErrorStream(true);
+        ProcessBuilder builder = new ProcessBuilder("sh", appLink.resolve("install-shortcut.sh").toString())
+                .redirectErrorStream(true);
         builder.environment().put("XDG_DATA_HOME", data.toString());
         Process process = builder.start();
         assertTrue("shortcut installation timed out", process.waitFor(20, TimeUnit.SECONDS));
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(output, 0, process.exitValue());
         String desktop = Files.readString(data.resolve("applications").resolve("org.natmp3.NatMP3.desktop"));
-        String escapedLauncher = launcher.toString().replace("\\", "\\\\\\\\")
+        String escapedLauncher = launcher.toRealPath().toString().replace("\\", "\\\\\\\\")
                 .replace("\"", "\\\\\"").replace("$", "\\\\$").replace("`", "\\\\`").replace("%", "%%");
         assertTrue(desktop, desktop.contains("Exec=\"" + escapedLauncher + "\"\n"));
-        assertTrue(desktop, desktop.contains("Icon=" + icon.toString().replace("\\", "\\\\") + "\n"));
+        assertTrue(desktop, desktop.contains("Icon=" + icon.toRealPath().toString().replace("\\", "\\\\") + "\n"));
         assertTrue(desktop, desktop.contains("Categories=AudioVideo;Audio;\n"));
     }
 }
