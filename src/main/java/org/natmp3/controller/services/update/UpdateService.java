@@ -19,8 +19,12 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.function.DoubleConsumer;
+import java.util.function.Function;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.natmp3.config.UserDirs;
@@ -32,12 +36,44 @@ public final class UpdateService {
 
     private static final URI MANIFEST = URI.create(
             "https://github.com/natbrs/natmp3/releases/latest/download/latest.json");
+    private static final String RELEASES_API = "https://api.github.com/repos/natbrs/natmp3/releases?per_page=100&page=";
+    private static final Pattern SEMVER = Pattern.compile(
+            "(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"
+                    + "(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?"
+                    + "(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?");
     private static final long MAX_PACKAGE_SIZE = 2L * 1024 * 1024 * 1024;
     private static final int MAX_MANIFEST_SIZE = 64 * 1024;
-    private final HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    private static final int MAX_RELEASE_PAGE_SIZE = 16 * 1024 * 1024;
+    private final HttpClient client;
+    private final URI stableManifest;
+    private final Function<Integer, URI> releasePage;
+    private final Function<String, URI> releaseManifest;
+
+    public UpdateService() {
+        this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL).build(), MANIFEST,
+                page -> URI.create(RELEASES_API + page),
+                version -> URI.create("https://github.com/natbrs/natmp3/releases/download/v"
+                        + version + "/latest.json"));
+    }
+
+    /**
+     * Constructs an UpdateService with the specified parameters.
+     * 
+     * @param client          - The HTTP client to use for making requests
+     * @param stableManifest  - The URI of the stable manifest
+     * @param releasePage     - A function that returns the URI of a release page
+     *                        given its page number
+     * @param releaseManifest - A function that returns the URI of a release
+     *                        manifest given its version
+     */
+    UpdateService(HttpClient client, URI stableManifest, Function<Integer, URI> releasePage,
+            Function<String, URI> releaseManifest) {
+        this.client = client;
+        this.stableManifest = stableManifest;
+        this.releasePage = releasePage;
+        this.releaseManifest = releaseManifest;
+    }
 
     /**
      * Represents a release of the application.
@@ -48,7 +84,8 @@ public final class UpdateService {
      * @param sha256    the SHA-256 hash of the release
      * @param extension the file extension of the release
      */
-    public record Release(String version, URI url, long size, String sha256, String extension) { }
+    public record Release(String version, URI url, long size, String sha256, String extension) {
+    }
 
     /**
      * Checks for updates for the application.
@@ -59,23 +96,146 @@ public final class UpdateService {
      * @throws InterruptedException if the operation is interrupted
      */
     public Optional<Release> check() throws IOException, InterruptedException {
-        String currentVersion = UpdateService.class.getPackage().getImplementationVersion();
-        if (currentVersion == null || !currentVersion.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")) {
+        return check(UpdateService.class.getPackage().getImplementationVersion());
+    }
+
+    /**
+     * Determines if the given release requires a Windows uninstallation before
+     * updating.
+     *
+     * @param release - The release to check
+     * 
+     * @return true if a Windows uninstallation is required, false otherwise
+     * @throws IOException if an I/O error occurs while checking the installer
+     *                     version
+     */
+    public boolean requiresWindowsUninstall(Release release) throws IOException {
+        return UserDirs.isWindows() && sameInstallerVersion(
+                UpdateService.class.getPackage().getImplementationVersion(), release.version());
+    }
+
+    /**
+     * Compares the installer versions of the current and next releases.
+     *
+     * @param currentVersion - The current version of the application
+     * @param nextVersion    - The next version of the application
+     * 
+     * @return true if the installer versions are the same, false otherwise
+     * @throws IOException if an I/O error occurs while parsing the versions
+     */
+    static boolean sameInstallerVersion(String currentVersion, String nextVersion) throws IOException {
+        Matcher current = parseVersion(currentVersion);
+        Matcher next = parseVersion(nextVersion);
+        return (current.group(4) != null || next.group(4) != null)
+                && current.group(1).equals(next.group(1))
+                && current.group(2).equals(next.group(2))
+                && current.group(3).equals(next.group(3));
+    }
+
+    /**
+     * Checks for an available update for the given current version.
+     *
+     * @param currentVersion - The current version of the application
+     * @return an Optional containing the release if an update is available, or an
+     *         empty Optional if no update is available
+     * 
+     * @throws IOException          if an I/O error occurs while checking for
+     *                              updates
+     * @throws InterruptedException if the update check is interrupted
+     */
+    Optional<Release> check(String currentVersion) throws IOException, InterruptedException {
+        if (currentVersion == null) {
             throw new IOException("Application version is unavailable; update checks require a release build");
         }
+        Matcher current = parseVersion(currentVersion);
         String platform = currentPlatform();
-        HttpRequest request = HttpRequest.newBuilder(MANIFEST).timeout(Duration.ofSeconds(30)).GET().build();
+        String selectedVersion = null;
+        URI manifest = stableManifest;
+        if (current.group(4) != null) {
+            selectedVersion = latestReleaseAfter(currentVersion);
+            if (selectedVersion == null)
+                return Optional.empty();
+            manifest = releaseManifest.apply(selectedVersion);
+        }
+        Release release = parseManifest(readText(manifest, MAX_MANIFEST_SIZE), platform);
+        if (selectedVersion != null && !selectedVersion.equals(release.version())) {
+            throw new IOException("Release manifest version does not match its tag");
+        }
+        if (selectedVersion == null && parseVersion(release.version()).group(4) != null) {
+            throw new IOException("The stable update channel returned a prerelease");
+        }
+        return compareVersions(release.version(), currentVersion) > 0 ? Optional.of(release) : Optional.empty();
+    }
+
+    /**
+     * Retrieves the latest release version after the specified current version.
+     *
+     * @param currentVersion - The current version of the application
+     * 
+     * @return the latest release version after the current version, or null if no
+     *         newer release is found
+     * @throws IOException          if an I/O error occurs while checking for
+     *                              releases
+     * @throws InterruptedException if the release check is interrupted
+     */
+    private String latestReleaseAfter(String currentVersion) throws IOException, InterruptedException {
+        String latest = currentVersion;
+        for (int page = 1; page <= 100; page++) {
+            JSONArray releases;
+            try {
+                releases = new JSONArray(readText(releasePage.apply(page), MAX_RELEASE_PAGE_SIZE));
+                for (int i = 0; i < releases.length(); i++) {
+                    JSONObject entry = releases.getJSONObject(i);
+                    if (entry.getBoolean("draft"))
+                        continue;
+                    String tag = entry.getString("tag_name");
+                    if (!tag.startsWith("v"))
+                        continue;
+                    String version = tag.substring(1);
+                    Matcher match;
+                    try {
+                        match = parseVersion(version);
+                    } catch (IOException invalidTag) {
+                        continue;
+                    }
+                    if (entry.getBoolean("prerelease") != (match.group(4) != null))
+                        continue;
+                    if (compareVersions(version, latest) > 0)
+                        latest = version;
+                }
+            } catch (JSONException e) {
+                throw new IOException("Invalid GitHub releases response", e);
+            }
+            if (releases.length() < 100) {
+                return compareVersions(latest, currentVersion) > 0 ? latest : null;
+            }
+        }
+        throw new IOException("Too many release pages to check for updates");
+    }
+
+    /**
+     * Reads the text content from the specified URI, up to the specified maximum
+     * size.
+     *
+     * @param uri         the URI to read from
+     * @param maximumSize the maximum number of bytes to read
+     * @return the text content read from the URI
+     * @throws IOException          if an I/O error occurs while reading the content
+     * @throws InterruptedException if the read operation is interrupted
+     */
+    private String readText(URI uri, int maximumSize) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
+                .header("User-Agent", "NatMP3-Updater").GET().build();
         HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = response.body()) {
             if (response.statusCode() != 200) {
-                throw new IOException("Update manifest returned HTTP " + response.statusCode());
+                throw new IOException("Update request returned HTTP " + response.statusCode());
             }
-            byte[] data = body.readNBytes(MAX_MANIFEST_SIZE + 1);
-            if (data.length > MAX_MANIFEST_SIZE) {
-                throw new IOException("Update manifest is too large");
+            byte[] data = body.readNBytes(maximumSize + 1);
+            if (data.length > maximumSize) {
+                throw new IOException("Update response is too large");
             }
-            Release release = parseManifest(new String(data, StandardCharsets.UTF_8), platform);
-            return compareVersions(release.version(), currentVersion) > 0 ? Optional.of(release) : Optional.empty();
+            return new String(data, StandardCharsets.UTF_8);
         }
     }
 
@@ -121,7 +281,7 @@ public final class UpdateService {
             case "macos-x64", "macos-arm64" -> "dmg";
             default -> throw new IOException("Updates are not available for " + platform);
         };
-        String name = "NatMP3-" + version + "-" + platform + "." + extension;
+        String name = "NatMP3-" + version.replace('+', '_') + "-" + platform + "." + extension;
         URI expected = URI.create("https://github.com/natbrs/natmp3/releases/download/v" + version + "/" + name);
         if (!expected.equals(url) || size <= 0 || size > MAX_PACKAGE_SIZE || !hash.matches("[0-9a-f]{64}")) {
             throw new IOException("Invalid update asset metadata");
@@ -130,7 +290,7 @@ public final class UpdateService {
     }
 
     /**
-     * Compares two version strings in the format "x.y.z".
+     * Compares two semantic versions, including prerelease precedence.
      * 
      * @param a - The first version string
      * @param b - The second version string
@@ -139,19 +299,46 @@ public final class UpdateService {
      * @throws IOException if either version string is invalid
      */
     static int compareVersions(String a, String b) throws IOException {
-        String pattern = "(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)";
-        if (!a.matches(pattern) || !b.matches(pattern)) {
-            throw new IOException("Invalid stable version");
-        }
-        String[] left = a.split("\\.");
-        String[] right = b.split("\\.");
-        for (int i = 0; i < left.length; i++) {
-            int result = new BigInteger(left[i]).compareTo(new BigInteger(right[i]));
+        Matcher left = parseVersion(a);
+        Matcher right = parseVersion(b);
+        for (int i = 1; i <= 3; i++) {
+            int result = new BigInteger(left.group(i)).compareTo(new BigInteger(right.group(i)));
             if (result != 0) {
                 return result;
             }
         }
-        return 0;
+        String preA = left.group(4);
+        String preB = right.group(4);
+        if (preA == null || preB == null)
+            return preA == null ? (preB == null ? 0 : 1) : -1;
+        String[] identifiersA = preA.split("\\.");
+        String[] identifiersB = preB.split("\\.");
+        for (int i = 0; i < Math.min(identifiersA.length, identifiersB.length); i++) {
+            String x = identifiersA[i], y = identifiersB[i];
+            boolean numericX = x.matches("[0-9]+"), numericY = y.matches("[0-9]+");
+            int result = numericX && numericY ? new BigInteger(x).compareTo(new BigInteger(y))
+                    : numericX != numericY ? (numericX ? -1 : 1) : x.compareTo(y);
+            if (result != 0)
+                return result;
+        }
+        return Integer.compare(identifiersA.length, identifiersB.length);
+    }
+
+    private static Matcher parseVersion(String version) throws IOException {
+        if (version == null)
+            throw new IOException("Invalid semantic version");
+        Matcher matcher = SEMVER.matcher(version);
+        if (!matcher.matches())
+            throw new IOException("Invalid semantic version: " + version);
+        String prerelease = matcher.group(4);
+        if (prerelease != null) {
+            for (String part : prerelease.split("\\.")) {
+                if (part.length() > 1 && part.charAt(0) == '0' && part.matches("[0-9]+")) {
+                    throw new IOException("Invalid semantic version: " + version);
+                }
+            }
+        }
+        return matcher;
     }
 
     /**

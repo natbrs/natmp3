@@ -133,8 +133,17 @@ public final class UpdateControl extends HBox {
             progress.setManaged(false);
             button.setDisable(false);
             updateText();
+            String body = LanguageConfig.getInstance().getString("update.ready.body") + "\n\n" + downloaded;
+            try {
+                if (updates.requiresWindowsUninstall(selected)) {
+                    body += "\n\n" + LanguageConfig.getInstance().getString("update.windows.uninstall");
+                }
+            } catch (IOException e) {
+                showAlert(Alert.AlertType.ERROR, "update.error", e.getMessage());
+                return;
+            }
             showAlert(Alert.AlertType.INFORMATION, "update.ready",
-                    LanguageConfig.getInstance().getString("update.ready.body") + "\n\n" + downloaded);
+                    body);
         });
         task.setOnFailed(event -> {
             if (active != task)
