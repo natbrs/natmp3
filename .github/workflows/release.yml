@@ -65,6 +65,23 @@ jobs:
       - name: Install Linux packaging tools
         if: matrix.os == 'linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot rpm tar gzip xdg-utils
+      - name: Create macOS icon
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          iconset="$RUNNER_TEMP/NatMP3.iconset"
+          icon="$RUNNER_TEMP/NatMP3.icns"
+          source_icon="src/main/resources/img/icons/natmp3.png"
+          mkdir -p "$iconset"
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" "$source_icon" --out "$iconset/icon_${size}x${size}.png" > /dev/null
+            double=$((size * 2))
+            sips -z "$double" "$double" "$source_icon" --out "$iconset/icon_${size}x${size}@2x.png" > /dev/null
+          done
+          iconutil -c icns "$iconset" -o "$icon"
+          test -s "$icon"
+          echo "MACOS_ICON=$icon" >> "$GITHUB_ENV"
       - name: Keep target platform binaries
         shell: bash
         env:
@@ -108,6 +125,8 @@ jobs:
             if [[ "$PACKAGE_TYPE" == msi ]]; then
               args+=(--icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut --win-dir-chooser
                      --win-upgrade-uuid 731be98d-5b54-4b54-b138-e03e8c1961fd)
+            elif [[ "$PLATFORM" == macos-* ]]; then
+              args+=(--icon "$MACOS_ICON")
             fi
             jpackage "${args[@]}"
             python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
