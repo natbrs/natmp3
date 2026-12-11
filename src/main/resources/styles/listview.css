@@ -28,7 +28,7 @@
     -fx-font-size: 9px;
     -fx-font-weight: bold;
 }
-.view-logs-link { -fx-underline: true; -fx-cursor: hand; -fx-padding: 0 24 0 0; }
+.view-logs-link { -fx-underline: true; -fx-cursor: hand; }
 
 .list-view .virtual-flow .scroll-bar:vertical {
     -fx-background-color: transparent;

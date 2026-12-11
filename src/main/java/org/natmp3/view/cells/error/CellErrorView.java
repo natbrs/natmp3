@@ -9,13 +9,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.scene.Scene;
 import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
-import javafx.stage.Window;
 
 import org.kordamp.ikonli.javafx.FontIcon;
-import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.models.ConversionEntry;
 import org.natmp3.controller.models.EntryError;
@@ -24,7 +20,6 @@ import org.natmp3.view.dialogs.LogDialog;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
-import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.OverrunStyle;
@@ -43,11 +38,6 @@ public final class CellErrorView {
     private final Label viewLogsLabel;
     private final Button retryButton;
 
-    private String fullSingleLine;
-    private String fullRaw;
-
-    private static final String KEY_WIDTH_LISTENER = "errorView.widthListener";
-
     /**
      * Constructs a CellErrorView with error display and retry controls.
      */
@@ -58,6 +48,7 @@ public final class CellErrorView {
 
         errorLabel = new Label();
         errorLabel.setWrapText(false);
+        errorLabel.setMinWidth(0);
         errorLabel.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(errorLabel, Priority.ALWAYS);
         errorLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -76,20 +67,18 @@ public final class CellErrorView {
         retryButton.setGraphic(retryIcon);
         retryButton.getStyleClass().addAll("folder-btn", "retry-btn");
         retryButton.setFocusTraversable(false);
-        retryButton.setTranslateX(14);
         retryButton.setTooltip(new Tooltip(LanguageConfig.getInstance().getString("tooltip.retry")));
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Region retrySpacer = new Region();
-        retrySpacer.setMinWidth(24);
-
-        errorBox = new HBox(10, errorIcon, errorLabel, spacer, viewLogsLabel, retrySpacer, retryButton);
+        errorBox = new HBox(10, errorIcon, errorLabel, spacer, viewLogsLabel, retryButton);
         errorBox.setAlignment(Pos.CENTER_LEFT);
+        errorBox.setMinWidth(0);
         errorBox.setPadding(new Insets(0, 0, 0, 24));
 
         root.getChildren().add(errorBox);
+        root.setMinWidth(0);
         root.setMinHeight(62);
         root.setPrefHeight(62);
         root.setPadding(new Insets(8, 10, 8, 10));
@@ -113,15 +102,11 @@ public final class CellErrorView {
         String title = entry != null ? entry.getTitle() : null;
         EntryError code = entry != null ? entry.getErrorCode() : null;
         String localizedDisplay = resolveDisplayText(entry, messages);
-        fullRaw = (localizedDisplay != null && !localizedDisplay.isBlank())
+        String fullRaw = (localizedDisplay != null && !localizedDisplay.isBlank())
                 ? localizedDisplay
                 : (title != null ? title : "");
         errorTooltip.setText(fullRaw);
-        String display = shortenForCell(fullRaw, messages);
-        fullSingleLine = toSingleLine(display);
-        double currentWidth = resolveWidthPx(null);
-        int maxLen = computeErrorCharLimit(currentWidth > 0 ? currentWidth : AppConfig.WINDOW_WIDTH);
-        errorLabel.setText(ellipsize(fullSingleLine, maxLen));
+        errorLabel.setText(toSingleLine(shortenForCell(fullRaw, messages)));
         boolean isCancelled = code == EntryError.CANCELLED || looksLikeCancellation(title);
         viewLogsLabel.setText(messages.getString("cell.view_logs"));
         boolean hasFile = entry != null
@@ -148,33 +133,6 @@ public final class CellErrorView {
             if (onRetry != null)
                 onRetry.run();
         });
-    }
-
-    /**
-     * Resolves the width in pixels for the given cell.
-     * 
-     * @param cell - The cell to resolve the width for.
-     * @return The resolved width in pixels.
-     */
-    private static double resolveWidthPx(ListCell<?> cell) {
-        double w = 0;
-        if (cell != null) {
-            ListView<?> lv = cell.getListView();
-            if (lv != null) {
-                w = lv.getWidth() > 0 ? lv.getWidth() : lv.getPrefWidth();
-            }
-            Scene scene = cell.getScene();
-            if (w <= 0 && scene != null) {
-                Window win = scene.getWindow();
-                if (win != null) {
-                    w = win.getWidth();
-                }
-            }
-        }
-        if (w <= 0) {
-            w = AppConfig.WINDOW_WIDTH;
-        }
-        return w;
     }
 
     /**
@@ -269,32 +227,13 @@ public final class CellErrorView {
     public void updateForCell(ListCell<?> cell) {
         if (cell == null)
             return;
-        if (!cell.getProperties().containsKey(KEY_WIDTH_LISTENER)) {
-            ChangeListener<Number> l = (obs, o, n) -> updateForWidth(resolveWidthPx(cell));
-            cell.getProperties().put(KEY_WIDTH_LISTENER, l);
-            cell.widthProperty().addListener(l);
-        }
-
-        updateForWidth(resolveWidthPx(cell));
-    }
-
-    /**
-     * Computes the character limit for error message display.
-     *
-     * @param widthPx - Available width in pixels
-     * @return Character limit used for cell display
-     */
-    private static int computeErrorCharLimit(double widthPx) {
-        int estimatedChars = (int) ((widthPx - 200) / 7.5);
-        return Math.max(15, estimatedChars);
+        root.prefWidthProperty().bind(cell.widthProperty());
     }
 
     /**
      * Clears the error view, resetting all labels and buttons.
      */
     public void clear() {
-        fullSingleLine = null;
-        fullRaw = null;
         errorLabel.setText("");
         errorTooltip.setText("");
         viewLogsLabel.setVisible(false);
@@ -322,18 +261,6 @@ public final class CellErrorView {
     }
 
     /**
-     * Updates the error message display based on the given width.
-     * 
-     * @param widthPx - Available width in pixels.
-     */
-    public void updateForWidth(double widthPx) {
-        if (fullSingleLine == null)
-            return;
-        int maxLen = computeErrorCharLimit(widthPx);
-        errorLabel.setText(ellipsize(fullSingleLine, maxLen));
-    }
-
-    /**
      * Converts multi-line text to a single line.
      * 
      * @param text - The input text to convert.
@@ -345,24 +272,6 @@ public final class CellErrorView {
                 .replace('\r', ' ')
                 .replaceAll("\\s+", " ")
                 .trim();
-    }
-
-    /**
-     * Truncates the given text to fit within the specified maximum length, adding
-     * "..." if needed.
-     * 
-     * @param text   - The text to truncate.
-     * @param maxLen - The maximum allowed length of the text.
-     * @return The truncated text if it exceeds maxLen, otherwise the original text.
-     */
-    private static String ellipsize(String text, int maxLen) {
-        if (text == null)
-            return "";
-        if (maxLen <= 0 || text.length() <= maxLen)
-            return text;
-        int cutLen = Math.max(0, maxLen - 3);
-        String cut = text.substring(0, cutLen).trim();
-        return cut + "...";
     }
 
     /**
