@@ -1,0 +1,43 @@
+name: Test Windows package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Run tests
+        run: mvn --batch-mode test
+      - name: Build Windows installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in src/main/resources/bin/linux src/main/resources/bin/macos src/main/resources/bin/win/arm64; do
+            rm -r "$dir"
+          done
+          mvn --batch-mode versions:set -DnewVersion=1.0.0 -DgenerateBackupPoms=false
+          mvn --batch-mode clean package -DskipTests
+          mkdir -p package-input dist
+          cp target/natmp3-1.0.0.jar package-input/natmp3.jar
+          jpackage --type msi --name NatMP3-Test --app-version 1.0.0 --vendor NatMP3 \
+            --input package-input --main-jar natmp3.jar --main-class org.natmp3.Launcher \
+            --icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut \
+            --win-upgrade-uuid 0fe4fe0d-15bf-49d5-bec3-8e571c3cfdb0 --dest dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NatMP3-windows-test
+          path: dist/*.msi
+          if-no-files-found: error
+          retention-days: 7
