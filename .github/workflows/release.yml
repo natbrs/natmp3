@@ -24,6 +24,11 @@ jobs:
             os: linux
             arch: x86_64
             type: deb
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+            os: linux
+            arch: aarch64
+            type: deb
           - runner: macos-15-intel
             platform: macos-x64
             os: macos
@@ -59,7 +64,7 @@ jobs:
         run: mvn --batch-mode test
       - name: Install Linux packaging tools
         if: matrix.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot
+        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm tar gzip
       - name: Keep target platform binaries
         shell: bash
         env:
@@ -84,15 +89,27 @@ jobs:
           mvn --batch-mode clean package -DskipTests
           mkdir -p package-input dist
           cp "target/natmp3-$VERSION.jar" package-input/natmp3.jar
-          args=(--type "$PACKAGE_TYPE" --name NatMP3 --app-version "$INSTALLER_VERSION"
-                --vendor NatMP3 --input package-input --main-jar natmp3.jar
-                --main-class org.natmp3.Launcher --dest dist)
-          if [[ "$PACKAGE_TYPE" == msi ]]; then
-            args+=(--icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut --win-dir-chooser
-                   --win-upgrade-uuid 731be98d-5b54-4b54-b138-e03e8c1961fd)
+          if [[ "$PLATFORM" == linux-* ]]; then
+            jpackage --type app-image --name NatMP3 --app-version "$INSTALLER_VERSION" \
+              --vendor NatMP3 --input package-input --main-jar natmp3.jar \
+              --main-class org.natmp3.Launcher --dest image
+            tar -C image -czf "dist/NatMP3-$ASSET_VERSION-$PLATFORM.tar.gz" NatMP3
+            for package_type in deb rpm; do
+              jpackage --type "$package_type" --name NatMP3 --app-version "$INSTALLER_VERSION" \
+                --vendor NatMP3 --app-image image/NatMP3 --dest dist
+              PACKAGE_TYPE="$package_type" python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
+            done
+          else
+            args=(--type "$PACKAGE_TYPE" --name NatMP3 --app-version "$INSTALLER_VERSION"
+                  --vendor NatMP3 --input package-input --main-jar natmp3.jar
+                  --main-class org.natmp3.Launcher --dest dist)
+            if [[ "$PACKAGE_TYPE" == msi ]]; then
+              args+=(--icon src/main/resources/img/icons/natmp3.ico --win-menu --win-shortcut --win-dir-chooser
+                     --win-upgrade-uuid 731be98d-5b54-4b54-b138-e03e8c1961fd)
+            fi
+            jpackage "${args[@]}"
+            python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
           fi
-          jpackage "${args[@]}"
-          python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
@@ -106,6 +123,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -123,23 +141,27 @@ jobs:
           version = tag[1:]
           asset_version = version.replace("+", "_")
           root = pathlib.Path("packages")
-          platforms = {"windows-x64": "msi", "linux-x64": "deb", "macos-x64": "dmg", "macos-arm64": "dmg"}
+          platforms = {"windows-x64": ("msi",), "linux-x64": ("deb", "rpm", "tar.gz"),
+                       "linux-arm64": ("deb", "rpm", "tar.gz"),
+                       "macos-x64": ("dmg",), "macos-arm64": ("dmg",)}
           assets = {}
-          for platform, extension in platforms.items():
-              name = f"NatMP3-{asset_version}-{platform}.{extension}"
-              path = root / name
-              digest = hashlib.sha256()
-              with path.open("rb") as stream:
-                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                      digest.update(chunk)
-              size = path.stat().st_size
-              if size == 0:
-                  raise ValueError(f"Empty package: {name}")
-              assets[platform] = {"url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}",
-                                  "size": size, "sha256": digest.hexdigest()}
+          for platform, extensions in platforms.items():
+              for extension in extensions:
+                  name = f"NatMP3-{asset_version}-{platform}.{extension}"
+                  path = root / name
+                  digest = hashlib.sha256()
+                  with path.open("rb") as stream:
+                      for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                          digest.update(chunk)
+                  size = path.stat().st_size
+                  if size == 0 or size > 2 * 1024 * 1024 * 1024:
+                      raise ValueError(f"Invalid package size: {name}")
+                  key = f"{platform}-{extension}" if extension in ("rpm", "tar.gz") else platform
+                  assets[key] = {"url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}",
+                                 "size": size, "sha256": digest.hexdigest()}
           (root / "latest.json").write_text(json.dumps({"version": version, "assets": assets}, indent=2) + "\n", encoding="utf-8")
           PY
-          release_args=(--draft --title "$GITHUB_REF_NAME" --generate-notes)
+          release_args=(--draft --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md)
           version_without_metadata="${GITHUB_REF_NAME%%+*}"
           if [[ "$version_without_metadata" == *-* ]]; then
             release_args+=(--prerelease)
