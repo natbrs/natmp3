@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.services.preferences.PreferencesService;
+import org.natmp3.view.utils.DialogUtils;
 import org.natmp3.view.utils.OsActions;
 
 import java.util.ResourceBundle;
@@ -191,7 +192,7 @@ public class MenuBarBuilder {
 
         about.setTitle(messages.getString("dialog.about.title"));
         about.setHeaderText(messages.getString("dialog.about.header"));
-        about.setContentText(messages.getString("dialog.about.content"));
+        about.setContentText(DialogUtils.aboutContent(messages));
 
         about.initOwner(primaryStage);
         if (centerDialogFunction != null) {
