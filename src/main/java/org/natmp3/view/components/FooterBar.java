@@ -240,7 +240,7 @@ public class FooterBar {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle(msg(messages, "dialog.about.title", "About"));
         alert.setHeaderText(msg(messages, "dialog.about.header", "NatMP3"));
-        alert.setContentText(msg(messages, "dialog.about.content", "NatMP3 - Multimedia Converter"));
+        alert.setContentText(DialogUtils.aboutContent(messages));
         if (primaryStage != null) {
             alert.initOwner(primaryStage);
         }

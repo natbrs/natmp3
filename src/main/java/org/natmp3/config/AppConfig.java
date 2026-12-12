@@ -14,6 +14,13 @@ public class AppConfig {
     public static final String TRAY_ICON_PATH = "/img/icons/natmp3_tray.ico";
 
     /**
+     * Returns the full version from the packaged application JAR, if available.
+     */
+    public static String getAppVersion() {
+        return AppConfig.class.getPackage().getImplementationVersion();
+    }
+
+    /**
      * Array of CSS file paths to be applied to the application scene.
      */
     public static final String[] CSS_FILES = {

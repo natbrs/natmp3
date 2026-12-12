@@ -20,6 +20,7 @@ import org.natmp3.view.orchestrators.ViewComponent;
 import org.natmp3.view.utils.AppIconProvider;
 import org.natmp3.view.utils.AppInitial;
 import org.natmp3.view.utils.ConversionNotifications;
+import org.natmp3.view.utils.DialogUtils;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -364,9 +365,7 @@ public class MainView extends Application {
         alert.setHeaderText(messages.containsKey("dialog.about.header")
                 ? messages.getString("dialog.about.header")
                 : "NatMP3");
-        alert.setContentText(messages.containsKey("dialog.about.content")
-                ? messages.getString("dialog.about.content")
-                : "NatMP3 - Multimedia Converter");
+        alert.setContentText(DialogUtils.aboutContent(messages));
         Stage owner = mainScene != null && mainScene.getWindow() instanceof Stage s
                 ? s
                 : (Stage) inputArea.getConvertButton().getScene().getWindow();

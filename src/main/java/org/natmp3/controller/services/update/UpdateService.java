@@ -29,6 +29,7 @@ import java.util.function.Function;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.natmp3.config.AppConfig;
 import org.natmp3.config.UserDirs;
 
 /**
@@ -98,7 +99,7 @@ public final class UpdateService {
      * @throws InterruptedException if the operation is interrupted
      */
     public Optional<Release> check() throws IOException, InterruptedException {
-        return check(UpdateService.class.getPackage().getImplementationVersion());
+        return check(AppConfig.getAppVersion());
     }
 
     /**
@@ -113,7 +114,7 @@ public final class UpdateService {
      */
     public boolean requiresWindowsUninstall(Release release) throws IOException {
         return UserDirs.isWindows() && sameInstallerVersion(
-                UpdateService.class.getPackage().getImplementationVersion(), release.version());
+                AppConfig.getAppVersion(), release.version());
     }
 
     /**

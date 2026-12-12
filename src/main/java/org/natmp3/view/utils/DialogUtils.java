@@ -1,7 +1,9 @@
 package org.natmp3.view.utils;
 
 import java.util.Optional;
+import java.util.ResourceBundle;
 
+import org.natmp3.config.AppConfig;
 import org.natmp3.controller.services.preferences.PreferencesService;
 
 import javafx.application.Platform;
@@ -25,6 +27,25 @@ public final class DialogUtils {
      * Private constructor to prevent instantiation of this utility class.
      */
     private DialogUtils() {
+    }
+
+    /**
+     * Returns the content for the "About" dialog, including the application
+     * version.
+     * 
+     * @param messages - The resource bundle containing localized messages
+     * @return The content for the "About" dialog with the application version
+     *         included.
+     */
+    public static String aboutContent(ResourceBundle messages) {
+        return aboutContent(messages, AppConfig.getAppVersion());
+    }
+
+    static String aboutContent(ResourceBundle messages, String version) {
+        String displayVersion = version == null || version.isBlank()
+                ? messages.getString("dialog.about.version_unknown")
+                : version;
+        return messages.getString("dialog.about.content").replace("{version}", displayVersion);
     }
 
     /**
@@ -126,7 +147,8 @@ public final class DialogUtils {
     }
 
     /**
-     * Constrains the given context menu to the bounds of the specified owner window.
+     * Constrains the given context menu to the bounds of the specified owner
+     * window.
      * 
      * @param rootMenu
      * @param ownerWindow
@@ -153,7 +175,8 @@ public final class DialogUtils {
     }
 
     /**
-     * Checks if the given popup window is a descendant of the specified root context menu or owner window.
+     * Checks if the given popup window is a descendant of the specified root
+     * context menu or owner window.
      * 
      * @param popup       - The popup window to check
      * @param rootMenu    - The root context menu
@@ -172,7 +195,8 @@ public final class DialogUtils {
     }
 
     /**
-     * Attaches listeners to the context menu to ensure it stays within the bounds of the owner window.
+     * Attaches listeners to the context menu to ensure it stays within the bounds
+     * of the owner window.
      * 
      * @param menu        - The context menu to constrain
      * @param ownerWindow - The owner window
