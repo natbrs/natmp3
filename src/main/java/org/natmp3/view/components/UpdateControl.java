@@ -10,6 +10,7 @@ import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.preferences.UpdateMode;
 import org.natmp3.controller.services.update.UpdateService;
 import org.natmp3.controller.services.update.UpdateService.Release;
+import org.natmp3.view.utils.DialogUtils;
 
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
@@ -193,6 +194,7 @@ public final class UpdateControl extends HBox {
         alert.setTitle(LanguageConfig.getInstance().getString(key));
         alert.setHeaderText(null);
         alert.setContentText(body);
+        DialogUtils.applyTheme(alert);
         alert.show();
     }
 

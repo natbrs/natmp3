@@ -4,7 +4,6 @@ import java.util.Optional;
 import java.util.ResourceBundle;
 
 import org.natmp3.config.AppConfig;
-import org.natmp3.controller.services.preferences.PreferencesService;
 
 import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
@@ -117,32 +116,18 @@ public final class DialogUtils {
      *              applied.
      */
     public static void applyTheme(Scene scene) {
-        if (scene == null)
-            return;
-        try {
-            PreferencesService prefsService = new PreferencesService();
-            scene.getStylesheets().removeIf(url -> url.contains("dark-theme.css"));
-
-            if ("dark".equalsIgnoreCase(prefsService.getAppTheme())) {
-                var darkCssUrl = DialogUtils.class.getResource("/styles/dark-theme.css");
-                if (darkCssUrl != null) {
-                    scene.getStylesheets().add(darkCssUrl.toExternalForm());
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        ThemeManager.getInstance().applyTo(scene);
     }
 
     /**
-     * Applies the current application theme to the given alert's scene, if
-     * available.
+     * Applies the current application theme to the given alert.
      * 
      * @param alert - The alert whose scene should have the current application
      *              theme applied.
      */
     public static void applyTheme(Alert alert) {
         if (alert != null && alert.getDialogPane() != null) {
-            applyTheme(alert.getDialogPane().getScene());
+            ThemeManager.getInstance().applyToDialog(alert.getDialogPane());
         }
     }
 

@@ -21,6 +21,7 @@ import org.natmp3.view.utils.AppIconProvider;
 import org.natmp3.view.utils.AppInitial;
 import org.natmp3.view.utils.ConversionNotifications;
 import org.natmp3.view.utils.DialogUtils;
+import org.natmp3.view.utils.ThemeManager;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -122,7 +123,8 @@ public class MainView extends Application {
 
         if (preferencesService != null) {
             String savedTheme = preferencesService.getAppTheme();
-            applyTheme(savedTheme);
+            ThemeManager.getInstance().start(savedTheme);
+            ThemeManager.getInstance().applyTo(mainScene);
         }
 
         primaryStage.setScene(scene);
@@ -301,16 +303,7 @@ public class MainView extends Application {
      * @param themeCode - "system", "dark" ou "light"
      */
     public void applyTheme(String themeCode) {
-        if (mainScene == null)
-            return;
-        mainScene.getStylesheets().removeIf(url -> url.contains("dark-theme.css"));
-
-        if ("dark".equalsIgnoreCase(themeCode)) {
-            var darkCssUrl = getClass().getResource("/styles/dark-theme.css");
-            if (darkCssUrl != null) {
-                mainScene.getStylesheets().add(darkCssUrl.toExternalForm());
-            }
-        }
+        ThemeManager.getInstance().setMode(themeCode);
     }
 
     /**
