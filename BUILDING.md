@@ -49,7 +49,7 @@ git lfs install
 ### Run & Test
 
 ```powershell
-git clone [https://github.com/](https://github.com/)<seu-usuario>/natmp3.git
+git clone [https://github.com/natbrs/natmp3.git](https://github.com/natbrs/natmp3.git)
 cd natmp3
 git lfs pull
 mvn clean compile exec:java
@@ -70,6 +70,8 @@ Using Homebrew:
 brew install openjdk@17 maven git-lfs
 ```
 
+> **Note:** Homebrew installs `openjdk@17` as keg-only. If `java -version` does not report Java 17, add it to your `PATH` or set `JAVA_HOME` (for example: `export PATH="$(brew --prefix openjdk@17)/bin:$PATH"`).
+
 ### Verify Installation
 
 ```bash
@@ -81,7 +83,7 @@ git lfs install
 ### Run & Test
 
 ```bash
-git clone [https://github.com/](https://github.com/)<seu-usuario>/natmp3.git
+git clone [https://github.com/natbrs/natmp3.git](https://github.com/natbrs/natmp3.git)
 cd natmp3
 git lfs pull
 mvn clean compile exec:java
@@ -110,7 +112,7 @@ java -version
 mvn -version
 git lfs install
 
-git clone [https://github.com/](https://github.com/)<user>/natmp3.git
+git clone [https://github.com/natbrs/natmp3.git](https://github.com/natbrs/natmp3.git)
 cd natmp3
 git lfs pull
 mvn clean compile exec:java
