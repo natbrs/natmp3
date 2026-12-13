@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * Detects the system theme (light or dark) for macOS, Windows, and Linux.
+ * 
  * - Supports GNOME and KDE desktops on Linux.
  * - Uses system commands to query the current theme setting.
  * - Throws IOException if the theme cannot be determined.

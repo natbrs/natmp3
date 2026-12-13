@@ -4,6 +4,7 @@ import org.natmp3.config.AppConfig;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.controller.ConverterController;
 import org.natmp3.controller.models.ConversionEntry;
+import org.natmp3.controller.services.lifecycle.SingleInstanceGuard;
 import org.natmp3.controller.services.preferences.AuthVerificationService;
 import org.natmp3.controller.services.preferences.PreferencesService;
 import org.natmp3.controller.services.validation.CookiesFileService;
@@ -39,7 +40,10 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.scene.Node;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,6 +64,9 @@ public class MainView extends Application {
     private ToolPathService toolPathService;
     private PreferencesService preferencesService;
     private Scene mainScene;
+    private SingleInstanceGuard instanceGuard;
+    private boolean alreadyRunning;
+    private boolean instanceLockFailed;
     private static final long SESSION_CHECK_INTERVAL_SECONDS = 60;
     private static final long FOCUS_RECHECK_MIN_MILLIS = TimeUnit.SECONDS.toMillis(15);
     private static final int FAILURES_BEFORE_UNLINK = 2;
@@ -78,12 +85,74 @@ public class MainView extends Application {
     });
 
     /**
+     * Initializes the application and sets up the single instance guard.
+     */
+    @Override
+    public void init() {
+        try {
+            Path directory = SingleInstanceGuard.userDirectory();
+            Optional<SingleInstanceGuard> acquired = SingleInstanceGuard.acquire(directory);
+            if (acquired.isEmpty()) {
+                alreadyRunning = true;
+                requestExistingInstanceActivation(directory);
+                return;
+            }
+            instanceGuard = acquired.get();
+            try {
+                instanceGuard.startActivation(directory);
+            } catch (IOException | SecurityException e) {
+                System.err.println("[SingleInstance] Activation service unavailable: " + e.getMessage());
+            }
+        } catch (IOException | SecurityException e) {
+            instanceLockFailed = true;
+            System.err.println("[SingleInstance] Could not establish lock: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Requests activation of an existing instance of the application.
+     *
+     * @param directory - The directory to use for the signal file
+     */
+    private void requestExistingInstanceActivation(Path directory) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            try {
+                SingleInstanceGuard.requestActivation(directory);
+                return;
+            } catch (IOException | SecurityException e) {
+                if (attempt == 4) {
+                    System.err.println("[SingleInstance] Could not focus existing instance: " + e.getMessage());
+                    return;
+                }
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    System.err.println("[SingleInstance] Activation request interrupted");
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
      * Start the application
      * 
      * @param primaryStage - The primary stage for this application
      */
     @Override
     public void start(Stage primaryStage) {
+        if (alreadyRunning || instanceLockFailed) {
+            LanguageConfig.getInstance().setLanguage(new PreferencesService().getAppLanguage());
+            Alert alert = new Alert(alreadyRunning ? Alert.AlertType.WARNING : Alert.AlertType.ERROR);
+            alert.setTitle(LanguageConfig.getInstance().getString("instance.title"));
+            alert.setHeaderText(null);
+            alert.setContentText(LanguageConfig.getInstance().getString(
+                    alreadyRunning ? "instance.already_running" : "instance.lock_error"));
+            alert.showAndWait();
+            Platform.exit();
+            return;
+        }
         AppInitial.initialize(primaryStage);
         AppIconProvider.apply(primaryStage);
         AppIconProvider.installOnAllWindows();
@@ -146,6 +215,13 @@ public class MainView extends Application {
         AuthDialog.setAuthSettingsCallback(platform -> Platform.runLater(() -> openPreferencesAuth(platform)));
 
         primaryStage.show();
+        instanceGuard.setActivationHandler(() -> Platform.runLater(() -> {
+            if (!primaryStage.isShowing())
+                primaryStage.show();
+            primaryStage.setIconified(false);
+            primaryStage.toFront();
+            primaryStage.requestFocus();
+        }));
         primaryStage.setMinWidth(primaryStage.getWidth());
         primaryStage.setMinHeight(primaryStage.getHeight());
 
@@ -155,8 +231,25 @@ public class MainView extends Application {
             if (preferencesService != null && preferencesService.isFirstRunAuthSetupRequired()) {
                 showInitialAuthPrompt(primaryStage);
             }
+
             startPeriodicSessionVerification(primaryStage);
         });
+    }
+
+    /**
+     * Stops the application and releases resources, including the single instance
+     * guard.
+     */
+    @Override
+    public void stop() {
+        sessionCheckScheduler.shutdownNow();
+        if (instanceGuard != null) {
+            try {
+                instanceGuard.close();
+            } catch (IOException e) {
+                System.err.println("[SingleInstance] Could not release lock: " + e.getMessage());
+            }
+        }
     }
 
     /**
