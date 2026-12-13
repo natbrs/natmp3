@@ -31,7 +31,8 @@ import javafx.stage.WindowEvent;
 public class TrayLifecycleTest {
 
     /**
-     * Tests that the application hides only after the tray is ready and keeps JavaFX alive.
+     * Tests that the application hides only after the tray is ready and keeps
+     * JavaFX alive.
      * 
      * @throws Exception if an error occurs during the test
      */
@@ -42,7 +43,8 @@ public class TrayLifecycleTest {
     }
 
     /**
-     * Tests that the application keeps the window open if the system tray is unavailable.
+     * Tests that the application keeps the window open if the system tray is
+     * unavailable.
      *
      * @throws Exception if an error occurs during the test
      */
@@ -53,7 +55,8 @@ public class TrayLifecycleTest {
     }
 
     /**
-     * Tests that the application reports an unsupported tray in a headless environment.
+     * Tests that the application reports an unsupported tray in a headless
+     * environment.
      *
      * @throws Exception if an error occurs during the test
      */
@@ -122,7 +125,8 @@ public class TrayLifecycleTest {
      */
     public static void main(String[] args) throws Exception {
         if ("headless".equals(args[0])) {
-            if (SystemTrayManager.initTray(null, () -> { })) {
+            if (SystemTrayManager.initTray(null, () -> {
+            })) {
                 throw new AssertionError("A headless system cannot provide a tray");
             }
             return;
@@ -158,7 +162,8 @@ public class TrayLifecycleTest {
                             windows.stream().filter(window -> window != stage).forEach(Window::hide);
                         }
                     });
-                    AppInitial.minimizeToTray(stage, () -> { });
+                    AppInitial.minimizeToTray(stage, () -> {
+                    });
                     if (!warned.get() || !stage.isShowing()) {
                         throw new AssertionError("Missing warning or main window");
                     }
@@ -168,14 +173,17 @@ public class TrayLifecycleTest {
                 }
                 if (nativeTray) {
                     if (java.awt.SystemTray.isSupported()) {
-                        if (!SystemTrayManager.initTray(stage, () -> { })) {
+                        if (!SystemTrayManager.initTray(stage, () -> {
+                        })) {
                             throw new AssertionError("Could not initialize the supported system tray");
                         }
                         java.awt.SystemTray tray = java.awt.SystemTray.getSystemTray();
                         java.awt.TrayIcon[] icons = tray.getTrayIcons();
-                        if (icons.length != 1) throw new AssertionError("Tray icon was not added");
+                        if (icons.length != 1)
+                            throw new AssertionError("Tray icon was not added");
                         tray.remove(icons[0]);
-                        if (!SystemTrayManager.initTray(stage, () -> { }) || tray.getTrayIcons().length != 1) {
+                        if (!SystemTrayManager.initTray(stage, () -> {
+                        }) || tray.getTrayIcons().length != 1) {
                             throw new AssertionError("Removed tray icon was not recreated");
                         }
                         System.out.println("[TrayLifecycleTest] Native tray initialized.");
@@ -187,17 +195,19 @@ public class TrayLifecycleTest {
                     Platform.exit();
                     return;
                 }
-                AppInitial.setupCloseHandler(stage, () -> { }, () -> prompt ? "prompt" : "tray",
-                        ignored -> ExitPromptDialog.ExitChoice.TRAY, (window, save) ->
-                                AppInitial.minimizeToTray(window, () -> {
-                                    if (!window.isShowing()) {
-                                        throw new AssertionError("Window hidden before tray initialization");
-                                    }
-                                    return available;
-                                }, () -> warned.set(true)));
+                AppInitial.setupCloseHandler(stage, () -> {
+                }, () -> prompt ? "prompt" : "tray",
+                        ignored -> ExitPromptDialog.ExitChoice.TRAY,
+                        (window, save) -> AppInitial.minimizeToTray(window, () -> {
+                            if (!window.isShowing()) {
+                                throw new AssertionError("Window hidden before tray initialization");
+                            }
+                            return available;
+                        }, () -> warned.set(true)));
                 WindowEvent close = new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST);
                 stage.fireEvent(close);
-                if (!close.isConsumed()) throw new AssertionError("Close event was not consumed");
+                if (!close.isConsumed())
+                    throw new AssertionError("Close event was not consumed");
                 if (stage.isShowing() == available || warned.get() == available) {
                     throw new AssertionError("Unexpected window or warning state");
                 }
@@ -205,7 +215,8 @@ public class TrayLifecycleTest {
                     try {
                         if (available) {
                             stage.show();
-                            if (!stage.isShowing()) throw new AssertionError("Could not restore the window");
+                            if (!stage.isShowing())
+                                throw new AssertionError("Could not restore the window");
                         }
                     } catch (Throwable t) {
                         failure.set(t);

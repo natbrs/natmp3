@@ -52,13 +52,14 @@ public class AppInitial {
     }
 
     /**
-     * Sets up a handler to perform actions before the application closes based on the specified close behavior.
+     * Sets up a handler to perform actions before the application closes based on
+     * the specified close behavior.
      * 
-     * @param primaryStage - The main application stage
-     * @param saveAction - The action to perform before closing
+     * @param primaryStage  - The main application stage
+     * @param saveAction    - The action to perform before closing
      * @param closeBehavior - Supplier providing the close behavior setting
-     * @param prompt - Function to show the exit prompt dialog
-     * @param minimize - BiConsumer to handle minimizing to tray
+     * @param prompt        - Function to show the exit prompt dialog
+     * @param minimize      - BiConsumer to handle minimizing to tray
      */
     static void setupCloseHandler(Stage primaryStage, Runnable saveAction, Supplier<String> closeBehavior,
             Function<Stage, ExitPromptDialog.ExitChoice> prompt, BiConsumer<Stage, Runnable> minimize) {
@@ -73,7 +74,7 @@ public class AppInitial {
                 minimize.accept(primaryStage, saveAction);
 
             } else if ("prompt".equalsIgnoreCase(behavior)) {
-                event.consume(); 
+                event.consume();
                 ExitPromptDialog.ExitChoice choice = prompt.apply(primaryStage);
 
                 if (choice == ExitPromptDialog.ExitChoice.EXIT) {
@@ -94,7 +95,7 @@ public class AppInitial {
     /**
      * Minimizes the application to the system tray.
      * 
-     * @param stage - The main application stage
+     * @param stage      - The main application stage
      * @param saveAction - The action to perform before minimizing to tray
      */
     static void minimizeToTray(Stage stage, Runnable saveAction) {
@@ -103,11 +104,12 @@ public class AppInitial {
     }
 
     /**
-     * Minimizes the application to the system tray with custom initialization and unavailable handling.
+     * Minimizes the application to the system tray with custom initialization and
+     * unavailable handling.
      * 
-     * @param stage - The main application stage
+     * @param stage          - The main application stage
      * @param initializeTray - BooleanSupplier to initialize the system tray
-     * @param onUnavailable - Runnable to execute if the tray is unavailable
+     * @param onUnavailable  - Runnable to execute if the tray is unavailable
      */
     static void minimizeToTray(Stage stage, BooleanSupplier initializeTray, Runnable onUnavailable) {
         if (!initializeTray.getAsBoolean()) {

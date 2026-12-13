@@ -1,6 +1,7 @@
 package org.natmp3.view.utils;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
@@ -36,7 +37,8 @@ public final class ConversionNotifications {
     }
 
     /**
-     * Handles the result of a conversion and displays a notification if appropriate.
+     * Handles the result of a conversion and displays a notification if
+     * appropriate.
      * 
      * @param result - Conversion result to process
      */
@@ -80,8 +82,10 @@ public final class ConversionNotifications {
      * @return The resource key for the notification title
      */
     static String titleKey(ConversionResult result) {
-        if (result.playlist()) return "notification.playlist.completed";
-        if (result.cancelled() > 0) return "notification.cancelled";
+        if (result.playlist())
+            return "notification.playlist.completed";
+        if (result.cancelled() > 0)
+            return "notification.cancelled";
         return result.failed() > 0 ? "notification.failed" : "notification.completed";
     }
 
@@ -94,7 +98,8 @@ public final class ConversionNotifications {
         Thread thread = new Thread(() -> {
             try {
                 Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-                String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                String output = new String(process.getInputStream().readAllBytes(),
+                        StandardCharsets.UTF_8);
                 int exitCode = process.waitFor();
                 if (exitCode != 0) {
                     System.err.println("[ConversionNotifications] Notification failed (" + exitCode + "): " + output);
