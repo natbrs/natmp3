@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -13,7 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.Assume;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.natmp3.config.LanguageConfig;
 import org.natmp3.view.dialogs.ExitPromptDialog;
 
@@ -29,6 +32,9 @@ import javafx.stage.WindowEvent;
  * Tests for the lifecycle of the system tray integration in the application.
  */
 public class TrayLifecycleTest {
+
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     /**
      * Tests that the application hides only after the tray is ready and keeps
@@ -100,10 +106,16 @@ public class TrayLifecycleTest {
         boolean headlessAwt = "headless".equals(scenario) || "no-tray-dialog".equals(scenario);
         ProcessBuilder builder = new ProcessBuilder(java, "-Djava.awt.headless=" + headlessAwt,
                 "-cp", System.getProperty("java.class.path"), getClass().getName(), scenario);
-        Process process = builder.redirectErrorStream(true).start();
+        Path log = temporaryFolder.newFile("tray-" + scenario + ".log").toPath();
+        Process process = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
-            assertTrue("Tray lifecycle process timed out", process.waitFor(20, TimeUnit.SECONDS));
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            boolean exited = process.waitFor(20, TimeUnit.SECONDS);
+            if (!exited) {
+                process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
+            }
+            String output = Files.readString(log, StandardCharsets.UTF_8);
+            assertTrue("Tray lifecycle process timed out (" + scenario + "):\n" + output, exited);
             assertEquals(output, 0, process.exitValue());
             if ("native".equals(scenario)) {
                 Assume.assumeFalse(output.contains("Native tray not available"));
@@ -124,6 +136,16 @@ public class TrayLifecycleTest {
      * @throws Exception if an error occurs during the test
      */
     public static void main(String[] args) throws Exception {
+        try {
+            runScenario(args);
+            System.exit(0);
+        } catch (Throwable t) {
+            t.printStackTrace();
+            System.exit(1);
+        }
+    }
+
+    private static void runScenario(String[] args) throws Exception {
         if ("headless".equals(args[0])) {
             if (SystemTrayManager.initTray(null, () -> {
             })) {
@@ -172,7 +194,9 @@ public class TrayLifecycleTest {
                     return;
                 }
                 if (nativeTray) {
+                    System.out.println("[TrayLifecycleTest] Checking native tray support.");
                     if (java.awt.SystemTray.isSupported()) {
+                        System.out.println("[TrayLifecycleTest] Initializing native tray.");
                         if (!SystemTrayManager.initTray(stage, () -> {
                         })) {
                             throw new AssertionError("Could not initialize the supported system tray");
@@ -181,6 +205,7 @@ public class TrayLifecycleTest {
                         java.awt.TrayIcon[] icons = tray.getTrayIcons();
                         if (icons.length != 1)
                             throw new AssertionError("Tray icon was not added");
+                        System.out.println("[TrayLifecycleTest] Recreating native tray icon.");
                         tray.remove(icons[0]);
                         if (!SystemTrayManager.initTray(stage, () -> {
                         }) || tray.getTrayIcons().length != 1) {
@@ -190,7 +215,9 @@ public class TrayLifecycleTest {
                     } else {
                         System.out.println("[TrayLifecycleTest] Native tray not available in this session.");
                     }
+                    System.out.println("[TrayLifecycleTest] Removing native tray.");
                     SystemTrayManager.removeTray();
+                    System.out.println("[TrayLifecycleTest] Native tray scenario completed.");
                     finished.countDown();
                     Platform.exit();
                     return;
@@ -232,7 +259,13 @@ public class TrayLifecycleTest {
             }
         }));
         if (!finished.await(15, TimeUnit.SECONDS)) {
-            throw new AssertionError("JavaFX exited before the window could be restored");
+            Thread.getAllStackTraces().forEach((thread, stack) -> {
+                System.err.println("Thread: " + thread.getName() + " (" + thread.getState() + ")");
+                for (StackTraceElement element : stack) {
+                    System.err.println("\tat " + element);
+                }
+            });
+            throw new AssertionError("JavaFX scenario timed out: " + args[0]);
         }
         if (failure.get() != null) {
             throw new AssertionError("Tray lifecycle failed", failure.get());
