@@ -205,21 +205,33 @@ public class TrayLifecycleTest {
                         java.awt.TrayIcon[] icons = tray.getTrayIcons();
                         if (icons.length != 1)
                             throw new AssertionError("Tray icon was not added");
-                        System.out.println("[TrayLifecycleTest] Recreating native tray icon.");
-                        tray.remove(icons[0]);
-                        if (!SystemTrayManager.initTray(stage, () -> {
-                        }) || tray.getTrayIcons().length != 1) {
-                            throw new AssertionError("Removed tray icon was not recreated");
-                        }
-                        System.out.println("[TrayLifecycleTest] Native tray initialized.");
+                        // macOS tray removal may need the JavaFX thread to service native events.
+                        Thread trayTest = new Thread(() -> {
+                            try {
+                                System.out.println("[TrayLifecycleTest] Recreating native tray icon.");
+                                tray.remove(icons[0]);
+                                if (!SystemTrayManager.initTray(stage, () -> {
+                                }) || tray.getTrayIcons().length != 1) {
+                                    throw new AssertionError("Removed tray icon was not recreated");
+                                }
+                                System.out.println("[TrayLifecycleTest] Native tray initialized.");
+                                System.out.println("[TrayLifecycleTest] Removing native tray.");
+                                SystemTrayManager.removeTray();
+                                System.out.println("[TrayLifecycleTest] Native tray scenario completed.");
+                            } catch (Throwable t) {
+                                failure.set(t);
+                            } finally {
+                                finished.countDown();
+                                Platform.runLater(Platform::exit);
+                            }
+                        }, "native-tray-test");
+                        trayTest.setDaemon(true);
+                        trayTest.start();
                     } else {
                         System.out.println("[TrayLifecycleTest] Native tray not available in this session.");
+                        finished.countDown();
+                        Platform.exit();
                     }
-                    System.out.println("[TrayLifecycleTest] Removing native tray.");
-                    SystemTrayManager.removeTray();
-                    System.out.println("[TrayLifecycleTest] Native tray scenario completed.");
-                    finished.countDown();
-                    Platform.exit();
                     return;
                 }
                 AppInitial.setupCloseHandler(stage, () -> {

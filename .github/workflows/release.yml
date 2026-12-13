@@ -8,8 +8,41 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/release-version.sh "$GITHUB_REF_NAME"
+          existing_tags="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$GITHUB_REF_NAME" <<< "$existing_tags"; then
+            echo "::error::A release or draft already exists for $GITHUB_REF_NAME. Inspect it before using a new tag."
+            exit 1
+          fi
+          release_args=(--draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md)
+          version_without_metadata="${GITHUB_REF_NAME%%+*}"
+          if [[ "$version_without_metadata" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${release_args[@]}"
+
   build:
+    needs: prepare
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -131,12 +164,24 @@ jobs:
             jpackage "${args[@]}"
             python -c "import glob,os,shutil; a=glob.glob('dist/*.'+os.environ['PACKAGE_TYPE']); assert len(a)==1,a; shutil.move(a[0], 'dist/NatMP3-'+os.environ['ASSET_VERSION']+'-'+os.environ['PLATFORM']+'.'+os.environ['PACKAGE_TYPE'])"
           fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.platform }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 7
+      - name: Upload packages to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft')" != true ]]; then
+            echo "::error::Release is no longer a draft."
+            exit 1
+          fi
+          shopt -s nullglob
+          packages=(dist/*)
+          if (( ${#packages[@]} == 0 )); then
+            echo "::error::No packages were produced."
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${packages[@]}"
 
   publish:
     needs: build
@@ -144,18 +189,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: packages
-          merge-multiple: true
-      - name: Create manifest and draft release
+      - name: Verify packages and publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft')" != true ]]; then
+            echo "::error::Release is no longer a draft."
+            exit 1
+          fi
+          mkdir -p packages
+          gh release download "$GITHUB_REF_NAME" --dir packages
           python3 - <<'PY'
           import hashlib, json, os, pathlib
           tag = os.environ["GITHUB_REF_NAME"]
@@ -182,10 +228,5 @@ jobs:
                                  "size": size, "sha256": digest.hexdigest()}
           (root / "latest.json").write_text(json.dumps({"version": version, "assets": assets}, indent=2) + "\n", encoding="utf-8")
           PY
-          release_args=(--draft --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md)
-          version_without_metadata="${GITHUB_REF_NAME%%+*}"
-          if [[ "$version_without_metadata" == *-* ]]; then
-            release_args+=(--prerelease)
-          fi
-          gh release create "$GITHUB_REF_NAME" packages/* "${release_args[@]}"
+          gh release upload "$GITHUB_REF_NAME" packages/latest.json
           gh release edit "$GITHUB_REF_NAME" --draft=false
