@@ -1,58 +1,47 @@
-# NatMP3
+<h1><img src="src/main/resources/img/icons/natmp3.png" alt="NatMP3 icon" width="44" height="44" style="vertical-align: middle;"> <span style="position: relative; top: 4px;">NatMP3</span></h1>
 
-A simple multimedia conversion application that uses yt-dlp and FFmpeg to easily download and convert streaming audio and video to various formats, eliminating the need for command-line tools.
+A multimedia conversion application built with Java and JavaFX that uses `yt-dlp` and `FFmpeg` to download and convert audio and video without needing command-line tools.
 
-## Features 
-- **Simple Conversion:** Just paste a link and get your file.
-- **Edit Metadata:** You can edit the audio metadata (Title, Artist, Album, etc.) and customize the cover art.
-- **Playlist Compatible:** Option to convert a single track or the entire playlist.
-- **Platform Support:** It supports YouTube, TikTok, Vimeo, SoundCloud, Instagram, Facebook, and Twitter.
-- **Multi-language:** It supports English, Portuguese, Spanish, French, Russian, Chinese, Japanese, and German.
+> **Beta Notice (`v1.0.0-beta.1`):** This project is currently in beta testing. Features and packaging may change, and you may encounter bugs or occasional interruptions.
 
-## Specifications
-| Tool / Dependency | Purpose |
-| :--- | :--- |
-| **Java 17** | Core Runtime |
-| **JavaFX 17** (Controls & FXML) | User Interface |
-| **yt-dlp** | Core Downloader |
-| **FFmpeg** | Audio/Video Converter |
-| **Kordamp Ikonli** | FontAwesome 5 Icons Pack |
-| **org.json** | Data Parsing |
-| **SLF4J** | Logging Facade |
-| **Maven** | Build & Dependency Manager |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/img/natmp3_window_light.png" alt="NatMP3 Light Theme" width="100%">
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/img/natmp3_window_dark.png" alt="NatMP3 Dark Theme" width="100%">
+    </td>
+  </tr>
+</table>
 
+## Features
 
-## Building
+- **Simple Conversion:** Paste a link and convert audio or video directly.
+- **Metadata & Cover Art:** Edit tags (Title, Artist, Album, etc.) and customize cover artwork.
+- **Playlist Support:** Convert a single item or an entire playlist.
+- **Supported Platforms:** YouTube, TikTok, Vimeo, SoundCloud, Instagram, Facebook, and Twitter.
+- **Multi-language:** English, Portuguese, Spanish, French, Russian, Chinese, Japanese, and German.
 
-To compile or develop, you will need to configure these tools in your environment:
+## Download
 
-### Dependencies:
+Prebuilt packages for Windows, macOS, and Linux are available on the [Releases](../../releases) page:
 
-### 1. Java JDK 17
-The app runs on Java 17. 
-- **Get it:** Download it from [Oracle](https://www.oracle.com/java/technologies/downloads/).
-- **Verify:** Open your terminal and run `java -version` (It should say `17.x`).
+- **Windows:** `.msi`
+- **macOS:** `.dmg`
+- **Linux:** `.deb`, `.rpm`, and portable `.tar.gz` *(run `./install-shortcut.sh` inside the extracted folder to create a desktop menu shortcut)*
 
-### 2. Maven
-Manages project dependencies and compiles the application.
+## Building & Running
 
-- **Get it:** Download it from [Apache Maven](https://maven.apache.org/download.cgi) or install via package manager (`brew install maven` on Mac or `choco install maven` on Windows).
-- **Verify:** Run `mvn -version` in your terminal.
+Detailed setup instructions and build steps are available in [BUILDING.md](BUILDING.md).
 
-### 3. yt-dlp & FFmpeg
-The application needs these two dependencies for conversions:
-- **Get yt-dlp:** Download it from [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases).
-- **Get FFmpeg:** Download the builds from [FFmpeg site](https://ffmpeg.org/download.html).
-
-### Build and Run:
-
-Clone the repository and run the following command:
+Quick run from source (requires Java 17, Maven, and Git LFS):
 
 ```bash
-cd natmp3
 mvn clean compile exec:java
 ```
-## Project Status
-**Note:** Remember that this project is currently under active development. There are no pre-compiled binaries or standalone installers available yet. For now, I will only have the development environment for testing and execution.
 
-**Warning:** The application is still in the testing phase; there is no guarantee that everything will work perfectly. You may encounter occasional bugs or interruptions.
+## Notes & Limitations
+
+- Some downloads/conversions may require platform authentication or cookies depending on media restrictions.
+- System tray integration on Linux depends on your desktop environment supporting a tray host or extension.
