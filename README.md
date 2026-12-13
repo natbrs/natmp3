@@ -21,6 +21,7 @@ A multimedia conversion application built with Java and JavaFX that uses `yt-dlp
 
 Prebuilt packages for Windows, macOS, and Linux are available on the [Releases](../../releases) page:
 
+> **Note:** The current release (`v1.0.0-beta.1`) is a pre-release intended for testing.
 - **Windows:** `.msi`
 - **macOS:** `.dmg`
 - **Linux:** `.deb`, `.rpm`, and portable `.tar.gz` *(run `./install-shortcut.sh` inside the extracted folder to create a desktop menu shortcut)*
