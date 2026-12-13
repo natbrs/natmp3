@@ -3,7 +3,7 @@ package org.natmp3.view.utils;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 import java.awt.*;
-import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.ResourceBundle;
 
 import org.natmp3.config.LanguageConfig;
@@ -20,19 +20,23 @@ public class SystemTrayManager {
      * 
      * @param primaryStage - The primary stage of the JavaFX application.
      * @param onExit       - A runnable to execute when the application is exiting.
+     * @return true when the tray icon is available.
      */
-    public static void initTray(Stage primaryStage, Runnable onExit) {
-        if (isInitialized || !SystemTray.isSupported()) {
-            return;
-        }
-
-        Platform.setImplicitExit(false);
-        SystemTray tray = SystemTray.getSystemTray();
-
+    public static boolean initTray(Stage primaryStage, Runnable onExit) {
         try {
+            if (!SystemTray.isSupported()) {
+                System.err.println("[SystemTrayManager] System tray is not supported by this desktop session.");
+                return false;
+            }
+            SystemTray tray = SystemTray.getSystemTray();
+            if (isInitialized && Arrays.asList(tray.getTrayIcons()).contains(trayIcon)) {
+                return true;
+            }
+            isInitialized = false;
             Image image = AppIconProvider.loadTrayImage();
             if (image == null) {
-                image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                System.err.println("[SystemTrayManager] Cannot load the tray icon.");
+                return false;
             }
 
             ResourceBundle messages = LanguageConfig.getInstance().getResources();
@@ -59,17 +63,20 @@ public class SystemTrayManager {
             popup.addSeparator();
             popup.add(exitItem);
 
-            trayIcon = new TrayIcon(image, "NatMP3", popup);
-            trayIcon.setImageAutoSize(true);
-            trayIcon.addActionListener(e -> Platform.runLater(() -> {
+            TrayIcon icon = new TrayIcon(image, "NatMP3", popup);
+            icon.setImageAutoSize(true);
+            icon.addActionListener(e -> Platform.runLater(() -> {
                 primaryStage.show();
                 primaryStage.toFront();
             }));
 
-            tray.add(trayIcon);
+            tray.add(icon);
+            trayIcon = icon;
             isInitialized = true;
-        } catch (Exception e) {
+            return true;
+        } catch (AWTException | UnsupportedOperationException | SecurityException e) {
             System.err.println("[SystemTrayManager] Error initializing system tray: " + e.getMessage());
+            return false;
         }
     }
 

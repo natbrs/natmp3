@@ -44,7 +44,8 @@ public final class SingleInstanceGuard implements AutoCloseable {
     private boolean activationPending;
 
     /**
-     * Constructs a SingleInstanceGuard with the given file channel, lock, and lock path.
+     * Constructs a SingleInstanceGuard with the given file channel, lock, and lock
+     * path.
      *
      * @param channel  the file channel associated with the lock
      * @param lock     the file lock
@@ -74,13 +75,16 @@ public final class SingleInstanceGuard implements AutoCloseable {
      * Attempts to acquire a single instance guard for the specified directory.
      *
      * @param directory the directory to use for the lock file
-     * @return an Optional containing the SingleInstanceGuard if acquired, or empty if another instance is running
-     * @throws IOException if an I/O error occurs while creating the lock file or directories
-     */ 
+     * @return an Optional containing the SingleInstanceGuard if acquired, or empty
+     *         if another instance is running
+     * @throws IOException if an I/O error occurs while creating the lock file or
+     *                     directories
+     */
     public static synchronized Optional<SingleInstanceGuard> acquire(Path directory) throws IOException {
         Files.createDirectories(directory);
         Path lockPath = directory.toRealPath().resolve(LOCK_NAME);
-        if (ACTIVE_LOCKS.contains(lockPath)) return Optional.empty();
+        if (ACTIVE_LOCKS.contains(lockPath))
+            return Optional.empty();
         FileChannel channel = FileChannel.open(lockPath,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         try {
@@ -103,10 +107,12 @@ public final class SingleInstanceGuard implements AutoCloseable {
     }
 
     /**
-     * Starts the activation service for this instance, allowing it to receive activation requests from other instances.
+     * Starts the activation service for this instance, allowing it to receive
+     * activation requests from other instances.
      *
      * @param directory the directory to use for the signal file
-     * @throws IOException if an I/O error occurs while setting up the activation service
+     * @throws IOException if an I/O error occurs while setting up the activation
+     *                     service
      */
     public void startActivation(Path directory) throws IOException {
         ServerSocket listener = new ServerSocket();
@@ -138,12 +144,14 @@ public final class SingleInstanceGuard implements AutoCloseable {
             listener.close();
             throw e;
         } finally {
-            if (temporary != null) Files.deleteIfExists(temporary);
+            if (temporary != null)
+                Files.deleteIfExists(temporary);
         }
     }
 
     /**
-     * Sets the activation handler for this instance. The handler will be invoked when an activation request is received.
+     * Sets the activation handler for this instance. The handler will be invoked
+     * when an activation request is received.
      *
      * @param handler the Runnable to execute upon activation
      */
@@ -156,7 +164,8 @@ public final class SingleInstanceGuard implements AutoCloseable {
     }
 
     /**
-     * Activates this instance by invoking the activation handler if set, or marking activation as pending.
+     * Activates this instance by invoking the activation handler if set, or marking
+     * activation as pending.
      */
     private synchronized void activate() {
         if (activationHandler == null) {
@@ -167,14 +176,16 @@ public final class SingleInstanceGuard implements AutoCloseable {
     }
 
     /**
-     * Listens for activation requests from other instances and triggers the activation handler if the request is valid.
+     * Listens for activation requests from other instances and triggers the
+     * activation handler if the request is valid.
      */
     private void listenForActivation() {
         while (!closed.get()) {
             try (Socket client = server.accept()) {
                 client.setSoTimeout(1000);
                 byte[] request = client.getInputStream().readNBytes(32);
-                if (MessageDigest.isEqual(token, request)) activate();
+                if (MessageDigest.isEqual(token, request))
+                    activate();
             } catch (IOException e) {
                 if (!closed.get()) {
                     System.err.println("[SingleInstance] Activation listener failed: " + e.getMessage());
@@ -184,17 +195,21 @@ public final class SingleInstanceGuard implements AutoCloseable {
     }
 
     /**
-     * Requests activation of the single instance running for the specified directory.
+     * Requests activation of the single instance running for the specified
+     * directory.
      *
      * @param directory the directory containing the activation metadata
-     * @throws IOException if an I/O error occurs or the activation metadata is invalid
+     * @throws IOException if an I/O error occurs or the activation metadata is
+     *                     invalid
      */
     public static void requestActivation(Path directory) throws IOException {
         Path metadata = directory.resolve(SIGNAL_NAME);
-        if (Files.size(metadata) > 256) throw new IOException("Invalid activation metadata");
+        if (Files.size(metadata) > 256)
+            throw new IOException("Invalid activation metadata");
         String[] parts = Files.readString(metadata, StandardCharsets.US_ASCII).split("\\R");
         try {
-            if (parts.length != 2) throw new IOException("Invalid activation metadata");
+            if (parts.length != 2)
+                throw new IOException("Invalid activation metadata");
             int port = Integer.parseInt(parts[0]);
             byte[] secret = Base64.getDecoder().decode(parts[1]);
             if (port < 1 || port > 65535 || secret.length != 32) {
@@ -210,16 +225,19 @@ public final class SingleInstanceGuard implements AutoCloseable {
     }
 
     /**
-     * Closes the single instance guard, releasing the lock and stopping the activation service.
+     * Closes the single instance guard, releasing the lock and stopping the
+     * activation service.
      *
      * @throws IOException if an I/O error occurs while closing resources
      */
     @Override
     public void close() throws IOException {
-        if (!closed.compareAndSet(false, true)) return;
+        if (!closed.compareAndSet(false, true))
+            return;
         synchronized (SingleInstanceGuard.class) {
             try {
-                if (server != null) server.close();
+                if (server != null)
+                    server.close();
             } finally {
                 try {
                     lock.release();

@@ -63,8 +63,9 @@ public final class ConversionNotifications {
                     "on run argv\n display notification (item 2 of argv) with title (item 1 of argv)\nend run",
                     title, text));
         } else if (os.contains("win")) {
-            SystemTrayManager.initTray(stage, onExit);
-            SystemTrayManager.showNotification(title, text, failed);
+            if (SystemTrayManager.initTray(stage, onExit)) {
+                SystemTrayManager.showNotification(title, text, failed);
+            }
         } else if (os.contains("linux")) {
             runNotification(List.of("notify-send", "--app-name=NatMP3", "--", title, text));
         } else {
